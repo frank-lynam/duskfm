@@ -1,0 +1,104 @@
+"""The engine: the composer's bars rendered to audio, block by block, with the effects that make lo-fi lo-fi and
+synthwave shine, both following the style dial.
+"""
+from __future__ import annotations
+
+import numpy as np
+
+from . import synth
+from .compose import Bar, Composer
+from .fx import Chorus, Dust, Filter, Master, Rain, Reverb, Tape
+from .synth import SR
+
+BUS_OF = {"keys": "keys", "poly": "keys", "bell": "melo", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
+          "kick": "drums", "snare": "drums", "hat": "drums", "rim": "drums", "shaker": "drums"}
+SENDS = {"keys": .22, "pad": .5, "melo": .42, "drums": .06, "bass": 0.0}     # reverb sends, before the style adds more
+
+
+class Bus:
+    """Notes land here at their times; what rings past the end of a bar carries into the next."""
+
+    def __init__(self):
+        self.buf = np.zeros((0, 2))
+
+    def add(self, mono: np.ndarray, at: int, pan: float, gain: float = 1.0):
+        end = at + len(mono)
+        if end > len(self.buf):
+            self.buf = np.concatenate([self.buf, np.zeros((end - len(self.buf), 2))])
+        ang = (np.clip(pan, -1, 1) + 1) * np.pi / 4                         # equal-power panning
+        self.buf[at:end, 0] += mono * np.cos(ang) * gain
+        self.buf[at:end, 1] += mono * np.sin(ang) * gain
+
+    def take(self, n: int) -> np.ndarray:
+        if len(self.buf) < n:
+            self.buf = np.concatenate([self.buf, np.zeros((n - len(self.buf), 2))])
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+
+class Engine:
+    def __init__(self, composer: Composer, rain: float = 0.0, boost: float = 0.0, dust: float | None = None):
+        self.c = composer
+        rng = np.random.default_rng(composer.seed)
+        synth.seed_noise(composer.seed)
+        self.rain, self.boost, self.dust_override = rain, boost, dust
+        self.buses = {k: Bus() for k in ("keys", "pad", "melo", "drums", "bass")}
+        self.reverb, self.tape, self.chorus = Reverb(rng), Tape(rng), Chorus()
+        self.dust, self.rainbed, self.master = Dust(rng), Rain(rng), Master()
+        self.warm = Filter("low", 6000)
+        self.drum_tone = Filter("low", 9000)
+        self.lowcut = Filter("high", 28)
+        self.label, self.section = "", ""
+        self.level = 1.0                     # the slow automatic level: every style about equally loud
+
+    def render_bar(self) -> np.ndarray:
+        bar: Bar = self.c.next_bar()
+        self.label, self.section = bar.label, bar.section
+        st = bar.style
+        n = int(round(bar.seconds * SR))
+        beat = bar.seconds / 4
+        for e in bar.events:
+            mono = synth.render(e.inst, e.note, e.dur, e.vel, st)
+            bus = self.buses[BUS_OF[e.inst]]
+            at = int(e.t * SR)
+            bus.add(mono, at, e.pan)
+            if e.inst in ("lead", "arp"):                                  # dotted-8th echoes
+                for k, g in ((1, .32), (2, .15)):
+                    bus.add(synth.lowpass(mono, 3000), at + int(k * 0.75 * beat * SR), -e.pan if k == 1 else e.pan, g)
+        mix = {k: b.take(n) for k, b in self.buses.items()}
+        # each bus, then the room
+        lofi = max(0.0, 1 - st / 0.45)
+        mix["drums"] = self.crush(self.drum_tone_for(st, mix["drums"]), lofi * 0.6)
+        mix["pad"] = self.chorus(mix["pad"] + mix["keys"] * 0.0, 0.3 + st * 0.5)
+        level = {"keys": 1.0, "pad": 0.8 + st * 0.3, "melo": 0.75, "drums": 0.9 - (0.15 if st < 0.3 else 0), "bass": 0.95}
+        dry = sum(mix[k] * level[k] for k in mix)
+        send = sum(mix[k] * level[k] * (SENDS[k] + st * 0.18 * (k != "bass")) for k in mix)
+        wet = self.reverb(send)
+        out = dry + wet * (0.6 + st * 0.5)
+        # the tape and the air: dark, warbly and dusty at the lo-fi end; clear and bright at the synthwave end
+        self.warm.set(min(19000, 4200 + (st ** 1.4) * 15000))
+        out = self.warm(out)
+        out = self.tape(out, 0.15 + lofi * 0.85)
+        out = np.tanh(out * (1.1 + lofi * 0.4)) * 0.9                    # a little tape saturation
+        dust = self.dust_override if self.dust_override is not None else 0.25 + lofi * 0.75
+        out = out + self.dust(n, dust) + self.rainbed(n, self.rain)
+        out = self.lowcut(out) * 0.55
+        rms = float(np.sqrt((out ** 2).mean())) + 1e-9
+        want = float(np.clip(10 ** (-18 / 20) / rms, 0.5, 3.0))           # aim at -18 dBFS
+        start, self.level = self.level, self.level + (want - self.level) * 0.25   # a quarter of the way each bar
+        out = out * np.linspace(start, self.level, n)[:, None]
+        return self.master(out, self.boost)
+
+    def drum_tone_for(self, st: float, x: np.ndarray) -> np.ndarray:
+        self.drum_tone.set(6500 if st < 0.35 else 16000)
+        return self.drum_tone(x)
+
+    def crush(self, x: np.ndarray, amount: float) -> np.ndarray:
+        """Lo-fi drums: fewer bits and a lower sample rate, blended in."""
+        if amount <= 0.01:
+            return x
+        hold = 3
+        held = np.repeat(x[::hold], hold, axis=0)[: len(x)]
+        bits = 2 ** 9
+        crushed = np.round(held * bits) / bits
+        return x * (1 - amount) + crushed * amount

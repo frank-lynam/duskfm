@@ -1,0 +1,313 @@
+"""The composer: what to play, bar by bar, from two dials.
+
+style:  0 = lo-fi (jazzy 7ths and 9ths, swung, dusty) ... 0.5 = chillwave ... 1 = synthwave (minor, straight, neon)
+energy: 0 = ambient (no drums, sparse) ... 1 = driving
+
+Nothing here makes sound: it plans bars of events (who plays what, when, how hard) for the engine to render.
+A seeded random generator drives every choice, so a seed replays a session and no seed never repeats.
+"""
+from __future__ import annotations
+
+import random
+from dataclasses import dataclass, field
+
+NOTE_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"]
+MAJOR = [0, 2, 4, 5, 7, 9, 11]
+MINOR = [0, 2, 3, 5, 7, 8, 10]
+
+QUALITY = {
+    "maj": [0, 4, 7], "min": [0, 3, 7], "sus2": [0, 2, 7], "sus4": [0, 5, 7], "add9": [0, 4, 7, 14],
+    "madd9": [0, 3, 7, 14], "maj7": [0, 4, 7, 11], "m7": [0, 3, 7, 10], "7": [0, 4, 7, 10],
+    "maj9": [0, 4, 7, 11, 14], "m9": [0, 3, 7, 10, 14], "9": [0, 4, 7, 10, 14], "m11": [0, 3, 7, 10, 14, 17],
+}
+
+# Progressions: (semitones above the tonic, quality), one chord a bar, and the mode they're in.
+FAMILIES = {
+    "lofi": [
+        ("major", [(2, "m9"), (7, "9"), (0, "maj9"), (9, "m7")]),              # ii V I vi
+        ("major", [(5, "maj7"), (4, "m7"), (2, "m9"), (0, "maj7")]),           # IV iii ii I
+        ("major", [(0, "maj7"), (9, "m9"), (2, "m7"), (7, "9")]),              # I vi ii V
+        ("major", [(5, "maj9"), (7, "9"), (4, "m7"), (9, "m9")]),              # IV V iii vi
+        ("minor", [(0, "m9"), (5, "m9"), (10, "9"), (3, "maj7")]),             # i iv VII III
+        ("minor", [(0, "m11"), (8, "maj7"), (5, "m9"), (7, "m7")]),            # i VI iv v
+    ],
+    "chillwave": [
+        ("major", [(0, "maj9"), (5, "maj9"), (0, "maj9"), (5, "maj9")]),       # the drifting I-IV
+        ("major", [(9, "m7"), (5, "maj7"), (0, "add9"), (7, "sus4")]),         # vi IV I V
+        ("major", [(0, "add9"), (4, "m7"), (5, "maj9"), (7, "sus2")]),
+        ("minor", [(0, "madd9"), (8, "maj7"), (3, "maj7"), (10, "add9")]),
+    ],
+    "synthwave": [
+        ("minor", [(0, "min"), (8, "maj"), (3, "maj"), (10, "maj")]),          # i VI III VII
+        ("minor", [(0, "min"), (10, "maj"), (8, "maj"), (10, "maj")]),         # i VII VI VII
+        ("minor", [(8, "maj"), (10, "maj"), (0, "min"), (0, "min")]),          # VI VII i
+        ("minor", [(0, "min"), (5, "min"), (8, "maj"), (7, "maj")]),           # i iv VI V
+        ("minor", [(0, "sus2"), (8, "add9"), (3, "add9"), (10, "sus4")]),
+    ],
+}
+
+PRESETS = {   # name: (style, energy)
+    "lofi": (0.0, 0.45), "chillhop": (0.12, 0.65), "chillwave": (0.5, 0.45),
+    "synthwave": (0.92, 0.6), "nightdrive": (1.0, 0.85), "ambient": (0.45, 0.0),
+}
+
+
+def midi_hz(m: float) -> float:
+    return 440.0 * 2 ** ((m - 69) / 12)
+
+
+@dataclass
+class Event:
+    t: float            # seconds from the bar's start
+    inst: str           # keys, pad, poly, arp, lead, bass, kick, snare, hat, rim, shaker
+    note: float = 60    # MIDI note (drums ignore it)
+    dur: float = 0.25   # seconds
+    vel: float = 0.8
+    pan: float = 0.0    # -1 left .. 1 right
+
+
+@dataclass
+class Bar:
+    events: list[Event]
+    seconds: float
+    tempo: float
+    style: float
+    energy: float
+    label: str           # what's playing, for the status line
+    section: str
+
+
+@dataclass
+class Section:
+    family: str
+    mode: str
+    prog: list
+    bars: int
+    kind: str            # intro, groove, breakdown, lift
+    drums: bool
+    melody: bool
+    arp: bool
+    lead: bool
+    motif: list = field(default_factory=list)
+
+
+def family_weights(style: float) -> dict[str, float]:
+    """How likely each family is at this style: lo-fi fades out as synthwave fades in, chillwave peaks between."""
+    return {"lofi": max(0.0, 1 - style * 1.8) ** 1.2 + 0.02,
+            "chillwave": max(0.0, 1 - abs(style - 0.5) * 2.4) + 0.02,
+            "synthwave": max(0.0, style * 1.8 - 0.8) ** 1.2 + 0.02}
+
+
+def style_name(style: float, energy: float) -> str:
+    if energy < 0.12:
+        return "ambient"
+    if style < 0.3:
+        return "chillhop" if energy > 0.6 else "lo-fi"
+    if style < 0.7:
+        return "chillwave"
+    return "night drive" if energy > 0.78 else "synthwave"
+
+
+class Composer:
+    def __init__(self, seed: int | None = None, style: float = 0.0, energy: float = 0.45, drift: bool = False):
+        self.seed = seed if seed is not None else random.SystemRandom().randrange(2 ** 31)
+        self.r = random.Random(self.seed)
+        self.style, self.energy, self.drift = style, energy, drift
+        self.tonic = self.r.randrange(12)       # the major-key tonic; minor progressions use its relative minor
+        self.section: Section | None = None
+        self.bar_in_section = 0
+        self.sections_done = 0
+        self.voicing: list[int] = []
+        self.tempo = self.pick_tempo()
+        self.skip = False
+
+    # --- the dials
+    def pick_tempo(self) -> float:
+        lo, hi = 72 + self.style * 22, 84 + self.style * 26        # lo-fi 72-84 .. synthwave 94-110
+        return round(self.r.uniform(lo, hi) + self.energy * 4, 1)
+
+    def drift_step(self):
+        """--drift: the dials wander slowly, a little each section."""
+        self.style = min(1.0, max(0.0, self.style + self.r.gauss(0, 0.07)))
+        self.energy = min(1.0, max(0.05, self.energy + self.r.gauss(0, 0.08)))
+
+    # --- sections
+    def new_section(self) -> Section:
+        r = self.r
+        if self.drift:
+            self.drift_step()
+        if self.sections_done and self.sections_done % r.choice([3, 4, 5]) == 0:   # a new key now and then
+            self.tonic = (self.tonic + r.choice([5, 7, 2, 10, 3, 9])) % 12
+            self.tempo = self.pick_tempo()
+        w = family_weights(self.style)
+        family = r.choices(list(w), weights=list(w.values()))[0]
+        mode, prog = r.choice(FAMILIES[family])
+        e = self.energy
+        kinds = ["groove"] * 5 + ["breakdown"] * 2 + ["lift"] * 2 + (["intro"] if self.sections_done == 0 else [])
+        kind = "intro" if self.sections_done == 0 else r.choice(kinds)
+        drums = e > 0.12 and kind not in ("intro", "breakdown") and r.random() < 0.55 + e * 0.5
+        sec = Section(family=family, mode=mode, prog=prog, bars=r.choice([8, 8, 16]), kind=kind, drums=drums,
+                      melody=r.random() < 0.45 + 0.3 * (kind != "intro"),
+                      arp=self.style > 0.45 and e > 0.25 and r.random() < 0.3 + self.style * 0.5,
+                      lead=self.style > 0.6 and kind == "lift" and r.random() < 0.7)
+        sec.motif = self.make_motif()
+        self.sections_done += 1
+        return sec
+
+    def make_motif(self) -> list[tuple[float, float, int]]:
+        """Two bars of melody shape: (beat, length in beats, scale-step move). Fitted to each chord as it's played."""
+        r, out, beat = self.r, [], 0.0
+        sparse = 0.6 - self.energy * 0.3
+        while beat < 8:
+            if r.random() < sparse:
+                beat += r.choice([0.5, 1.0, 1.5])
+                continue
+            length = r.choice([0.5, 0.5, 1.0, 1.0, 1.5, 2.0] if self.style < 0.5 else [0.5, 0.5, 0.5, 1.0, 1.0])
+            out.append((beat, min(length, 8 - beat), r.choice([-2, -1, -1, 0, 1, 1, 2, 3, -3])))
+            beat += length
+        return out
+
+    # --- one bar
+    def next_bar(self) -> Bar:
+        if self.section is None or self.bar_in_section >= self.section.bars or self.skip:
+            self.section, self.bar_in_section, self.skip = self.new_section(), 0, False
+        s, i = self.section, self.bar_in_section
+        self.bar_in_section += 1
+        tonic = self.tonic if s.mode == "major" else (self.tonic + 9) % 12
+        degree, quality = s.prog[i % len(s.prog)]
+        root = tonic + degree
+        beat = 60.0 / self.tempo
+        st, e, r = self.style, self.energy, self.r
+        swing = 0.0 if st > 0.55 else (0.62 - 0.5) * (1 - st / 0.55)           # lo-fi swings its 8ths
+        ev: list[Event] = []
+
+        def at(b: float) -> float:                                              # beat -> seconds, swung and loose
+            frac = b % 1.0
+            if abs(frac - 0.5) < 1e-6:
+                b += swing
+            return max(0.0, b * beat + r.gauss(0, 0.008 * (1 - st)))
+
+        # chords: voiced close to the last chord, in the middle of the keyboard
+        tones = [root + q for q in QUALITY[quality]]
+        voicing = self.voice(tones)
+        keys_inst = "keys" if st < 0.62 else "poly"
+        fade_in = min(1.0, (i + 1) / 4) if s.kind == "intro" else 1.0
+        if st < 0.8 or r.random() < 0.5:                                       # the keys: lo-fi's heart
+            hits = [0.0] if e < 0.4 or st > 0.62 else r.choice([[0.0], [0.0, 2.5], [0.0, 1.5], [0.0, 3.5]])
+            for k, hb in enumerate(hits):
+                length = (4 - hb if k == len(hits) - 1 else hits[k + 1] - hb) * beat
+                for n, note in enumerate(voicing):                            # a lazy roll on the keys
+                    ev.append(Event(at(hb) + n * (0.018 if keys_inst == "keys" else 0.004), keys_inst, note,
+                                    length * 0.98, (0.55 + r.random() * 0.15) * fade_in * (0.85 if k else 1), pan=(n - 1.5) * 0.15))
+        if st > 0.25 or e < 0.2:                                               # pads: the haze
+            for n, note in enumerate(voicing[:4]):
+                ev.append(Event(0.0, "pad", note + (12 if st > 0.7 and n == len(voicing[:4]) - 1 else 0), 4 * beat,
+                                0.42 * fade_in * (0.5 + st * 0.7), pan=(n - 1.5) * 0.4))
+        # bass
+        bass_root = 36 + (root % 12)
+        if bass_root > 43:
+            bass_root -= 12
+        if e > 0.08:
+            if st > 0.7 and e > 0.35:                                          # synthwave: driving 8ths
+                for k in range(8):
+                    ev.append(Event(at(k * 0.5), "bass", bass_root + (12 if k % 4 == 3 and e > 0.7 else 0), beat * 0.42, 0.75 + 0.1 * (k % 2 == 0)))
+            else:
+                ev.append(Event(at(0), "bass", bass_root, beat * (2.5 if st < 0.4 else 3.5), 0.85))
+                if e > 0.3:
+                    nxt = s.prog[(i + 1) % len(s.prog)][0] + tonic
+                    approach = 36 + (nxt % 12) + r.choice([-1, 1, 0]) - (12 if 36 + (nxt % 12) > 43 else 0)
+                    ev.append(Event(at(r.choice([2.5, 3.0, 3.5])), "bass", r.choice([bass_root + 7, approach]), beat * 0.9, 0.7))
+        # drums
+        if s.drums and not (s.kind == "lift" and i == s.bars - 1 and r.random() < 0.5):
+            ev += self.drums(at, beat, i, s)
+        # melody: the motif, fitted to this chord
+        if s.melody and e > 0.05:
+            scale = [(tonic + x) for x in (MAJOR if s.mode == "major" else MINOR)]
+            inst = "lead" if s.lead else ("keys" if st < 0.5 else "lead" if st > 0.8 else "keys")
+            if st > 0.4 and not s.lead:
+                inst = "bell"
+            ev += self.melody(at, beat, i, s, scale, tones, inst)
+        if s.arp:
+            ev += self.arp(beat, voicing, e)
+        label = f"{style_name(st, e)} · {round(self.tempo)} BPM · {NOTE_NAMES[tonic % 12]} {s.mode}"
+        return Bar(events=ev, seconds=4 * beat, tempo=self.tempo, style=st, energy=e, label=label, section=s.kind)
+
+    def voice(self, tones: list[int]) -> list[int]:
+        """The chord's notes (four at most) placed near the last chord's, between E3 and E5: smooth voice leading."""
+        pcs = []
+        for t in tones:                                      # root, 3rd, 7th and a colour tone first
+            if t % 12 not in [p % 12 for p in pcs]:
+                pcs.append(t)
+        pcs = pcs[:4] if len(pcs) > 4 else pcs
+        center = sum(self.voicing) / len(self.voicing) if self.voicing else 60
+        out = []
+        for t in pcs:
+            cands = [t % 12 + 12 * o for o in range(4, 7)]
+            out.append(min(cands, key=lambda c: abs(c - center) + (6 if c in out else 0)))
+        out.sort()
+        while out[-1] - out[0] > 16:                         # keep it a hand's width
+            out[-1] -= 12
+            out.sort()
+        self.voicing = out
+        return out
+
+    def drums(self, at, beat, i, s) -> list[Event]:
+        r, st, e, ev = self.r, self.style, self.energy, []
+        fill = i % 4 == 3 and e > 0.5 and r.random() < 0.5
+        if st < 0.35:                                        # lo-fi boom-bap: lazy kick, snare on 2 and 4, swung hats
+            for b in [0, r.choice([1.5, 1.75, 2.5]), r.choice([2.5, 3.25])] if e > 0.4 else [0, 2.5]:
+                ev.append(Event(at(b), "kick", vel=0.85))
+            for b in (1, 3):
+                ev.append(Event(at(b) + 0.012, "snare", vel=0.7))
+            if e > 0.5 and r.random() < 0.4:
+                ev.append(Event(at(3.75), "snare", vel=0.25))     # a ghost note
+            step = 0.5 if e < 0.75 else 0.25
+            for k in range(int(4 / step)):
+                ev.append(Event(at(k * step), "hat", vel=(0.45 if k % 2 == 0 else 0.25) * (0.8 + r.random() * 0.4)))
+        elif st < 0.7:                                       # chillwave: soft kick, rim, shaker
+            for b in (0, 2) if e < 0.6 else (0, 1.5, 2):
+                ev.append(Event(at(b), "kick", vel=0.65))
+            for b in (1, 3):
+                ev.append(Event(at(b), "rim", vel=0.5))
+            for k in range(16 if e > 0.35 else 8):
+                ev.append(Event(at(k * (0.25 if e > 0.35 else 0.5)), "shaker", vel=0.18 + 0.12 * (k % 2 == 0)))
+        else:                                                # synthwave: punchy kick, big snare, straight hats
+            for b in (range(4) if e > 0.6 else (0, 2)):
+                ev.append(Event(at(b), "kick", vel=0.95))
+            for b in (1, 3):
+                ev.append(Event(at(b), "snare", vel=0.85))
+            for k in range(8 if e < 0.8 else 16):
+                ev.append(Event(at(k * (0.5 if e < 0.8 else 0.25)), "hat", vel=0.3 + 0.15 * (k % 2 == 1)))
+        if fill:
+            for b in (3.0, 3.25, 3.5, 3.75):
+                ev.append(Event(at(b), "snare", vel=0.35 + (b - 3) * 0.5))
+        return ev
+
+    def melody(self, at, beat, i, s, scale, chord, inst) -> list[Event]:
+        r, ev = self.r, []
+        half = (i % 2) * 4                                   # which bar of the two-bar motif
+        pitch = getattr(self, "_mel", 72)
+        chord_pcs = {c % 12 for c in chord}
+        pool = sorted({p + 12 * o for p in scale for o in range(4, 8) if 64 <= p + 12 * o <= 86})
+        for b, length, move in s.motif:
+            if not (half <= b < half + 4):
+                continue
+            idx = min(range(len(pool)), key=lambda k: abs(pool[k] - pitch))
+            idx = max(0, min(len(pool) - 1, idx + move))
+            note = pool[idx]
+            if b % 1 == 0:                                   # on the beat: land on a chord tone
+                near = [p for p in pool if p % 12 in chord_pcs]
+                note = min(near, key=lambda p: abs(p - note)) if near else note
+            pitch = note
+            if r.random() < 0.12:                            # vary it: no repetition is quite the same
+                continue
+            ev.append(Event(at(b - half), inst, note, length * beat * 0.95, 0.5 + r.random() * 0.2, pan=r.uniform(-0.3, 0.3)))
+        self._mel = pitch
+        return ev
+
+    def arp(self, beat, voicing, e) -> list[Event]:
+        notes = voicing + [v + 12 for v in voicing]
+        step = 0.25 if e > 0.45 else 0.5
+        pattern = notes + notes[-2:0:-1]
+        return [Event(k * step * beat, "arp", pattern[k % len(pattern)], step * beat * 0.8, 0.32, pan=0.35 * (1 if k % 2 else -1))
+                for k in range(int(4 / step))]
