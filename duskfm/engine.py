@@ -10,7 +10,7 @@ from .compose import Bar, Composer
 from .fx import Chorus, Dust, Filter, Master, Rain, Reverb, Tape
 from .synth import SR
 
-BUS_OF = {"keys": "keys", "poly": "keys", "bell": "melo", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
+BUS_OF = {"keys": "keys", "felt": "keys", "organ": "keys", "poly": "keys", "ebass": "bass", "bell": "melo", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
           "guitar": "keys", "eguitar": "melo", "kalimba": "melo", "vibes": "melo", "ooh": "pad",
           "kick": "drums", "snare": "drums", "hat": "drums", "rim": "drums", "shaker": "drums"}
 SENDS = {"keys": .22, "pad": .5, "melo": .42, "drums": .06, "bass": 0.0}     # reverb sends, before the style adds more

@@ -109,13 +109,23 @@ wobbles = {i: round(wobble(synth.render(i, 60, 3.5, 0.65, 0.3), *((1.5, 3.0) if 
 # (the pad and voices are measured once they've swelled in: a slow swell isn't a wobble)
 check("no instrument trills (volume wobbling over 3%: the old piano's 7% and pad's 28% did)",
       all(v < 3 for v in wobbles.values()), wobbles)
-band_c = Composer(seed=5, style=0.2, energy=0.55)
-lineups, rainy = set(), 0
-for _ in range(200):
-    bb = band_c.next_bar()
-    lineups.add(bb.label.split(" · ")[-1])
-    rainy += bb.texture["rain"] > 0.05
-check(f"the band changes: {len(lineups)} line-ups in 200 bars, rain for {rainy} of them", len(lineups) >= 6 and 0 < rainy < 200)
+used = set()
+for sty in (0.0, 0.2, 0.4, 0.6):
+    bc = Composer(seed=11, style=sty, energy=0.55)
+    for _ in range(120):
+        used |= {ev.inst for ev in bc.next_bar().events}
+check("the household's choices: no electric piano in the band; the felt piano and organ are", "keys" not in used
+      and "felt" in used and "organ" in used, sorted(used))
+lineups, rainy, bars_seen = set(), 0, 0
+for sd in (5, 6, 7):                                  # several seeds: weather is random, one seed can stay dry
+    band_c = Composer(seed=sd, style=0.2, energy=0.55)
+    for _ in range(200):
+        bb = band_c.next_bar()
+        lineups.add(bb.label.split(" · ")[-1])
+        rainy += bb.texture["rain"] > 0.05
+        bars_seen += 1
+check(f"the band changes: {len(lineups)} line-ups in {bars_seen} bars, rain for {rainy} of them",
+      len(lineups) >= 6 and 0 < rainy < bars_seen // 2)
 comp = Composer(seed=9)
 plans = [tuple((round(e.t, 3), e.inst, e.note) for e in comp.next_bar().events) for _ in range(64)]
 check("it doesn't loop: 64 bars, no 8-bar stretch played twice", len({tuple(plans[i:i + 8]) for i in range(57)}) == 57)

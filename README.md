@@ -3,8 +3,8 @@
 Endless music from lo-fi to synthwave, made on the spot: never the same twice, all day long.
 
 Every sound is synthesized as it plays, mostly built from its overtones the way the real instrument sounds (no
-tremolos, no sweeps on every note): an FM electric piano, a plucked-string guitar (fingerpicked or strummed),
-a kalimba, a vibraphone, a glassy bell, a soft choir "ooh", detuned pads, a polysynth, arpeggios, a synth lead, bass,
+tremolos, no sweeps on every note): a felt piano (the core of the lo-fi end), a mellow organ, a plucked-string guitar (fingerpicked or strummed),
+a kalimba, a vibraphone, a glassy bell, a soft choir "ooh", pads, a polysynth, arpeggios, a synth lead, a fingered electric bass,
 a drum kit made of sweeps and noise, tape wobble, vinyl dust and rain.
 
 Each section draws its own band from where the style dial is: a lead for the tune (never the same two sections
@@ -25,15 +25,16 @@ duskfm synthwave          # or: lofi, chillhop, chillwave, synthwave, nightdrive
 |---|---|---|---|
 | tempo | 72–84, swung | ~85–97 | 94–110, straight |
 | harmony | jazzy 7ths and 9ths (ii–V–I) | dreamy maj9 and sus | minor: i–VI–III–VII |
-| keys | FM electric piano | piano, pads, a glassy bell | polysynth, arpeggios, a lead |
+| keys | felt piano, organ | felt piano, pads, a glassy bell | polysynth, arpeggios, a lead |
 | drums | dusty boom-bap, lazy | soft kick, rim, shaker | punchy, 80s gated snare |
 | texture | crackle, tape wobble, dark | haze, chorus | bright, wide, big reverb |
-| band | electric piano, guitar, kalimba | vibes, bell, guitar, voices | polysynth, arps, synth lead, electric guitar |
+| band | felt piano, organ, guitar, kalimba | vibes, bell, guitar, voices | polysynth, arps, synth lead, electric guitar |
 
 `--energy` runs from 0 (ambient: no drums, sparse) to 1 (driving). `--drift` lets both wander slowly on their own,
 so a long session moves through moods. The presets are points on the two dials (`duskfm --help` lists them).
 
-It composes as it goes: chord progressions voiced smoothly from one to the next, melodies grown from short motifs and
+It composes as it goes, and changes gently: chord progressions voiced smoothly from one to the next, tempo
+gliding rather than jumping, key changes to a near key led into by the bar before, newcomers fading in, melodies grown from short motifs and
 varied each time, sections that thin out and build back, a new key and tempo every few minutes. `--seed` replays
 a session you liked (the seed is shown when you quit).
 

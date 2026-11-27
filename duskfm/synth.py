@@ -98,6 +98,31 @@ def keys(f: float, dur: float, vel: float) -> np.ndarray:
     return lowpass(tone * env, 3200) * vel * 0.5
 
 
+def felt(f: float, dur: float, vel: float) -> np.ndarray:
+    """A felt piano, the soft muted upright of lo-fi: a piano's overtones (sitting a little sharp, as real strings'
+    do), each with a quick first fade and a long quiet tail, a soft hammer thump, and dark, as felt makes it."""
+    t = t_axis(dur + 1.8)
+    tone = np.zeros_like(t)
+    for n, amp, rate in ((1, 1.0, 0.8), (2, 0.45, 1.4), (3, 0.25, 2.2), (4, 0.13, 3.2), (5, 0.07, 4.5), (6, 0.035, 6.0)):
+        fn = n * f * np.sqrt(1 + 0.0003 * n * n)
+        tone += amp * np.sin(2 * np.pi * fn * t) * (0.6 * np.exp(-t * rate * 1.8) + 0.4 * np.exp(-t * rate * 0.35))
+    thump = lowpass(noise(len(t)), 250) * np.exp(-t * 50) * 0.25
+    tone = lowpass(tone + thump, 1200 + 1300 * vel)
+    hold = int(dur * SR)
+    damper = np.ones(len(t))
+    damper[hold:] = np.exp(-(t[hold:] - t[min(hold, len(t) - 1)]) * 7)   # the damper comes down when the key's let go
+    return tone * damper * np.minimum(t / 0.004, 1) * vel * 0.42
+
+
+def organ(f: float, dur: float, vel: float) -> np.ndarray:
+    """A mellow organ: the note with its octave and a soft fifth above, steady (no vibrato, no rotating speaker),
+    eased in and out."""
+    t = t_axis(dur + 0.4)
+    w = 2 * np.pi * f * t
+    tone = np.sin(w) + 0.45 * np.sin(2 * w) + 0.18 * np.sin(3 * w) + 0.08 * np.sin(4 * w)
+    return lowpass(tone, 2400) * adsr(len(t), 0.04, 0.2, 0.85, 0.18, int(dur * SR)) * vel * 0.3
+
+
 def pad(f: float, dur: float, vel: float) -> np.ndarray:
     """A warm pad: one soft saw and a sine an octave down, barely detuned (a slow 0.1% drift, not a beating
     shimmer), slow in and slow out, and dark."""
@@ -147,19 +172,28 @@ def lead(f: float, dur: float, vel: float) -> np.ndarray:
     return tone * adsr(len(t), 0.03, 0.3, 0.8, 0.35, int(dur * SR)) * vel * 0.34
 
 
+def ebass(f: float, dur: float, vel: float) -> np.ndarray:
+    """A fingered electric bass: a round tone with its first few harmonics, a soft pluck at the start that settles,
+    and a gentle fade while it's held."""
+    t = t_axis(dur + 0.2)
+    w = 2 * np.pi * f * t
+    tone = (np.sin(w) + 0.35 * np.sin(2 * w) * np.exp(-t * 2) + 0.15 * np.sin(3 * w) * np.exp(-t * 4)
+            + 0.06 * np.sin(4 * w) * np.exp(-t * 8))
+    pluck = lowpass(noise(len(t)), 1200) * np.exp(-t * 90) * 0.12
+    return np.tanh((tone + pluck) * 1.3) * adsr(len(t), 0.004, 0.6, 0.7, 0.08, int(dur * SR)) * np.exp(-t * 0.6) * vel * 0.6
+
+
 def bass(f: float, dur: float, vel: float, style: float = 0.0) -> np.ndarray:
-    """Lo-fi: a round sine with a touch of warmth. Synthwave: a saw bass, filtered to a fixed warm tone (a filter
-    sweeping on every eighth note was a "bwow")."""
-    t = t_axis(dur + 0.15)
-    hold = int(dur * SR)
-    soft = np.sin(2 * np.pi * f * t) + 0.18 * np.sin(4 * np.pi * f * t) * np.exp(-t * 3)
+    """The bass: the fingered electric bass (ebass), blending toward a saw synth bass at the synthwave end, filtered
+    to a fixed warm tone (no sweep on every note)."""
+    tone = ebass(f, dur, vel)
     if style > 0.6:
+        t = t_axis(dur + 0.2)[: len(tone)]
         firm = lowpass(saw(f, t), 700) * 1.3 + 0.6 * np.sin(2 * np.pi * f * t)
+        firm = np.tanh(firm * 1.2) * adsr(len(t), 0.008, 0.3, 0.85, 0.1, int(dur * SR)) * vel * 0.6
         k = min(1.0, (style - 0.6) * 2.5)
-        tone = soft * (1 - k) + firm * k
-    else:
-        tone = soft
-    return np.tanh(tone * 1.2) * adsr(len(t), 0.008, 0.3, 0.85, 0.1, hold) * vel * 0.6
+        tone = tone * (1 - k) + firm * k
+    return tone
 
 
 def guitar(f: float, dur: float, vel: float, nylon: bool = True) -> np.ndarray:
@@ -270,7 +304,7 @@ def shaker(vel: float, style: float) -> np.ndarray:
     return bandpass(noise(len(t)), 4000, 12000) * env * vel * 0.4
 
 
-TONAL = {"keys": keys, "pad": pad, "poly": poly, "bell": bell, "arp": arp, "lead": lead, "kalimba": kalimba,
+TONAL = {"keys": keys, "felt": felt, "organ": organ, "ebass": ebass, "pad": pad, "poly": poly, "bell": bell, "arp": arp, "lead": lead, "kalimba": kalimba,
          "vibes": vibes, "ooh": ooh, "guitar": guitar, "eguitar": lambda f, d, v: guitar(f, d, v, nylon=False)}
 DRUMS = {"kick": kick, "snare": snare, "hat": hat, "rim": rim, "shaker": shaker}
 
