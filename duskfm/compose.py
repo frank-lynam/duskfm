@@ -56,12 +56,13 @@ VOICING = {
 
 # The band: who can play what, by where the style dial is (lo, hi). Each section draws its own lead, its own
 # accompaniment and sometimes a colour, so the line-up keeps changing; a lead never plays two sections running.
-LEADS = {"felt": (0.0, 0.6), "guitar": (0.0, 0.55), "kalimba": (0.0, 0.45), "vibes": (0.15, 0.7), "bell": (0.35, 0.8),
-         "eguitar": (0.3, 1.0), "lead": (0.6, 1.0)}
+# Nothing high or glassy (the household dislikes high-pitched, sharp sounds: the kalimba, vibraphone and bell went).
+LEADS = {"felt": (0.0, 0.7), "guitar": (0.0, 0.6), "organ": (0.0, 0.5), "eguitar": (0.3, 1.0), "lead": (0.55, 1.0)}
 COMPS = {"felt": (0.0, 0.62), "organ": (0.0, 0.5), "pick": (0.0, 0.5), "strum": (0.05, 0.6), "poly": (0.55, 1.0)}
 # How often each is picked, where it fits: the felt piano is the core of the lo-fi end; the organ a change of colour
 WEIGHT = {"felt": 3.0, "organ": 0.8}
-NAMES = {"keys": "electric piano", "felt": "felt piano", "organ": "organ", "guitar": "guitar", "kalimba": "kalimba", "vibes": "vibraphone", "bell": "bell",
+
+NAMES = {"felt": "felt piano", "organ": "organ", "guitar": "guitar",
          "eguitar": "electric guitar", "lead": "synth lead", "pick": "fingerpicked guitar", "strum": "strummed guitar",
          "poly": "polysynth", "ooh": "voices", "arp": "arpeggio"}
 
@@ -269,7 +270,7 @@ class Composer:
             for k, hb in enumerate(hits):
                 length = (4 - hb if k == len(hits) - 1 else hits[k + 1] - hb) * beat
                 for n, note in enumerate(voicing):                            # a lazy roll on the keys
-                    ev.append(Event(at(hb) + n * (0.018 if keys_inst in ("keys", "felt") else 0.004), keys_inst, note,
+                    ev.append(Event(at(hb) + n * (0.018 if keys_inst == "felt" else 0.004), keys_inst, note,
                                     length * 0.98, (0.55 + r.random() * 0.15) * comp_fade * (0.85 if k else 1), pan=(n - 1.5) * 0.15))
         if s.ooh:                                                              # voices: a soft "ooh" on the chord
             for n, note in enumerate(voicing[1:4]):
@@ -404,9 +405,9 @@ class Composer:
     def melody(self, at, beat, i, s, scale, chord, inst) -> list[Event]:
         r, ev = self.r, []
         half = (i % 2) * 4                                   # which bar of the two-bar motif
-        pitch = getattr(self, "_mel", 67)
+        pitch = getattr(self, "_mel", 64)
         chord_pcs = {c % 12 for c in chord}
-        pool = sorted({p + 12 * o for p in scale for o in range(3, 8) if 60 <= p + 12 * o <= 76})   # C4..E5: a singer's range
+        pool = sorted({p + 12 * o for p in scale for o in range(3, 8) if 55 <= p + 12 * o <= 72})   # G3..C5: low and warm
         for b, length, move in s.motif:
             if not (half <= b < half + 4):
                 continue
@@ -424,7 +425,7 @@ class Composer:
         return ev
 
     def arp(self, beat, voicing, e) -> list[Event]:
-        notes = sorted(voicing) + [sorted(voicing)[0] + 12]       # within the chord, plus its root on top
+        notes = sorted(voicing)                                   # within the chord: nothing up high
         step = 0.25 if e > 0.45 else 0.5
         pattern = notes + notes[-2:0:-1]
         return [Event(k * step * beat, "arp", pattern[k % len(pattern)], step * beat * 0.8, 0.32, pan=0.35 * (1 if k % 2 else -1))

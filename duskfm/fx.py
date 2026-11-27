@@ -127,18 +127,18 @@ class Dust:
 
     def __init__(self, rng: np.random.Generator):
         self.rng = rng
-        self.hiss_f = Filter("band", [1500, 9000])
-        self.pop_f = Filter("high", 1200)
+        self.hiss_f = Filter("band", [800, 5000])
+        self.pop_f = Filter("band", [600, 3000])
 
     def __call__(self, n: int, amount: float) -> np.ndarray:
         if amount <= 0.001:
             return np.zeros((n, 2))
         hiss = self.hiss_f(self.rng.standard_normal((n, 2))) * 0.012
         pops = np.zeros((n, 2))
-        k = self.rng.poisson(n / SR * 9)
+        k = self.rng.poisson(n / SR * 5)
         for _ in range(k):
             i, length = self.rng.integers(0, n), self.rng.integers(10, 120)
-            seg = self.rng.standard_normal(length) * np.exp(-np.arange(length) / (length / 4)) * self.rng.uniform(.05, .35)
+            seg = self.rng.standard_normal(length) * np.exp(-np.arange(length) / (length / 4)) * self.rng.uniform(.03, .15)
             end = min(n, i + length)
             pops[i:end, self.rng.integers(0, 2)] += seg[: end - i]
         return (hiss + self.pop_f(pops) * 0.25) * amount
@@ -150,7 +150,7 @@ class Rain:
     def __init__(self, rng: np.random.Generator):
         self.rng = rng
         self.body = Filter("band", [250, 4500])
-        self.drops = Filter("high", 2500)
+        self.drops = Filter("band", [1200, 3500])
         self.slow = 0.0
 
     def __call__(self, n: int, amount: float) -> np.ndarray:

@@ -10,8 +10,8 @@ from .compose import Bar, Composer
 from .fx import Chorus, Dust, Filter, Master, Rain, Reverb, Tape
 from .synth import SR
 
-BUS_OF = {"keys": "keys", "felt": "keys", "organ": "keys", "poly": "keys", "ebass": "bass", "bell": "melo", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
-          "guitar": "keys", "eguitar": "melo", "kalimba": "melo", "vibes": "melo", "ooh": "pad",
+BUS_OF = {"felt": "keys", "organ": "keys", "poly": "keys", "ebass": "bass", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
+          "guitar": "keys", "eguitar": "melo", "ooh": "pad",
           "kick": "drums", "snare": "drums", "hat": "drums", "rim": "drums", "shaker": "drums"}
 SENDS = {"keys": .22, "pad": .5, "melo": .42, "drums": .06, "bass": 0.0}     # reverb sends, before the style adds more
 
@@ -66,11 +66,11 @@ class Engine:
             bus.add(mono, at, e.pan)
             if e.inst in ("lead", "arp"):                                  # dotted-8th echoes
                 for k, g in ((1, .32), (2, .15)):
-                    bus.add(synth.lowpass(mono, 3000), at + int(k * 0.75 * beat * SR), -e.pan if k == 1 else e.pan, g)
+                    bus.add(synth.lowpass(mono, 2000), at + int(k * 0.75 * beat * SR), -e.pan if k == 1 else e.pan, g)
         mix = {k: b.take(n) for k, b in self.buses.items()}
         # each bus, then the room
         lofi = max(0.0, 1 - st / 0.45)
-        mix["drums"] = self.crush(self.drum_tone_for(st, mix["drums"]), lofi * 0.6)
+        mix["drums"] = self.crush(self.drum_tone_for(st, mix["drums"]), lofi * 0.25)    # a little: crushing adds a fizz
         mix["pad"] = self.chorus(mix["pad"] + mix["keys"] * 0.0, 0.3 + st * 0.5)
         level = {"keys": 1.0, "pad": 0.8 + st * 0.3, "melo": 0.75, "drums": 0.9 - (0.15 if st < 0.3 else 0), "bass": 0.95}
         dry = sum(mix[k] * level[k] for k in mix)
@@ -78,7 +78,7 @@ class Engine:
         wet = self.reverb(send)
         out = dry + wet * (0.32 + st * 0.35)                                  # close and warm, not a cathedral
         # the tape and the air: dark, warbly and dusty at the lo-fi end; clear and bright at the synthwave end
-        self.warm.set(min(19000, 4200 + (st ** 1.4) * 15000))
+        self.warm.set(4200 + (st ** 1.4) * 4800)          # never shrill, even at synthwave
         out = self.warm(out)
         out = self.tape(out, 0.15 + lofi * 0.85)
         out = np.tanh(out * (1.1 + lofi * 0.4)) * 0.9                    # a little tape saturation
@@ -100,7 +100,7 @@ class Engine:
         return self.master(out, self.boost)
 
     def drum_tone_for(self, st: float, x: np.ndarray) -> np.ndarray:
-        self.drum_tone.set(6500 if st < 0.35 else 16000)
+        self.drum_tone.set(5500 if st < 0.35 else 8000)
         return self.drum_tone(x)
 
     def crush(self, x: np.ndarray, amount: float) -> np.ndarray:

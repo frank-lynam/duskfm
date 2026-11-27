@@ -13,7 +13,7 @@ import wave
 import numpy as np
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
-from duskfm import player  # noqa: E402
+from duskfm import player, synth  # noqa: E402
 from duskfm.cli import duration, main  # noqa: E402
 from duskfm.compose import PRESETS, Composer, family_weights  # noqa: E402
 from duskfm.engine import Engine  # noqa: E402
@@ -53,7 +53,15 @@ lo = hi = 0.0
 for sd in (1, 2, 11):                                                  # several seeds: one drumless stretch can't decide it
     lo += air(bars(24, seed=sd, style=0, energy=.6)[0][SR * 20:])
     hi += air(bars(24, seed=sd, style=1, energy=.6)[0][SR * 20:])
-check("synthwave is brighter than lo-fi (dusty and dark)", hi > lo * 5, (lo, hi))
+check("synthwave is brighter than lo-fi (dusty and dark)", hi > lo * 1.5, (lo, hi))
+check(f"nothing shrill: under 1% of the energy above 6 kHz, even at synthwave ({hi / 3 * 100:.2f}%; it was 4%)", hi / 3 < 0.01, hi)
+cent = {}
+for dr in ("hat", "shaker", "rim", "snare"):
+    xd = synth.render(dr, 60, 0.2, 0.7, 1.0)
+    pd, fd = np.abs(np.fft.rfft(xd)) ** 2, np.fft.rfftfreq(len(xd), 1 / SR)
+    cent[dr] = round(float((pd * fd).sum() / pd.sum()))
+check("the drums are soft-edged: no cymbal sizzle (every drum's centre of brightness under 5 kHz; the hat's was 14)",
+      all(c < 5000 for c in cent.values()), cent)
 
 a1, _ = bars(6, seed=42)
 a2, _ = bars(6, seed=42)
@@ -73,9 +81,8 @@ for _ in range(150):
     cv.next_bar()
     rubs += 1 in [b - a for a, b in zip(cv.voicing, cv.voicing[1:])]
 check("no chord voiced with two notes a semitone apart", rubs == 0, rubs)
-from duskfm import synth  # noqa: E402
 tuned = {}
-for name in ("guitar", "kalimba", "vibes", "keys", "bell"):
+for name in ("guitar", "felt", "organ", "poly", "lead"):
     x = synth.render(name, 57, 1.0, 0.7, 0.3)[int(0.2 * SR): int(0.7 * SR)]
     spec, f = np.abs(np.fft.rfft(x * np.hanning(len(x)))), np.fft.rfftfreq(len(x), 1 / SR)
     tuned[name] = round(1200 * np.log2(f[np.argmax(spec * (f > 150) * (f < 300))] / 220))
@@ -85,12 +92,12 @@ for sty in (0.0, 0.5, 1.0):
     rc = Composer(seed=21, style=sty, energy=0.45)
     for _ in range(80):
         for ev in rc.next_bar().events:
-            if ev.inst in ("keys", "poly", "pad", "guitar", "ooh", "arp"):
+            if ev.inst in ("felt", "organ", "poly", "pad", "guitar", "ooh", "arp"):
                 reg["chords"].append(ev.note)
-            elif ev.inst in ("bell", "lead", "kalimba", "vibes", "eguitar"):
+            elif ev.inst in ("lead", "eguitar") or ev.inst == rc.section.lead_inst:
                 reg["tune"].append(ev.note)
-check("lo-fi's register: chords around middle C, tunes no higher than E5 (it sounded shrill up an octave)",
-      55 <= np.median(reg["chords"]) <= 64 and max(reg["chords"]) <= 76 and max(reg["tune"]) <= 76,
+check("a low, warm register: chords around middle C, nothing above D5, tunes no higher than C5",
+      55 <= np.median(reg["chords"]) <= 64 and max(reg["chords"]) <= 74 and max(reg["tune"]) <= 72,
       (np.median(reg["chords"]), max(reg["chords"]), max(reg["tune"])))
 from scipy.signal import hilbert as _hilbert  # noqa: E402
 
@@ -105,7 +112,7 @@ def wobble(x, a=0.6, b=1.4):                          # volume wobble at 2-12 Hz
 
 
 wobbles = {i: round(wobble(synth.render(i, 60, 3.5, 0.65, 0.3), *((1.5, 3.0) if i in ("pad", "ooh") else (0.6, 1.4))), 1)
-           for i in ("keys", "pad", "poly", "bell", "arp", "lead", "kalimba", "vibes", "guitar", "eguitar", "ooh")}
+           for i in ("felt", "organ", "pad", "poly", "arp", "lead", "guitar", "eguitar", "ooh")}
 # (the pad and voices are measured once they've swelled in: a slow swell isn't a wobble)
 check("no instrument trills (volume wobbling over 3%: the old piano's 7% and pad's 28% did)",
       all(v < 3 for v in wobbles.values()), wobbles)
@@ -114,8 +121,8 @@ for sty in (0.0, 0.2, 0.4, 0.6):
     bc = Composer(seed=11, style=sty, energy=0.55)
     for _ in range(120):
         used |= {ev.inst for ev in bc.next_bar().events}
-check("the household's choices: no electric piano in the band; the felt piano and organ are", "keys" not in used
-      and "felt" in used and "organ" in used, sorted(used))
+check("the household's choices: the felt piano and organ play; nothing high and glassy (bell, kalimba, vibraphone)",
+      "felt" in used and "organ" in used and not used & {"keys", "bell", "kalimba", "vibes"}, sorted(used))
 lineups, rainy, bars_seen = set(), 0, 0
 for sd in (5, 6, 7):                                  # several seeds: weather is random, one seed can stay dry
     band_c = Composer(seed=sd, style=0.2, energy=0.55)
