@@ -154,6 +154,64 @@ def bass(f: float, dur: float, vel: float, style: float = 0.0) -> np.ndarray:
     return tone * adsr(len(t), 0.006, 0.3, 0.8, 0.12, hold) * vel * 0.6
 
 
+def guitar(f: float, dur: float, vel: float, nylon: bool = True) -> np.ndarray:
+    """A plucked string (Karplus-Strong): a burst of noise round a loop one period long, each pass averaged (so the
+    highs fade first, like a real string). Computed a period at a time, since each pass depends only on the last;
+    then re-pitched exactly, as the loop's length is a whole number of samples."""
+    period = SR / f
+    p = max(2, int(period))
+    total = int((dur + 1.4) * SR)
+    passes = total // p + 2
+    burst = lowpass(noise(p), 1800 + vel * (2600 if nylon else 5000))
+    burst -= burst.mean()
+    decay = 0.996 if nylon else 0.998
+    y = np.zeros(passes * p + 1)
+    y[1:p + 1] = burst
+    for k in range(1, passes):                         # a pass: the last one, averaged with its neighbour, a bit quieter
+        prev = y[(k - 1) * p + 1:k * p + 1]
+        before = y[(k - 1) * p:k * p]
+        y[k * p + 1:(k + 1) * p + 1] = decay * 0.5 * (prev + before)
+    y = y[1:]
+    true_f = SR / (p + 0.5)                            # the averaging adds half a sample to the loop
+    idx = np.arange(total) * (f / true_f)
+    y = np.interp(idx, np.arange(len(y)), y)
+    t = np.arange(total) / SR
+    hold = int(dur * SR)
+    damp = np.ones(total)
+    damp[hold:] = np.exp(-(t[hold:] - t[hold]) * 9)    # a finger lands on the string when the note ends
+    tone = lowpass(y * damp, 4200 if nylon else 6500)
+    return tone / (np.abs(tone[: SR // 10]).max() + 1e-9) * vel * 0.42
+
+
+def kalimba(f: float, dur: float, vel: float) -> np.ndarray:
+    """A thumb piano: a quick, woody FM tine (4:1, so it stays in tune), with a tap at the start."""
+    t = t_axis(min(dur, 1.0) + 1.0)
+    tone = np.sin(2 * np.pi * f * t + 0.9 * np.exp(-t * 25) * np.sin(2 * np.pi * f * 4 * t))
+    tap = bandpass(noise(len(t)), 1500, 5000) * np.exp(-t * 400) * 0.3
+    return (tone * np.exp(-t * 3.2) + tap) * np.minimum(t / 0.002, 1) * vel * 0.45
+
+
+def vibes(f: float, dur: float, vel: float) -> np.ndarray:
+    """A vibraphone: the bar's tone and its 4th partial, with the motor's slow tremolo."""
+    t = t_axis(dur + 1.6)
+    tone = np.sin(2 * np.pi * f * t) + 0.22 * np.sin(2 * np.pi * 4 * f * t) * np.exp(-t * 6)
+    trem = 1 - 0.28 * (0.5 + 0.5 * np.sin(2 * np.pi * 5.2 * t))
+    return tone * trem * adsr(len(t), 0.003, 1.8, 0.25, 1.2, int(dur * SR)) * np.exp(-t * 0.6) * vel * 0.4
+
+
+VOWELS = {"oo": [(350, 1.0), (900, 0.35), (2600, 0.12)], "ah": [(730, 1.0), (1090, 0.6), (2440, 0.2)]}
+
+
+def ooh(f: float, dur: float, vel: float, vowel: str = "oo") -> np.ndarray:
+    """A soft choir 'ooh': a buzzy tone shaped the way a mouth shapes a vowel (three formants), slow to swell."""
+    t = t_axis(dur + 1.2)
+    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.1 * t)
+    phase = np.cumsum(f * vib) / SR
+    src = saw(1.0, phase) + 0.3 * noise(len(t)) * 0.05
+    voice = sum(bandpass(src, fc * 0.85, fc * 1.15) * g for fc, g in VOWELS[vowel])
+    return voice * adsr(len(t), 0.5, 0.6, 0.8, 1.0, int(dur * SR)) * vel * 0.9
+
+
 # --- drums: (velocity, style) -> samples
 
 def kick(vel: float, style: float) -> np.ndarray:
@@ -193,7 +251,8 @@ def shaker(vel: float, style: float) -> np.ndarray:
     return bandpass(noise(len(t)), 4000, 12000) * env * vel * 0.4
 
 
-TONAL = {"keys": keys, "pad": pad, "poly": poly, "bell": bell, "arp": arp, "lead": lead}
+TONAL = {"keys": keys, "pad": pad, "poly": poly, "bell": bell, "arp": arp, "lead": lead, "kalimba": kalimba,
+         "vibes": vibes, "ooh": ooh, "guitar": guitar, "eguitar": lambda f, d, v: guitar(f, d, v, nylon=False)}
 DRUMS = {"kick": kick, "snare": snare, "hat": hat, "rim": rim, "shaker": shaker}
 
 

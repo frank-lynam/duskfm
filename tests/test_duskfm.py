@@ -73,6 +73,20 @@ for _ in range(150):
     cv.next_bar()
     rubs += 1 in [b - a for a, b in zip(cv.voicing, cv.voicing[1:])]
 check("no chord voiced with two notes a semitone apart", rubs == 0, rubs)
+from duskfm import synth  # noqa: E402
+tuned = {}
+for name in ("guitar", "kalimba", "vibes", "keys", "bell"):
+    x = synth.render(name, 57, 1.0, 0.7, 0.3)[int(0.2 * SR): int(0.7 * SR)]
+    spec, f = np.abs(np.fft.rfft(x * np.hanning(len(x)))), np.fft.rfftfreq(len(x), 1 / SR)
+    tuned[name] = round(1200 * np.log2(f[np.argmax(spec * (f > 150) * (f < 300))] / 220))
+check("the instruments are in tune (A3, in cents off)", all(abs(c) <= 5 for c in tuned.values()), tuned)
+band_c = Composer(seed=5, style=0.2, energy=0.55)
+lineups, rainy = set(), 0
+for _ in range(200):
+    bb = band_c.next_bar()
+    lineups.add(bb.label.split(" · ")[-1])
+    rainy += bb.texture["rain"] > 0.05
+check(f"the band changes: {len(lineups)} line-ups in 200 bars, rain for {rainy} of them", len(lineups) >= 6 and 0 < rainy < 200)
 comp = Composer(seed=9)
 plans = [tuple((round(e.t, 3), e.inst, e.note) for e in comp.next_bar().events) for _ in range(64)]
 check("it doesn't loop: 64 bars, no 8-bar stretch played twice", len({tuple(plans[i:i + 8]) for i in range(57)}) == 57)

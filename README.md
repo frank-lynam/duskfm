@@ -2,8 +2,13 @@
 
 Endless music from lo-fi to synthwave, made on the spot: never the same twice, all day long.
 
-Every sound is synthesized as it plays: an FM electric piano, detuned pads, a polysynth, bass, a drum kit made of
-sweeps and noise, tape wobble, vinyl dust. No samples and nothing recorded, so the package is a few files of Python.
+Every sound is synthesized as it plays: an FM electric piano, a plucked-string guitar (fingerpicked or strummed),
+a kalimba, a vibraphone, a glassy bell, a soft choir "ooh", detuned pads, a polysynth, arpeggios, a synth lead, bass,
+a drum kit made of sweeps and noise, tape wobble, vinyl dust and rain.
+
+Each section draws its own band from where the style dial is: a lead for the tune (never the same two sections
+running), something to play the chords, sometimes voices or an arpeggio. The weather and the record drift on their own
+too: a rainy stretch comes and goes, the dust thickens and clears. The status line names who's playing. No samples and nothing recorded, so the package is a few files of Python.
 
 ```bash
 pip install duskfm
@@ -22,6 +27,7 @@ duskfm synthwave          # or: lofi, chillhop, chillwave, synthwave, nightdrive
 | keys | FM electric piano | piano, pads, a glassy bell | polysynth, arpeggios, a lead |
 | drums | dusty boom-bap, lazy | soft kick, rim, shaker | punchy, 80s gated snare |
 | texture | crackle, tape wobble, dark | haze, chorus | bright, wide, big reverb |
+| band | electric piano, guitar, kalimba | vibes, bell, guitar, voices | polysynth, arps, synth lead, electric guitar |
 
 `--energy` runs from 0 (ambient: no drums, sparse) to 1 (driving). `--drift` lets both wander slowly on their own,
 so a long session moves through moods. The presets are points on the two dials (`duskfm --help` lists them).

@@ -54,6 +54,15 @@ VOICING = {
     "maj": [0, 4, 7], "min": [0, 3, 7], "sus2": [0, 2, 7], "sus4": [0, 5, 7],
 }
 
+# The band: who can play what, by where the style dial is (lo, hi). Each section draws its own lead, its own
+# accompaniment and sometimes a colour, so the line-up keeps changing; a lead never plays two sections running.
+LEADS = {"keys": (0.0, 0.6), "guitar": (0.0, 0.55), "kalimba": (0.0, 0.45), "vibes": (0.15, 0.7), "bell": (0.35, 0.8),
+         "eguitar": (0.3, 1.0), "lead": (0.6, 1.0)}
+COMPS = {"keys": (0.0, 0.62), "pick": (0.0, 0.5), "strum": (0.05, 0.6), "poly": (0.55, 1.0)}
+NAMES = {"keys": "electric piano", "guitar": "guitar", "kalimba": "kalimba", "vibes": "vibraphone", "bell": "bell",
+         "eguitar": "electric guitar", "lead": "synth lead", "pick": "fingerpicked guitar", "strum": "strummed guitar",
+         "poly": "polysynth", "ooh": "voices", "arp": "arpeggio"}
+
 PRESETS = {   # name: (style, energy)
     "lofi": (0.0, 0.45), "chillhop": (0.12, 0.65), "chillwave": (0.5, 0.45),
     "synthwave": (0.92, 0.6), "nightdrive": (1.0, 0.85), "ambient": (0.45, 0.0),
@@ -83,6 +92,7 @@ class Bar:
     energy: float
     label: str           # what's playing, for the status line
     section: str
+    texture: dict = field(default_factory=dict)   # rain and record dust (0..1), drifting section by section
 
 
 @dataclass
@@ -97,6 +107,9 @@ class Section:
     arp: bool
     lead: bool
     motif: list = field(default_factory=list)
+    lead_inst: str = "keys"
+    comp: str = "keys"
+    ooh: bool = False
 
 
 def family_weights(style: float) -> dict[str, float]:
@@ -128,6 +141,9 @@ class Composer:
         self.voicing: list[int] = []
         self.tempo = self.pick_tempo()
         self.skip = False
+        self.last_lead = None
+        self.rain = 0.0                         # the weather: a rainy stretch comes and goes
+        self.dust = 0.7                         # how worn the record is
 
     # --- the dials
     def pick_tempo(self) -> float:
@@ -159,6 +175,27 @@ class Composer:
                       arp=self.style > 0.45 and e > 0.25 and r.random() < 0.3 + self.style * 0.5,
                       lead=self.style > 0.6 and kind == "lift" and r.random() < 0.7)
         sec.motif = self.make_motif()
+        st = self.style
+        fits = lambda table: {k: 1.0 for k, (lo, hi) in table.items() if lo <= st <= hi}
+        leads = fits(LEADS)
+        if self.last_lead in leads and len(leads) > 1:
+            del leads[self.last_lead]                        # a new voice for the tune each section
+        sec.lead_inst = r.choice(sorted(leads)) if leads else "lead"
+        if sec.lead:
+            sec.lead_inst = "lead"
+        self.last_lead = sec.lead_inst
+        comps = fits(COMPS)
+        if sec.lead_inst == "guitar":                        # a guitar tune over keys, not over more guitar
+            comps.pop("pick", None)
+            comps.pop("strum", None)
+        sec.comp = r.choice(sorted(comps)) if comps else ("poly" if st > 0.5 else "keys")
+        sec.ooh = st > 0.3 and r.random() < 0.25 + 0.2 * (kind in ("breakdown", "lift"))
+        # the weather and the record drift: a rainy stretch now and then (more at the lo-fi end), the dust comes and goes
+        if self.rain > 0.05:
+            self.rain = 0.0 if r.random() < 0.55 else min(0.6, self.rain + r.uniform(-0.1, 0.1))
+        elif r.random() < 0.15 * (1.2 - st):
+            self.rain = r.uniform(0.25, 0.5)
+        self.dust = min(1.3, max(0.3, self.dust + r.gauss(0, 0.25)))
         self.sections_done += 1
         return sec
 
@@ -201,15 +238,20 @@ class Composer:
         # chords: voiced close to the last chord, in the middle of the keyboard
         tones = [root + q for q in QUALITY[quality]]
         voicing = self.voice(tones, root, quality)
-        keys_inst = "keys" if st < 0.62 else "poly"
+        keys_inst = s.comp
         fade_in = min(1.0, (i + 1) / 4) if s.kind == "intro" else 1.0
-        if st < 0.8 or r.random() < 0.5:                                       # the keys: lo-fi's heart
+        if s.comp in ("pick", "strum"):
+            ev += self.guitar_part(at, beat, voicing, s.comp, e, fade_in)
+        elif st < 0.8 or r.random() < 0.5:                                     # the keys: lo-fi's heart
             hits = [0.0] if e < 0.4 or st > 0.62 else r.choice([[0.0], [0.0, 2.5], [0.0, 1.5], [0.0, 3.5]])
             for k, hb in enumerate(hits):
                 length = (4 - hb if k == len(hits) - 1 else hits[k + 1] - hb) * beat
                 for n, note in enumerate(voicing):                            # a lazy roll on the keys
                     ev.append(Event(at(hb) + n * (0.018 if keys_inst == "keys" else 0.004), keys_inst, note,
                                     length * 0.98, (0.55 + r.random() * 0.15) * fade_in * (0.85 if k else 1), pan=(n - 1.5) * 0.15))
+        if s.ooh:                                                              # voices: a soft "ooh" on the chord
+            for n, note in enumerate(voicing[1:4]):
+                ev.append(Event(0.05 * n, "ooh", note, 4 * beat, 0.3 * fade_in, pan=(n - 1) * 0.5))
         if st > 0.25 or e < 0.2:                                               # pads: the haze
             for n, note in enumerate(voicing[:4]):
                 ev.append(Event(0.0, "pad", note + (12 if st > 0.7 and n == len(voicing[:4]) - 1 else 0), 4 * beat,
@@ -237,14 +279,39 @@ class Composer:
                 scale = [tonic + x for x in ((0, 2, 4, 7, 9) if s.mode == "major" else (0, 3, 5, 7, 10))]
             else:
                 scale = [(tonic + x) for x in (MAJOR if s.mode == "major" else MINOR)]
-            inst = "lead" if s.lead else ("keys" if st < 0.5 else "lead" if st > 0.8 else "keys")
-            if st > 0.4 and not s.lead:
-                inst = "bell"
-            ev += self.melody(at, beat, i, s, scale, tones, inst)
+            ev += self.melody(at, beat, i, s, scale, tones, s.lead_inst)
         if s.arp:
             ev += self.arp(beat, voicing, e)
-        label = f"{style_name(st, e)} · {round(self.tempo)} BPM · {NOTE_NAMES[tonic % 12]} {s.mode}"
-        return Bar(events=ev, seconds=4 * beat, tempo=self.tempo, style=st, energy=e, label=label, section=s.kind)
+        band = [NAMES[s.lead_inst]] if s.melody and e > 0.05 else []
+        band += [NAMES[s.comp]] if NAMES[s.comp] not in band else []
+        band += ["voices"] if s.ooh else []
+        band += ["arpeggio"] if s.arp else []
+        band += ["rain"] if self.rain > 0.05 else []
+        label = (f"{style_name(st, e)} · {round(self.tempo)} BPM · {NOTE_NAMES[tonic % 12]} {s.mode} · "
+                 + ", ".join(band))
+        return Bar(events=ev, seconds=4 * beat, tempo=self.tempo, style=st, energy=e, label=label, section=s.kind,
+                   texture={"rain": self.rain, "dust": self.dust})
+
+    def guitar_part(self, at, beat, voicing, how, e, fade) -> list[Event]:
+        """The chord on guitar: fingerpicked (bass, then the strings above, in a rolling pattern) or strummed."""
+        r, ev = self.r, []
+        strings = sorted(voicing)
+        low = strings[0] - 12 if strings[0] - 12 >= 45 else strings[0]
+        if how == "pick":
+            order = [low, strings[1], strings[2 % len(strings)], strings[-1], low, strings[2 % len(strings)], strings[1], strings[-1]]
+            for k, note in enumerate(order):
+                if e < 0.35 and k % 2:
+                    continue
+                ev.append(Event(at(k * 0.5), "guitar", note, beat * 1.4, (0.55 if k % 4 == 0 else 0.4) * fade * (0.9 + r.random() * 0.2),
+                                pan=-0.2 + 0.1 * (k % 4)))
+        else:
+            hits = [(0, 1), (1.5, -1), (2.5, 1), (3, -1)] if e > 0.45 else [(0, 1), (2, 1)]
+            for b, way in hits:                              # down strokes low to high, up strokes high to low, softer
+                notes = ([low] + strings) if way > 0 else strings[::-1]
+                for n, note in enumerate(notes):
+                    ev.append(Event(at(b) + n * 0.012, "guitar", note, beat * 1.2,
+                                    (0.42 if way > 0 else 0.28) * fade * (0.9 + r.random() * 0.2), pan=0.15))
+        return ev
 
     def voice(self, tones: list[int], root: int | None = None, quality: str | None = None) -> list[int]:
         """The chord as a keyboard player would voice it (VOICING): stacked close, in whichever inversion has no

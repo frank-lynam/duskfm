@@ -11,6 +11,7 @@ from .fx import Chorus, Dust, Filter, Master, Rain, Reverb, Tape
 from .synth import SR
 
 BUS_OF = {"keys": "keys", "poly": "keys", "bell": "melo", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
+          "guitar": "keys", "eguitar": "melo", "kalimba": "melo", "vibes": "melo", "ooh": "pad",
           "kick": "drums", "snare": "drums", "hat": "drums", "rim": "drums", "shaker": "drums"}
 SENDS = {"keys": .22, "pad": .5, "melo": .42, "drums": .06, "bass": 0.0}     # reverb sends, before the style adds more
 
@@ -50,6 +51,7 @@ class Engine:
         self.lowcut = Filter("high", 28)
         self.label, self.section = "", ""
         self.level = 1.0                     # the slow automatic level: every style about equally loud
+        self.tex = {"rain": 0.0, "dust": 1.0}   # the drifting textures, as they are now (they glide, bar to bar)
 
     def render_bar(self) -> np.ndarray:
         bar: Bar = self.c.next_bar()
@@ -80,8 +82,16 @@ class Engine:
         out = self.warm(out)
         out = self.tape(out, 0.15 + lofi * 0.85)
         out = np.tanh(out * (1.1 + lofi * 0.4)) * 0.9                    # a little tape saturation
+        # the record's dust and the weather drift with the composer (glides, never jumps); your rain is the least it gets
+        ramp = np.linspace(0, 1, n)[:, None]
+        tex = {k: (self.tex[k], bar.texture.get(k, self.tex[k])) for k in self.tex}
         dust = self.dust_override if self.dust_override is not None else 0.25 + lofi * 0.75
-        out = out + self.dust(n, dust) + self.rainbed(n, self.rain)
+        d0, d1 = tex["dust"]
+        out = out + self.dust(n, dust) * (d0 + (d1 - d0) * ramp)
+        r0, r1 = max(self.rain, tex["rain"][0]), max(self.rain, tex["rain"][1])
+        if max(r0, r1) > 0.001:
+            out = out + self.rainbed(n, 1.0) * (r0 + (r1 - r0) * ramp)
+        self.tex = {k: v[1] for k, v in tex.items()}
         out = self.lowcut(out) * 0.55
         rms = float(np.sqrt((out ** 2).mean())) + 1e-9
         want = float(np.clip(10 ** (-18 / 20) / rms, 0.5, 3.0))           # aim at -18 dBFS
