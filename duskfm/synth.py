@@ -113,9 +113,9 @@ def poly(f: float, dur: float, vel: float) -> np.ndarray:
 
 
 def bell(f: float, dur: float, vel: float) -> np.ndarray:
-    """A soft glassy bell (FM at 3.5:1): the chillwave melody."""
+    """A soft glassy bell (FM at 3:1, a whole-number ratio: its overtones stay in tune with the chords)."""
     t = t_axis(dur + 1.5)
-    tone = np.sin(2 * np.pi * f * t + 1.8 * np.exp(-t * 3) * np.sin(2 * np.pi * f * 3.5 * t))
+    tone = np.sin(2 * np.pi * f * t + 1.4 * np.exp(-t * 3) * np.sin(2 * np.pi * f * 3 * t))
     return tone * adsr(len(t), 0.005, 1.2, 0.2, 0.9, int(dur * SR)) * vel * 0.42
 
 

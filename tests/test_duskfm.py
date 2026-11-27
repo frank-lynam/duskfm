@@ -44,18 +44,35 @@ for name, (s, e) in PRESETS.items():
 w0, w5, w1 = family_weights(0), family_weights(.5), family_weights(1)
 check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the other",
       max(w0, key=w0.get) == "lofi" and max(w5, key=w5.get) == "chillwave" and max(w1, key=w1.get) == "synthwave")
-lo, _ = bars(24, style=0, energy=.6)
-hi, _ = bars(24, style=1, energy=.6)
-lo, hi = lo[len(lo) // 3:], hi[len(hi) // 3:]                       # past the intro
 def air(a):                                                          # the share of energy above 6 kHz
     p = np.abs(np.fft.rfft(a[:, 0])) ** 2
     return p[np.fft.rfftfreq(len(a), 1 / SR) > 6000].sum() / p.sum()
-check("synthwave is brighter than lo-fi (dusty and dark)", air(hi) > air(lo) * 2, (air(lo), air(hi)))
+
+
+lo = hi = 0.0
+for sd in (1, 2, 11):                                                  # several seeds: one drumless stretch can't decide it
+    lo += air(bars(24, seed=sd, style=0, energy=.6)[0][SR * 20:])
+    hi += air(bars(24, seed=sd, style=1, energy=.6)[0][SR * 20:])
+check("synthwave is brighter than lo-fi (dusty and dark)", hi > lo * 5, (lo, hi))
 
 a1, _ = bars(6, seed=42)
 a2, _ = bars(6, seed=42)
 a3, _ = bars(6, seed=43)
 check("a seed replays exactly; another seed doesn't", np.array_equal(a1, a2) and not np.array_equal(a1[:SR], a3[:SR]))
+tape_t = np.arange(SR * 4) / SR
+from duskfm.fx import Tape  # noqa: E402
+from scipy.signal import hilbert  # noqa: E402
+tp = Tape(np.random.default_rng(1))
+y = np.concatenate([tp(np.stack([np.sin(2 * np.pi * 440 * tape_t[i:i + 4096])] * 2, axis=1), 1.0)
+                    for i in range(0, len(tape_t), 4096)])[SR:-SR // 2, 0]
+cents = 1200 * np.log2(np.clip(np.diff(np.unwrap(np.angle(hilbert(y)))) * SR / (2 * np.pi), 1, None) / 440)[SR // 4:-SR // 4]
+check(f"tape wobble like worn tape, not seasick (lo-fi end: +-{np.abs(cents).max():.0f} cents)", np.abs(cents).max() < 20)
+cv = Composer(seed=3, style=0.3)
+rubs = 0
+for _ in range(150):
+    cv.next_bar()
+    rubs += 1 in [b - a for a, b in zip(cv.voicing, cv.voicing[1:])]
+check("no chord voiced with two notes a semitone apart", rubs == 0, rubs)
 comp = Composer(seed=9)
 plans = [tuple((round(e.t, 3), e.inst, e.note) for e in comp.next_bar().events) for _ in range(64)]
 check("it doesn't loop: 64 bars, no 8-bar stretch played twice", len({tuple(plans[i:i + 8]) for i in range(57)}) == 57)

@@ -68,7 +68,9 @@ class Tape:
         n = len(x)
         t = self.phase + np.arange(n) / SR
         self.phase = t[-1] + 1 / SR
-        d = (6 + depth * 10 * np.sin(2 * np.pi * self.wow_rate * t) + depth * 1.2 * np.sin(2 * np.pi * 7.3 * t)) * SR / 1000
+        # pitch moves by the delay's rate of change: 2 ms of wow at ~0.5 Hz is about +-12 cents (worn tape), 0.025 ms
+        # of flutter at 7.3 Hz about +-2 cents. (Much more and it stops sounding like tape and starts sounding seasick.)
+        d = (6 + depth * 2.0 * np.sin(2 * np.pi * self.wow_rate * t) + depth * 0.025 * np.sin(2 * np.pi * 7.3 * t)) * SR / 1000
         return self.line(x, d)
 
 
@@ -82,8 +84,9 @@ class Chorus:
         n = len(x)
         t = self.phase + np.arange(n) / SR
         self.phase = t[-1] + 1 / SR
-        lfo = np.stack([np.sin(2 * np.pi * 0.6 * t), np.sin(2 * np.pi * 0.6 * t + 1.7)], axis=1)
-        wet = self.line(x, (12 + 4 * lfo) * SR / 1000)
+        # +-1.5 ms at 0.5 Hz: about +-8 cents of shimmer (a chorus pedal's, not a warped record's)
+        lfo = np.stack([np.sin(2 * np.pi * 0.5 * t), np.sin(2 * np.pi * 0.5 * t + 1.7)], axis=1)
+        wet = self.line(x, (12 + 1.5 * lfo) * SR / 1000)
         return x * (1 - mix * 0.5) + wet * mix * 0.7
 
 

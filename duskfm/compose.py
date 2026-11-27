@@ -46,6 +46,14 @@ FAMILIES = {
     ],
 }
 
+# How a keyboard player voices each chord: rootless where there's a 7th (the bass has the root), so no two notes rub
+# a semitone apart. Semitones above the chord's root, as pitch classes; the voicer stacks them and picks the inversion.
+VOICING = {
+    "maj7": [4, 7, 11, 14], "maj9": [4, 7, 11, 14], "m7": [3, 7, 10, 14], "m9": [3, 7, 10, 14], "7": [4, 9, 10, 14],
+    "9": [4, 9, 10, 14], "m11": [3, 10, 14, 17], "add9": [0, 4, 7, 14], "madd9": [0, 3, 7, 14],
+    "maj": [0, 4, 7], "min": [0, 3, 7], "sus2": [0, 2, 7], "sus4": [0, 5, 7],
+}
+
 PRESETS = {   # name: (style, energy)
     "lofi": (0.0, 0.45), "chillhop": (0.12, 0.65), "chillwave": (0.5, 0.45),
     "synthwave": (0.92, 0.6), "nightdrive": (1.0, 0.85), "ambient": (0.45, 0.0),
@@ -163,8 +171,11 @@ class Composer:
                 beat += r.choice([0.5, 1.0, 1.5])
                 continue
             length = r.choice([0.5, 0.5, 1.0, 1.0, 1.5, 2.0] if self.style < 0.5 else [0.5, 0.5, 0.5, 1.0, 1.0])
-            out.append((beat, min(length, 8 - beat), r.choice([-2, -1, -1, 0, 1, 1, 2, 3, -3])))
+            out.append((beat, min(length, 8 - beat), r.choice([-1, -1, -1, 1, 1, 1, 0, 2, -2])))   # mostly steps
             beat += length
+        if out:                                              # a phrase ends on a held note
+            b, length, move = out[-1]
+            out[-1] = (b, max(length, min(2.0, 8 - b)), move)
         return out
 
     # --- one bar
@@ -189,7 +200,7 @@ class Composer:
 
         # chords: voiced close to the last chord, in the middle of the keyboard
         tones = [root + q for q in QUALITY[quality]]
-        voicing = self.voice(tones)
+        voicing = self.voice(tones, root, quality)
         keys_inst = "keys" if st < 0.62 else "poly"
         fade_in = min(1.0, (i + 1) / 4) if s.kind == "intro" else 1.0
         if st < 0.8 or r.random() < 0.5:                                       # the keys: lo-fi's heart
@@ -222,7 +233,10 @@ class Composer:
             ev += self.drums(at, beat, i, s)
         # melody: the motif, fitted to this chord
         if s.melody and e > 0.05:
-            scale = [(tonic + x) for x in (MAJOR if s.mode == "major" else MINOR)]
+            if st < 0.7:                                     # lo-fi to chillwave: the pentatonic, the notes that can't go wrong
+                scale = [tonic + x for x in ((0, 2, 4, 7, 9) if s.mode == "major" else (0, 3, 5, 7, 10))]
+            else:
+                scale = [(tonic + x) for x in (MAJOR if s.mode == "major" else MINOR)]
             inst = "lead" if s.lead else ("keys" if st < 0.5 else "lead" if st > 0.8 else "keys")
             if st > 0.4 and not s.lead:
                 inst = "bell"
@@ -232,24 +246,32 @@ class Composer:
         label = f"{style_name(st, e)} · {round(self.tempo)} BPM · {NOTE_NAMES[tonic % 12]} {s.mode}"
         return Bar(events=ev, seconds=4 * beat, tempo=self.tempo, style=st, energy=e, label=label, section=s.kind)
 
-    def voice(self, tones: list[int]) -> list[int]:
-        """The chord's notes (four at most) placed near the last chord's, between E3 and E5: smooth voice leading."""
-        pcs = []
-        for t in tones:                                      # root, 3rd, 7th and a colour tone first
-            if t % 12 not in [p % 12 for p in pcs]:
-                pcs.append(t)
-        pcs = pcs[:4] if len(pcs) > 4 else pcs
-        center = sum(self.voicing) / len(self.voicing) if self.voicing else 60
-        out = []
-        for t in pcs:
-            cands = [t % 12 + 12 * o for o in range(4, 7)]
-            out.append(min(cands, key=lambda c: abs(c - center) + (6 if c in out else 0)))
-        out.sort()
-        while out[-1] - out[0] > 16:                         # keep it a hand's width
-            out[-1] -= 12
-            out.sort()
-        self.voicing = out
-        return out
+    def voice(self, tones: list[int], root: int | None = None, quality: str | None = None) -> list[int]:
+        """The chord as a keyboard player would voice it (VOICING): stacked close, in whichever inversion has no
+        two notes a semitone apart and sits nearest the last chord (smooth voice leading), between E3 and C6."""
+        pcs = sorted({(root + i) % 12 for i in VOICING[quality]}) if quality in VOICING else sorted({t % 12 for t in tones})
+        center = sum(self.voicing) / len(self.voicing) if self.voicing else 62
+        best, best_score = None, 1e9
+        for k in range(len(pcs)):
+            order = pcs[k:] + pcs[:k]
+            for base in range(48, 74):                            # the lowest note: C3 up to C#5
+                if base % 12 != order[0]:
+                    continue
+                stack = [base]
+                for pc in order[1:]:
+                    nxt = stack[-1] + 1
+                    while nxt % 12 != pc:
+                        nxt += 1
+                    stack.append(nxt)
+                gaps = [b - a for a, b in zip(stack, stack[1:])]
+                if stack[0] < 52 or stack[-1] > 84 or 1 in gaps:
+                    continue
+                mean = sum(stack) / len(stack)
+                score = abs(mean - center) + abs(mean - 64) * 0.35 + (stack[-1] - stack[0]) * 0.05   # near the last, mid-keyboard
+                if score < best_score:
+                    best, best_score = stack, score
+        self.voicing = best or sorted(60 + p for p in pcs)
+        return self.voicing
 
     def drums(self, at, beat, i, s) -> list[Event]:
         r, st, e, ev = self.r, self.style, self.energy, []
