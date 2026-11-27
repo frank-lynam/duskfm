@@ -76,7 +76,7 @@ class Engine:
         dry = sum(mix[k] * level[k] for k in mix)
         send = sum(mix[k] * level[k] * (SENDS[k] + st * 0.18 * (k != "bass")) for k in mix)
         wet = self.reverb(send)
-        out = dry + wet * (0.6 + st * 0.5)
+        out = dry + wet * (0.32 + st * 0.35)                                  # close and warm, not a cathedral
         # the tape and the air: dark, warbly and dusty at the lo-fi end; clear and bright at the synthwave end
         self.warm.set(min(19000, 4200 + (st ** 1.4) * 15000))
         out = self.warm(out)

@@ -254,7 +254,7 @@ class Composer:
                 ev.append(Event(0.05 * n, "ooh", note, 4 * beat, 0.3 * fade_in, pan=(n - 1) * 0.5))
         if st > 0.25 or e < 0.2:                                               # pads: the haze
             for n, note in enumerate(voicing[:4]):
-                ev.append(Event(0.0, "pad", note + (12 if st > 0.7 and n == len(voicing[:4]) - 1 else 0), 4 * beat,
+                ev.append(Event(0.0, "pad", note, 4 * beat,
                                 0.42 * fade_in * (0.5 + st * 0.7), pan=(n - 1.5) * 0.4))
         # bass
         bass_root = 36 + (root % 12)
@@ -317,11 +317,11 @@ class Composer:
         """The chord as a keyboard player would voice it (VOICING): stacked close, in whichever inversion has no
         two notes a semitone apart and sits nearest the last chord (smooth voice leading), between E3 and C6."""
         pcs = sorted({(root + i) % 12 for i in VOICING[quality]}) if quality in VOICING else sorted({t % 12 for t in tones})
-        center = sum(self.voicing) / len(self.voicing) if self.voicing else 62
+        center = sum(self.voicing) / len(self.voicing) if self.voicing else 58
         best, best_score = None, 1e9
         for k in range(len(pcs)):
             order = pcs[k:] + pcs[:k]
-            for base in range(48, 74):                            # the lowest note: C3 up to C#5
+            for base in range(45, 66):                            # the lowest note: A2 up to F4
                 if base % 12 != order[0]:
                     continue
                 stack = [base]
@@ -331,10 +331,10 @@ class Composer:
                         nxt += 1
                     stack.append(nxt)
                 gaps = [b - a for a, b in zip(stack, stack[1:])]
-                if stack[0] < 52 or stack[-1] > 84 or 1 in gaps:
+                if stack[0] < 50 or stack[-1] > 74 or 1 in gaps:     # D3..D5: where lo-fi keys sit
                     continue
                 mean = sum(stack) / len(stack)
-                score = abs(mean - center) + abs(mean - 64) * 0.35 + (stack[-1] - stack[0]) * 0.05   # near the last, mid-keyboard
+                score = abs(mean - center) + abs(mean - 59) * 0.35 + (stack[-1] - stack[0]) * 0.05   # near the last, around B3
                 if score < best_score:
                     best, best_score = stack, score
         self.voicing = best or sorted(60 + p for p in pcs)
@@ -375,9 +375,9 @@ class Composer:
     def melody(self, at, beat, i, s, scale, chord, inst) -> list[Event]:
         r, ev = self.r, []
         half = (i % 2) * 4                                   # which bar of the two-bar motif
-        pitch = getattr(self, "_mel", 72)
+        pitch = getattr(self, "_mel", 67)
         chord_pcs = {c % 12 for c in chord}
-        pool = sorted({p + 12 * o for p in scale for o in range(4, 8) if 64 <= p + 12 * o <= 86})
+        pool = sorted({p + 12 * o for p in scale for o in range(3, 8) if 60 <= p + 12 * o <= 76})   # C4..E5: a singer's range
         for b, length, move in s.motif:
             if not (half <= b < half + 4):
                 continue
@@ -395,7 +395,7 @@ class Composer:
         return ev
 
     def arp(self, beat, voicing, e) -> list[Event]:
-        notes = voicing + [v + 12 for v in voicing]
+        notes = sorted(voicing) + [sorted(voicing)[0] + 12]       # within the chord, plus its root on top
         step = 0.25 if e > 0.45 else 0.5
         pattern = notes + notes[-2:0:-1]
         return [Event(k * step * beat, "arp", pattern[k % len(pattern)], step * beat * 0.8, 0.32, pan=0.35 * (1 if k % 2 else -1))

@@ -86,8 +86,8 @@ def keys(f: float, dur: float, vel: float) -> np.ndarray:
     """FM electric piano: a sine carrier, a 1:1 modulator for warmth and a 14:1 one for the tine's bell, both fading."""
     t = t_axis(dur + 1.2)
     hold = int(dur * SR)
-    idx = (1.6 + vel) * np.exp(-t * 2.5)
-    bell = 0.9 * np.exp(-t * 18)
+    idx = (0.7 + 0.8 * vel) * np.exp(-t * 3.5)                          # mellow, with a short bright attack
+    bell = 0.45 * np.exp(-t * 22)                                       # the tine: a hint, not a clang
     mod = idx * np.sin(2 * np.pi * f * t) + bell * np.sin(2 * np.pi * f * 14 * t)
     tone = np.sin(2 * np.pi * f * t + mod)
     tone *= 1 + 0.08 * np.sin(2 * np.pi * 4.5 * t)                     # a gentle tremolo

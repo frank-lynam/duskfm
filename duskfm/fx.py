@@ -68,9 +68,9 @@ class Tape:
         n = len(x)
         t = self.phase + np.arange(n) / SR
         self.phase = t[-1] + 1 / SR
-        # pitch moves by the delay's rate of change: 2 ms of wow at ~0.5 Hz is about +-12 cents (worn tape), 0.025 ms
-        # of flutter at 7.3 Hz about +-2 cents. (Much more and it stops sounding like tape and starts sounding seasick.)
-        d = (6 + depth * 2.0 * np.sin(2 * np.pi * self.wow_rate * t) + depth * 0.025 * np.sin(2 * np.pi * 7.3 * t)) * SR / 1000
+        # pitch moves by the delay's rate of change: 1 ms of wow at ~0.5 Hz is about +-6 cents (worn tape), 0.015 ms
+        # of flutter at 7.3 Hz about +-1 cent. (Much more and it stops sounding like tape and starts sounding seasick.)
+        d = (6 + depth * 1.0 * np.sin(2 * np.pi * self.wow_rate * t) + depth * 0.015 * np.sin(2 * np.pi * 7.3 * t)) * SR / 1000
         return self.line(x, d)
 
 

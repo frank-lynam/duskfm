@@ -66,7 +66,7 @@ tp = Tape(np.random.default_rng(1))
 y = np.concatenate([tp(np.stack([np.sin(2 * np.pi * 440 * tape_t[i:i + 4096])] * 2, axis=1), 1.0)
                     for i in range(0, len(tape_t), 4096)])[SR:-SR // 2, 0]
 cents = 1200 * np.log2(np.clip(np.diff(np.unwrap(np.angle(hilbert(y)))) * SR / (2 * np.pi), 1, None) / 440)[SR // 4:-SR // 4]
-check(f"tape wobble like worn tape, not seasick (lo-fi end: +-{np.abs(cents).max():.0f} cents)", np.abs(cents).max() < 20)
+check(f"tape wobble like worn tape, not seasick (lo-fi end: +-{np.abs(cents).max():.0f} cents)", np.abs(cents).max() < 10)
 cv = Composer(seed=3, style=0.3)
 rubs = 0
 for _ in range(150):
@@ -80,6 +80,18 @@ for name in ("guitar", "kalimba", "vibes", "keys", "bell"):
     spec, f = np.abs(np.fft.rfft(x * np.hanning(len(x)))), np.fft.rfftfreq(len(x), 1 / SR)
     tuned[name] = round(1200 * np.log2(f[np.argmax(spec * (f > 150) * (f < 300))] / 220))
 check("the instruments are in tune (A3, in cents off)", all(abs(c) <= 5 for c in tuned.values()), tuned)
+reg = {"chords": [], "tune": []}
+for sty in (0.0, 0.5, 1.0):
+    rc = Composer(seed=21, style=sty, energy=0.45)
+    for _ in range(80):
+        for ev in rc.next_bar().events:
+            if ev.inst in ("keys", "poly", "pad", "guitar", "ooh", "arp"):
+                reg["chords"].append(ev.note)
+            elif ev.inst in ("bell", "lead", "kalimba", "vibes", "eguitar"):
+                reg["tune"].append(ev.note)
+check("lo-fi's register: chords around middle C, tunes no higher than E5 (it sounded shrill up an octave)",
+      55 <= np.median(reg["chords"]) <= 64 and max(reg["chords"]) <= 76 and max(reg["tune"]) <= 76,
+      (np.median(reg["chords"]), max(reg["chords"]), max(reg["tune"])))
 band_c = Composer(seed=5, style=0.2, energy=0.55)
 lineups, rainy = set(), 0
 for _ in range(200):
