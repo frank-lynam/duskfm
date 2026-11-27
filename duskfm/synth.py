@@ -83,75 +83,83 @@ def noise(n: int) -> np.ndarray:
 # --- tonal instruments: (freq, seconds held, velocity) -> samples, tail included
 
 def keys(f: float, dur: float, vel: float) -> np.ndarray:
-    """FM electric piano: a sine carrier, a 1:1 modulator for warmth and a 14:1 one for the tine's bell, both fading."""
+    """Electric piano, built from its overtones the way a Rhodes sounds: a warm fundamental, a few harmonics fading
+    faster than it (the top first), and a very short soft "tick" of the tine at the start. No tremolo and no FM: an
+    FM version's tremolo and its bright-to-dark sweep on every note came across as a trill and a spring's "boing"."""
     t = t_axis(dur + 1.2)
     hold = int(dur * SR)
-    idx = (0.7 + 0.8 * vel) * np.exp(-t * 3.5)                          # mellow, with a short bright attack
-    bell = 0.45 * np.exp(-t * 22)                                       # the tine: a hint, not a clang
-    mod = idx * np.sin(2 * np.pi * f * t) + bell * np.sin(2 * np.pi * f * 14 * t)
-    tone = np.sin(2 * np.pi * f * t + mod)
-    tone *= 1 + 0.08 * np.sin(2 * np.pi * 4.5 * t)                     # a gentle tremolo
-    env = adsr(len(t), 0.004, 1.4, 0.35, 0.45, hold) * np.exp(-t * 0.35)
-    return tone * env * vel * 0.5
+    w = 2 * np.pi * f * t
+    bright = 0.5 + 0.5 * vel                                             # harder playing: a little more bark
+    tone = (np.sin(w) + 0.30 * bright * np.sin(2 * w) * np.exp(-t * 2.2) + 0.12 * bright * np.sin(3 * w) * np.exp(-t * 4)
+            + 0.05 * bright * np.sin(4 * w) * np.exp(-t * 7))
+    tick = np.sin(w * 7) * np.exp(-t * 90) * 0.06 * bright               # the tine, for a few milliseconds
+    tone = np.tanh((tone + tick) * (0.9 + 0.4 * vel)) / np.tanh(0.9 + 0.4 * vel)
+    env = adsr(len(t), 0.003, 1.6, 0.4, 0.35, hold) * np.exp(-t * 0.3)
+    return lowpass(tone * env, 3200) * vel * 0.5
 
 
 def pad(f: float, dur: float, vel: float) -> np.ndarray:
-    """Three slightly detuned saws, dark and slow: the haze."""
+    """A warm pad: one soft saw and a sine an octave down, barely detuned (a slow 0.1% drift, not a beating
+    shimmer), slow in and slow out, and dark."""
     t = t_axis(dur + 2.0)
-    tone = sum(saw(f * d, t, p) for d, p in ((1.0, 0.0), (1.006, 1.3), (0.994, 2.6))) / 3
-    tone = lowpass(tone, 900 + 2.5 * f)
-    return tone * adsr(len(t), 0.9, 1.0, 0.8, 1.6, int(dur * SR)) * vel * 0.45
+    drift = 1 + 0.001 * np.sin(2 * np.pi * 0.13 * t)
+    phase = np.cumsum(f * drift) / SR
+    tone = saw(1.0, phase) * 0.7 + 0.45 * np.sin(np.pi * 2 * phase * 0.5) + 0.25 * np.sin(2 * np.pi * phase)
+    tone = lowpass(tone, 700 + 1.6 * f, order=2)
+    return tone * adsr(len(t), 0.9, 1.0, 0.8, 1.6, int(dur * SR)) * vel * 0.5
 
 
 def poly(f: float, dur: float, vel: float) -> np.ndarray:
-    """The 80s polysynth: two saws and a square, brighter, with a quick swell."""
+    """The 80s polysynth: two saws a hair apart (0.15%) and a sub, through a filter that opens a little with the
+    attack and settles (no "pew": it moves by a third, over a quarter second)."""
     t = t_axis(dur + 0.9)
-    sq = np.sign(np.sin(2 * np.pi * f * t)) * 0.3
-    tone = (saw(f, t) + saw(f * 1.004, t, 1.0)) * 0.5 + lowpass(sq, 3000)
-    tone = lowpass(tone, 2200 + 3 * f)
-    return tone * adsr(len(t), 0.03, 0.4, 0.7, 0.7, int(dur * SR)) * vel * 0.38
+    tone = (saw(f, t) + saw(f * 1.0015, t, 1.0)) * 0.5 + 0.3 * np.sin(np.pi * f * t)
+    bright, settled = lowpass(tone, 3200 + 2 * f), lowpass(tone, 1800 + 2 * f)
+    k = np.exp(-t * 4)
+    return (bright * k + settled * (1 - k)) * adsr(len(t), 0.02, 0.4, 0.75, 0.6, int(dur * SR)) * vel * 0.36
 
 
 def bell(f: float, dur: float, vel: float) -> np.ndarray:
-    """A soft glassy bell (FM at 3:1, a whole-number ratio: its overtones stay in tune with the chords)."""
+    """A celesta-like glass bell, from its overtones: the note, its octave and a soft 3rd harmonic, each fading at
+    its own pace (the top first). In tune, and no sweep."""
     t = t_axis(dur + 1.5)
-    tone = np.sin(2 * np.pi * f * t + 1.4 * np.exp(-t * 3) * np.sin(2 * np.pi * f * 3 * t))
-    return tone * adsr(len(t), 0.005, 1.2, 0.2, 0.9, int(dur * SR)) * vel * 0.42
+    w = 2 * np.pi * f * t
+    tone = (np.sin(w) + 0.35 * np.sin(2 * w) * np.exp(-t * 3.5) + 0.12 * np.sin(3 * w) * np.exp(-t * 7)
+            + 0.04 * np.sin(4 * w) * np.exp(-t * 12))
+    return tone * adsr(len(t), 0.002, 1.4, 0.15, 0.8, int(dur * SR)) * np.exp(-t * 0.8) * vel * 0.42
 
 
 def arp(f: float, dur: float, vel: float) -> np.ndarray:
-    """A plucky synth: saw through a closing filter."""
-    t = t_axis(dur + 0.25)
-    tone = saw(f, t)
-    bright = lowpass(tone, 5000)
-    dark = lowpass(tone, 900)
-    k = np.exp(-t * 14)
-    return (bright * k + dark * (1 - k)) * adsr(len(t), 0.002, 0.15, 0.3, 0.2, int(dur * SR)) * vel * 0.5
+    """A soft synth pluck: a filtered saw and a sine, short and round. The filter stays put (a sweep on every
+    note is a "pew")."""
+    t = t_axis(dur + 0.3)
+    tone = lowpass(saw(f, t), 1400 + 1.5 * f) * 0.7 + 0.4 * np.sin(2 * np.pi * f * t)
+    return tone * adsr(len(t), 0.004, 0.22, 0.35, 0.25, int(dur * SR)) * vel * 0.5
 
 
 def lead(f: float, dur: float, vel: float) -> np.ndarray:
-    """A singing lead: square and saw with a delayed vibrato."""
+    """A singing synth lead: a warm saw, filtered, with a slow gentle vibrato that only comes in on long notes
+    (a square wave sounded like a video game)."""
     t = t_axis(dur + 0.6)
-    vib = 1 + 0.006 * np.sin(2 * np.pi * 5.2 * t) * np.clip(t / 0.35, 0, 1)
-    phase = 2 * np.pi * np.cumsum(f * vib) / SR
-    tone = 0.6 * np.sign(np.sin(phase)) + 0.5 * np.sin(phase) + 0.3 * np.sin(2 * phase)
-    tone = lowpass(tone, 2800)
-    return tone * adsr(len(t), 0.02, 0.3, 0.75, 0.4, int(dur * SR)) * vel * 0.3
+    vib = 1 + 0.003 * np.sin(2 * np.pi * 4.8 * t) * np.clip((t - 0.35) / 0.4, 0, 1)
+    phase = np.cumsum(f * vib) / SR
+    tone = lowpass(saw(1.0, phase), 2200 + f) + 0.35 * np.sin(2 * np.pi * phase)
+    return tone * adsr(len(t), 0.03, 0.3, 0.8, 0.35, int(dur * SR)) * vel * 0.34
 
 
 def bass(f: float, dur: float, vel: float, style: float = 0.0) -> np.ndarray:
-    """Lo-fi: a round sine with a touch of grit. Synthwave: a plucked saw."""
+    """Lo-fi: a round sine with a touch of warmth. Synthwave: a saw bass, filtered to a fixed warm tone (a filter
+    sweeping on every eighth note was a "bwow")."""
     t = t_axis(dur + 0.15)
     hold = int(dur * SR)
-    soft = np.sin(2 * np.pi * f * t) + 0.12 * np.tanh(3 * np.sin(2 * np.pi * f * t))
+    soft = np.sin(2 * np.pi * f * t) + 0.18 * np.sin(4 * np.pi * f * t) * np.exp(-t * 3)
     if style > 0.6:
-        tone = saw(f, t)
-        k = np.exp(-t * 10)
-        tone = lowpass(tone, 2400) * k + lowpass(tone, 500) * (1 - k)
-        tone = (1 - (style - 0.6) * 2.5) * soft + (style - 0.6) * 2.5 * tone * 1.3
+        firm = lowpass(saw(f, t), 700) * 1.3 + 0.6 * np.sin(2 * np.pi * f * t)
+        k = min(1.0, (style - 0.6) * 2.5)
+        tone = soft * (1 - k) + firm * k
     else:
         tone = soft
-    return tone * adsr(len(t), 0.006, 0.3, 0.8, 0.12, hold) * vel * 0.6
+    return np.tanh(tone * 1.2) * adsr(len(t), 0.008, 0.3, 0.85, 0.1, hold) * vel * 0.6
 
 
 def guitar(f: float, dur: float, vel: float, nylon: bool = True) -> np.ndarray:
@@ -179,47 +187,58 @@ def guitar(f: float, dur: float, vel: float, nylon: bool = True) -> np.ndarray:
     hold = int(dur * SR)
     damp = np.ones(total)
     damp[hold:] = np.exp(-(t[hold:] - t[hold]) * 9)    # a finger lands on the string when the note ends
-    tone = lowpass(y * damp, 4200 if nylon else 6500)
+    tone = lowpass(y * damp, 4000 if nylon else 5000)
+    if nylon:                                          # the body: the box's air and top resonances, warming it
+        tone = tone + 0.5 * bandpass(tone, 90, 130) + 0.35 * bandpass(tone, 180, 260)
+    else:                                              # an amp: a touch of drive, a speaker's dark edge
+        tone = lowpass(np.tanh(tone * 4 / (np.abs(tone).max() + 1e-9)), 3800) + 0.2 * bandpass(tone, 600, 1200)
     return tone / (np.abs(tone[: SR // 10]).max() + 1e-9) * vel * 0.42
 
 
 def kalimba(f: float, dur: float, vel: float) -> np.ndarray:
-    """A thumb piano: a quick, woody FM tine (4:1, so it stays in tune), with a tap at the start."""
+    """A thumb piano, from its overtones: a woody fundamental and a quick bright partial two octaves up (no FM
+    sweep), with a soft tap at the start."""
     t = t_axis(min(dur, 1.0) + 1.0)
-    tone = np.sin(2 * np.pi * f * t + 0.9 * np.exp(-t * 25) * np.sin(2 * np.pi * f * 4 * t))
-    tap = bandpass(noise(len(t)), 1500, 5000) * np.exp(-t * 400) * 0.3
-    return (tone * np.exp(-t * 3.2) + tap) * np.minimum(t / 0.002, 1) * vel * 0.45
+    w = 2 * np.pi * f * t
+    tone = np.sin(w) + 0.16 * np.sin(4 * w) * np.exp(-t * 9) + 0.08 * np.sin(2 * w) * np.exp(-t * 5)
+    tap = lowpass(bandpass(noise(len(t)), 800, 3000), 3000) * np.exp(-t * 300) * 0.15
+    return (tone * np.exp(-t * 3.0) + tap) * np.minimum(t / 0.002, 1) * vel * 0.45
 
 
 def vibes(f: float, dur: float, vel: float) -> np.ndarray:
-    """A vibraphone: the bar's tone and its 4th partial, with the motor's slow tremolo."""
+    """A vibraphone with its motor off (the motor's tremolo was a trill): the bar's tone, its 4th partial fading
+    fast, a soft mallet."""
     t = t_axis(dur + 1.6)
-    tone = np.sin(2 * np.pi * f * t) + 0.22 * np.sin(2 * np.pi * 4 * f * t) * np.exp(-t * 6)
-    trem = 1 - 0.28 * (0.5 + 0.5 * np.sin(2 * np.pi * 5.2 * t))
-    return tone * trem * adsr(len(t), 0.003, 1.8, 0.25, 1.2, int(dur * SR)) * np.exp(-t * 0.6) * vel * 0.4
+    w = 2 * np.pi * f * t
+    tone = np.sin(w) + 0.15 * np.sin(4 * w) * np.exp(-t * 4) + 0.03 * np.sin(10 * w) * np.exp(-t * 25)
+    return tone * adsr(len(t), 0.003, 1.8, 0.3, 1.0, int(dur * SR)) * np.exp(-t * 0.7) * vel * 0.4
 
 
 VOWELS = {"oo": [(350, 1.0), (900, 0.35), (2600, 0.12)], "ah": [(730, 1.0), (1090, 0.6), (2440, 0.2)]}
 
 
 def ooh(f: float, dur: float, vel: float, vowel: str = "oo") -> np.ndarray:
-    """A soft choir 'ooh': a buzzy tone shaped the way a mouth shapes a vowel (three formants), slow to swell."""
+    """A soft choir 'ooh': a buzzy tone shaped the way a mouth shapes a vowel (three formants), slow to swell, with
+    only a whisper of vibrato, late."""
     t = t_axis(dur + 1.2)
-    vib = 1 + 0.004 * np.sin(2 * np.pi * 5.1 * t)
+    vib = 1 + 0.002 * np.sin(2 * np.pi * 4.8 * t) * np.clip((t - 0.6) / 0.6, 0, 1)
     phase = np.cumsum(f * vib) / SR
-    src = saw(1.0, phase) + 0.3 * noise(len(t)) * 0.05
-    voice = sum(bandpass(src, fc * 0.85, fc * 1.15) * g for fc, g in VOWELS[vowel])
-    return voice * adsr(len(t), 0.5, 0.6, 0.8, 1.0, int(dur * SR)) * vel * 0.9
+    src = saw(1.0, phase) + 0.6 * np.sin(2 * np.pi * phase)
+    voice = sum(bandpass(src, fc * 0.85, fc * 1.15) * g for fc, g in VOWELS[vowel]) + 0.15 * lowpass(src, 500)
+    return voice * adsr(len(t), 0.5, 0.6, 0.8, 1.0, int(dur * SR)) * vel * 0.85
 
 
 # --- drums: (velocity, style) -> samples
 
 def kick(vel: float, style: float) -> np.ndarray:
-    t = t_axis(0.55)
-    f = 45 + (110 + style * 60) * np.exp(-t * 28)                      # the pitch drops fast: thump
-    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * (7 - style * 2))
-    click = highpass(noise(len(t)), 2000) * np.exp(-t * 300) * (0.15 + style * 0.25)
-    return np.tanh((body + click) * (1.2 + style)) * vel * 0.9
+    """A soft punch: about an octave of pitch drop, over in ~15 ms, onto a 50 Hz thump. (A slower, wider drop is a
+    toy spring's "bwoing"; on small speakers, which lose the low end, it's all you'd hear.) A little saturation adds
+    the overtones that let small speakers suggest the thump."""
+    t = t_axis(0.5)
+    f = 50 + (45 + style * 25) * np.exp(-t * 70)
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t * (8 - style * 2.5))
+    click = lowpass(highpass(noise(len(t)), 1500), 6000) * np.exp(-t * 350) * (0.08 + style * 0.2)
+    return np.tanh((body + click) * (1.6 + style)) * vel * 0.85
 
 
 def snare(vel: float, style: float) -> np.ndarray:

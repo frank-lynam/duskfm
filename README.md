@@ -2,7 +2,8 @@
 
 Endless music from lo-fi to synthwave, made on the spot: never the same twice, all day long.
 
-Every sound is synthesized as it plays: an FM electric piano, a plucked-string guitar (fingerpicked or strummed),
+Every sound is synthesized as it plays, mostly built from its overtones the way the real instrument sounds (no
+tremolos, no sweeps on every note): an FM electric piano, a plucked-string guitar (fingerpicked or strummed),
 a kalimba, a vibraphone, a glassy bell, a soft choir "ooh", detuned pads, a polysynth, arpeggios, a synth lead, bass,
 a drum kit made of sweeps and noise, tape wobble, vinyl dust and rain.
 

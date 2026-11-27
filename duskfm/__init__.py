@@ -1,3 +1,3 @@
 """duskfm: endless lo-fi to synthwave, synthesized on the spot."""
 
-__version__ = "0.3.1"
+__version__ = "0.4.0"

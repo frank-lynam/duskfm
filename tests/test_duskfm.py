@@ -92,6 +92,23 @@ for sty in (0.0, 0.5, 1.0):
 check("lo-fi's register: chords around middle C, tunes no higher than E5 (it sounded shrill up an octave)",
       55 <= np.median(reg["chords"]) <= 64 and max(reg["chords"]) <= 76 and max(reg["tune"]) <= 76,
       (np.median(reg["chords"]), max(reg["chords"]), max(reg["tune"])))
+from scipy.signal import hilbert as _hilbert  # noqa: E402
+
+
+def wobble(x, a=0.6, b=1.4):                          # volume wobble at 2-12 Hz, the note's own fade taken out
+    env = np.abs(_hilbert(x))[int(a * SR):int(b * SR)]
+    le = np.log(env + 1e-9)
+    k = np.arange(len(le))
+    le -= np.polyval(np.polyfit(k, le, 2), k)
+    sp, fr = np.abs(np.fft.rfft(le * np.hanning(len(le)))), np.fft.rfftfreq(len(le), 1 / SR)
+    return 100 * (np.exp(sp[(fr > 2) & (fr < 12)].max() * 4 / len(le)) - 1)
+
+
+wobbles = {i: round(wobble(synth.render(i, 60, 3.5, 0.65, 0.3), *((1.5, 3.0) if i in ("pad", "ooh") else (0.6, 1.4))), 1)
+           for i in ("keys", "pad", "poly", "bell", "arp", "lead", "kalimba", "vibes", "guitar", "eguitar", "ooh")}
+# (the pad and voices are measured once they've swelled in: a slow swell isn't a wobble)
+check("no instrument trills (volume wobbling over 3%: the old piano's 7% and pad's 28% did)",
+      all(v < 3 for v in wobbles.values()), wobbles)
 band_c = Composer(seed=5, style=0.2, energy=0.55)
 lineups, rainy = set(), 0
 for _ in range(200):
