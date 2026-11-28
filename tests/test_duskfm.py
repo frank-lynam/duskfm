@@ -216,6 +216,55 @@ gc = next(c for sd in range(200) for c in [Composer(seed=sd, style=0.1, energy=0
 played = [e for _ in range(12) for e in gc.next_bar().events if e.inst == "guitar"]
 check(f"the guitar plays shapes a guitarist could finger (standard tuning, within four frets, root in the bass): "
       f"{sum(len(guitar_shapes(r, q)) for r in range(12) for q in _Q)} shapes", not bad and played, bad[:3])
+# moods: a season laid over any style; the harmony, pace, band and weather lean its way
+from duskfm.compose import MOODS  # noqa: E402
+from duskfm.fx import Waves, Wind  # noqa: E402
+for mood in MOODS:
+    for st in (0.0, 0.5, 1.0):
+        a, eng = bars(12, seed=5, style=st, energy=0.5, mood=mood)
+        X, fr = np.abs(np.fft.rfft(a[:, 0])) ** 2, np.fft.rfftfreq(len(a), 1 / SR)
+        ok = (np.isfinite(a).all() and np.abs(a).max() <= 0.97 and -24 < rms(a[SR * 8:]) < -12
+              and f"· {mood} ·" in eng.label and X[fr > 6000].sum() / X.sum() < 0.01)
+        if not ok:
+            break
+    check(f"{mood}: clean, steady, named, nothing shrill, at lo-fi, chillwave and synthwave ({eng.label.split(' · ')[0]}: "
+          f"{rms(a[SR * 8:]):.1f} dBFS)", ok, eng.label)
+lean = {}
+for mood in (None, *MOODS):
+    major = tempo = voices = n = 0
+    rainy, air = set(), set()
+    for st in (0.0, 0.5, 1.0):
+        for sd in range(8):
+            c = Composer(seed=sd, style=st, energy=0.5, mood=mood)
+            c.next_bar()
+            base = Composer(seed=sd, style=st, energy=0.5)
+            major += c.song.mode == "major"
+            tempo += c.tempo / base.tempo
+            for _ in range(60):
+                bar = c.next_bar()
+                voices += c.section.ooh
+                rainy.add(bar.texture["rain"] > 0.05)
+                air |= {k for k in ("wind", "waves") if bar.texture[k] > 0.05}
+            n += 1
+    lean[mood] = (major / n, tempo / n, voices, True in rainy, air)
+sp, su, fa, wi, no = (lean[m] for m in ("spring", "summer", "fall", "winter", None))
+check(f"the seasons lean their way at every style: major keys {', '.join(f'{m or chr(8212)} {v[0]:.0%}' for m, v in lean.items())}; "
+      f"winter at {wi[1]:.0%} of the tempo, summer {su[1]:.0%}",
+      min(sp[0], su[0]) > no[0] > max(fa[0], wi[0]) and wi[1] < 0.93 < 1.03 < su[1] and wi[2] > no[2], lean)
+check("and the weather: spring and autumn showers, a dry summer by the sea, a windy winter",
+      sp[3] and fa[3] and not su[3] and not wi[3] and su[4] == {"waves"} and wi[4] == {"wind"} and fa[4] == {"wind"}, lean)
+mc = Composer(seed=3, style=0.2, energy=0.5)
+for _ in range(10):
+    mc.next_bar()
+mc.mood = "winter"
+waited = next(k for k in range(1, 40) if mc.next_bar() and mc.song.mood == "winter")
+check(f"a new mood wraps up the song and the next one is in it ({waited} bars later)", waited <= 20)
+wind, waves = Wind(np.random.default_rng(1)), Waves(np.random.default_rng(1))
+airs = [np.concatenate([bed(SR // 4, 1.0) for _ in range(80)]) for bed in (wind, waves)]
+cents = [int((np.abs(np.fft.rfft(x[:, 0])) ** 2 * np.fft.rfftfreq(len(x), 1 / SR)).sum() / (np.abs(np.fft.rfft(x[:, 0])) ** 2).sum()) for x in airs]
+edges = [np.abs(np.diff(x[:, 0]))[SR // 4 - 1::SR // 4].max() / np.percentile(np.abs(np.diff(x[:, 0])), 99.9) for x in airs]
+check(f"the air is low and soft: wind and waves centred at {cents[0]} and {cents[1]} Hz, no clicks between blocks",
+      max(cents) < 1800 and max(edges) < 1.0, (cents, edges))
 # low energy is a quiet kit: no big snare the moment the drums come in, softer kicks than a driving song's
 calm = {(e.inst, round(e.vel, 1)) for st in (0.0, 0.5, 0.85, 1.0) for sd in (1, 2, 3)
         for c in [Composer(seed=sd, style=st, energy=0.13)] for _ in range(24) for e in c.next_bar().events}

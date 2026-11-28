@@ -7,7 +7,7 @@ import numpy as np
 
 from . import synth
 from .compose import Bar, Composer
-from .fx import Chorus, Dust, Filter, Master, Rain, Reverb, Tape
+from .fx import Chorus, Dust, Filter, Master, Rain, Reverb, Tape, Waves, Wind
 from .synth import SR
 
 BUS_OF = {"felt": "keys", "organ": "keys", "poly": "keys", "ebass": "bass", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
@@ -49,6 +49,7 @@ class Engine:
         self.buses = {k: Bus() for k in ("keys", "pad", "melo", "drums", "bass")}
         self.reverb, self.tape, self.chorus = Reverb(rng), Tape(rng), Chorus()
         self.dust, self.rainbed, self.master = Dust(rng), Rain(rng), Master()
+        self.beds = {"wind": Wind(rng), "waves": Waves(rng)}   # a mood's air
         self.warm = Filter("low", 6000)
         self.drum_tone = Filter("low", 9000)
         self.lowcut = Filter("high", 28)
@@ -57,7 +58,8 @@ class Engine:
         self.duck = np.zeros(0)              # how far the kick is pushing the band down, sample by sample
         self.label, self.section = "", ""
         self.level = 1.0                     # the slow automatic level: every style about equally loud
-        self.tex = {"rain": 0.0, "dust": 1.0}   # the drifting textures, as they are now (they glide, bar to bar)
+        self.tex = {"rain": 0.0, "dust": 1.0, "wind": 0.0, "waves": 0.0}   # the drifting textures, as they are now (they glide)
+        self.tone, self.room = 0.0, 1.0      # a mood's brightness (Hz) and reverb (factor), as they are now (they glide)
 
     def render_bar(self) -> np.ndarray:
         bar: Bar = self.c.next_bar()
@@ -95,9 +97,12 @@ class Engine:
         dry = sum(mix[k] * level[k] for k in mix)
         send = sum(mix[k] * level[k] * (SENDS[k] + st * 0.18 * (k != "bass")) for k in mix)
         wet = self.reverb(send)
-        out = dry + wet * (0.32 + st * 0.35)                                  # close and warm, not a cathedral
+        # a mood's room and tone come on over a few bars, never at a jump
+        self.room += (bar.texture.get("room", 1.0) - self.room) * 0.2
+        self.tone += (bar.texture.get("tone", 0.0) - self.tone) * 0.2
+        out = dry + wet * (0.32 + st * 0.35) * self.room                      # close and warm, not a cathedral
         # the tape and the air: dark, warbly and dusty at the lo-fi end; clear and bright at the synthwave end
-        self.warm.set(4200 + (st ** 1.4) * 3800)          # never shrill, even at synthwave
+        self.warm.set(max(1800.0, 4200 + (st ** 1.4) * 3800 + self.tone))   # never shrill, even at synthwave
         out = self.warm(out)
         out = self.tape(out, 0.15 + lofi * 0.85)
         out = np.tanh(out * DRIVE * (1.0 + lofi * 0.3)) / DRIVE          # a little tape saturation: the peaks round off
@@ -110,6 +115,10 @@ class Engine:
         r0, r1 = max(self.rain, tex["rain"][0]), max(self.rain, tex["rain"][1])
         if max(r0, r1) > 0.001:
             out = out + self.rainbed(n, 1.0) * (r0 + (r1 - r0) * ramp)
+        for k, bed in self.beds.items():                                   # the season's air: wind, or the sea
+            a0, a1 = tex[k]
+            if max(a0, a1) > 0.001:
+                out = out + bed(n, 1.0) * (a0 + (a1 - a0) * ramp)
         self.tex = {k: v[1] for k, v in tex.items()}
         out = self.lowcut(out) * 0.65
         rms = float(np.sqrt((out ** 2).mean())) + 1e-9

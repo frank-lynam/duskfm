@@ -45,6 +45,8 @@ FAMILIES = {
         ("minor", [(8, "maj"), (10, "maj"), (0, "min"), (0, "min")]),          # VI VII i
         ("minor", [(0, "min"), (5, "min"), (8, "maj"), (7, "maj")]),           # i iv VI V
         ("minor", [(0, "sus2"), (8, "add9"), (3, "add9"), (10, "sus4")]),
+        ("major", [(0, "maj"), (7, "maj"), (9, "min"), (5, "maj")], "sunny"),  # I V vi IV: a sunset drive
+        ("major", [(5, "add9"), (7, "sus4"), (9, "min"), (0, "add9")], "sunny"),
     ],
 }
 
@@ -110,6 +112,30 @@ PRESETS = {   # name: (style, energy)
     "lofi": (0.0, 0.45), "chillhop": (0.12, 0.65), "chillwave": (0.5, 0.45),
     "synthwave": (0.92, 0.6), "nightdrive": (1.0, 0.85), "ambient": (0.45, 0.0),
 }
+
+
+# Moods lay over whatever the dials say: at any style and energy, a season leans the harmony (major or minor, the
+# chords' colour), the pace, who plays, how busy the drums are, the room, the tone and the weather its way.
+#   major: how often a song is in a major key (0.5 = as the style has it); colour: chord swaps, half the time;
+#   tempo: a factor; lean: added to the energy the band arranges by (not the dial); band: how often each plays;
+#   voices, arp: how often they join; showers: the chance a section is rainy, and how hard; air: a bed of wind or
+#   waves (its level); tone: Hz added to the master's warm filter; room: reverb, as a factor; dust: added.
+MOODS = {
+    "spring": {"major": 0.8, "colour": {"maj7": "add9", "maj9": "add9", "m9": "m7", "min": "madd9"}, "tempo": 1.04,
+               "lean": 0.05, "band": {"guitar": 2.0, "pick": 2.2, "felt": 1.2, "organ": 0.6}, "voices": 0.8, "arp": 1.4,
+               "showers": (0.3, 0.15, 0.3), "air": {}, "tone": 400, "room": 1.0, "dust": -0.15},
+    "summer": {"major": 0.9, "colour": {"m11": "m9", "min": "madd9", "sus4": "add9"}, "tempo": 1.06,
+               "lean": 0.1, "band": {"strum": 2.4, "eguitar": 1.8, "guitar": 1.5, "organ": 1.4}, "voices": 0.6, "arp": 1.2,
+               "showers": (0.0, 0, 0), "air": {"waves": 0.5}, "tone": 700, "room": 0.85, "dust": -0.3},
+    "fall": {"major": 0.3, "colour": {"maj9": "maj7", "add9": "maj7", "9": "7"}, "tempo": 0.95,
+             "lean": -0.05, "band": {"felt": 1.4, "guitar": 1.6, "pick": 1.8, "organ": 1.3, "eguitar": 0.6, "lead": 0.7},
+             "voices": 1.0, "arp": 0.6, "showers": (0.3, 0.2, 0.4), "air": {"wind": 0.35}, "tone": -500, "room": 1.1, "dust": 0.2},
+    "winter": {"major": 0.25, "colour": {"m9": "m11", "maj7": "sus2", "add9": "sus2", "7": "sus4", "9": "sus4"}, "tempo": 0.9,
+               "lean": -0.15, "band": {"felt": 1.8, "organ": 1.2, "poly": 1.2, "strum": 0.4, "eguitar": 0.5}, "voices": 1.8,
+               "arp": 0.5, "showers": (0.0, 0, 0), "air": {"wind": 0.6}, "tone": -900, "room": 1.5, "dust": 0.05},
+}
+NO_MOOD = {"major": 0.5, "colour": {}, "tempo": 1.0, "lean": 0.0, "band": {}, "voices": 1.0, "arp": 1.0,
+           "showers": None, "air": {}, "tone": 0, "room": 1.0, "dust": 0.0}
 
 
 # Grooves are loops: a song picks one two-bar kick pattern (beats) and keeps it, the way a beat is made.
@@ -205,6 +231,7 @@ class Song:
     prog: list
     style: float          # where the dials were when it was written
     energy: float
+    mood: str | None
     comp: str
     rhythm: str           # how the chords are played: whole, and2, and3, push, 332
     kit: dict             # the drum loop
@@ -233,10 +260,12 @@ def style_name(style: float, energy: float) -> str:
 
 
 class Composer:
-    def __init__(self, seed: int | None = None, style: float = 0.0, energy: float = 0.45, drift: bool = False):
+    def __init__(self, seed: int | None = None, style: float = 0.0, energy: float = 0.45, drift: bool = False,
+                 mood: str | None = None):
         self.seed = seed if seed is not None else random.SystemRandom().randrange(2 ** 31)
         self.r = random.Random(self.seed)
         self.style, self.energy, self.drift = style, energy, drift
+        self.mood = mood                        # a season (MOODS) laid over the dials, or None
         self.tonic = self.r.randrange(12)       # the major-key tonic; minor progressions use its relative minor
         self.song: Song | None = None
         self.section: Section | None = None
@@ -255,11 +284,16 @@ class Composer:
         self.fret = 3                           # where the guitarist's hand is on the neck
         self.rain = 0.0                         # the weather: a rainy stretch comes and goes
         self.dust = 0.7                         # how worn the record is
+        self.air = {}                           # the mood's bed (wind, waves) as it is now
 
     # --- the dials
+    @property
+    def moodset(self) -> dict:
+        return MOODS.get(self.mood, NO_MOOD)
+
     def pick_tempo(self) -> float:
         lo, hi = 72 + self.style * 22, 84 + self.style * 26        # lo-fi 72-84 .. synthwave 94-110
-        return round(self.r.uniform(lo, hi) + self.energy * 4, 1)
+        return round((self.r.uniform(lo, hi) + self.energy * 4) * self.moodset["tempo"], 1)
 
     def drift_step(self):
         """--drift: the dials wander slowly, a little each section."""
@@ -268,7 +302,8 @@ class Composer:
 
     # --- songs and their sections
     def new_song(self) -> Song:
-        r, st, e = self.r, self.style, self.energy
+        r, st, e, m = self.r, self.style, self.energy, self.moodset
+        e_arr = min(1.0, max(0.0, e + m["lean"])) if e > 0.12 else e   # the mood leans the band, not the dial
         if self.pending_tonic is not None:                   # the key change the last song led into
             self.tonic, self.pending_tonic = self.pending_tonic, None
         if self.song is not None:
@@ -276,10 +311,14 @@ class Composer:
         w = family_weights(st)
         family = r.choices(list(w), weights=list(w.values()))[0]
         last = self.song.prog if self.song else None
-        mode, prog = r.choice([p for p in FAMILIES[family] if p[1] is not last] or FAMILIES[family])
+        options = [p for p in FAMILIES[family] if p[1] is not last and (len(p) < 3 or m["major"] >= 0.75)] or FAMILIES[family][:1]
+        lean = lambda p: (m["major"] / 0.5 if p[0] == "major" else (1 - m["major"]) / 0.5) ** 2
+        mode, prog = r.choices(options, weights=[lean(p) + 1e-6 for p in options])[0][:2]
+        if m["colour"]:                                      # the season's colour on half the chords
+            prog = [(d, m["colour"].get(q, q) if r.random() < 0.5 else q) for d, q in prog]
         tonic = self.tonic if mode == "major" else (self.tonic + 9) % 12
         # the band: a voice for the tune and one to answer it, something for the chords
-        fits = lambda table: {k: WEIGHT.get(k, 1.0) for k, (lo, hi) in table.items() if lo <= st <= hi}
+        fits = lambda table: {k: WEIGHT.get(k, 1.0) * m["band"].get(k, 1.0) for k, (lo, hi) in table.items() if lo <= st <= hi}
         pick = lambda d: r.choices(sorted(d), weights=[d[k] for k in sorted(d)])[0]
         leads = fits(LEADS) or {"lead": 1.0}
         first = {k: v for k, v in leads.items() if k != self.last_lead} or leads
@@ -294,12 +333,12 @@ class Composer:
             comps.pop("organ", None)
         comp = pick(comps) if comps else ("poly" if st > 0.5 else "felt")
         if comp == "poly":
-            rhythm = r.choice(["whole", "332"]) if e > 0.5 else "whole"
+            rhythm = r.choice(["whole", "332"]) if e_arr > 0.5 else "whole"
         else:
-            rhythm = r.choice(["whole", "and3", "and2", "push", "push"]) if e >= 0.35 else "whole"
+            rhythm = r.choice(["whole", "and3", "and2", "push", "push"]) if e_arr >= 0.35 else "whole"
         feel = "lofi" if st < 0.35 else "chill" if st < 0.7 else "synth"
-        song = Song(family=family, mode=mode, prog=prog, style=st, energy=e, comp=comp, rhythm=rhythm,
-                    kit=self.make_kit(feel), bass={"alt": [r.choice([0, 0, 0, 12, 7]) for _ in range(3)],
+        song = Song(family=family, mode=mode, prog=prog, style=st, energy=e, mood=self.mood, comp=comp, rhythm=rhythm,
+                    kit=self.make_kit(feel, e_arr), bass={"alt": [r.choice([0, 0, 0, 12, 7]) for _ in range(3)],
                                                    "walk": r.random() < 0.6, "from": r.choice(["below", "below", "above"])},
                     leads=(lead_a, lead_b), phrases=self.make_phrases(tonic, mode, prog), plan=[], pick=r.choice(PICKS))
 
@@ -307,7 +346,8 @@ class Composer:
             lead = lead_b if tune == "B" else lead_a
             return Section(family=family, mode=mode, prog=prog, bars=bars, kind=kind, comp=comp, lead_inst=lead,
                            drums=drums and e > 0.12, melody=tune is not None, tune=tune, hats=hats and e > 0.3,
-                           ooh=st > 0.3 and r.random() < ooh, arp=st > 0.45 and e > 0.25 and r.random() < arp)
+                           ooh=(st > 0.3 or m["voices"] > 1.2) and r.random() < ooh * m["voices"],
+                           arp=st > 0.45 and e_arr > 0.25 and r.random() < arp * m["arp"])
         plan = [sec("intro", 4, hats=True)]
         if e > 0.12:
             plan.append(sec("groove", 8, drums=True, tune="A", arp=0.3))
@@ -330,7 +370,8 @@ class Composer:
             self.drift_step()
         self.prev = self.section
         song = self.song
-        if song is not None and not self.skip and song.plan and (abs(self.style - song.style) > 0.15 or abs(self.energy - song.energy) > 0.2):
+        if song is not None and not self.skip and song.plan and (abs(self.style - song.style) > 0.15
+                                                                 or abs(self.energy - song.energy) > 0.2 or self.mood != song.mood):
             if self.section.kind == "outro":                 # the dials moved: wind this song up and write one that fits
                 song.plan = []
             else:
@@ -342,18 +383,23 @@ class Composer:
         if sec.leads_to is not None:
             self.pending_tonic = sec.leads_to
         # the weather and the record drift: a rainy stretch now and then (more at the lo-fi end), the dust comes and goes
-        if self.rain > 0.05:
+        m = self.moodset
+        if m["showers"] is not None:                          # the season's weather: spring showers, autumn rain, dry
+            chance, lo, hi = m["showers"]
+            self.rain = r.uniform(lo, hi) if r.random() < chance else 0.0
+        elif self.rain > 0.05:
             self.rain = 0.0 if r.random() < 0.55 else min(0.6, self.rain + r.uniform(-0.1, 0.1))
         elif r.random() < 0.15 * (1.2 - self.style):
             self.rain = r.uniform(0.25, 0.5)
         self.dust = min(1.3, max(0.3, self.dust + r.gauss(0, 0.25)))
+        self.air = {k: v * r.uniform(0.7, 1.15) for k, v in m["air"].items()}   # gusts and swells vary section to section
         self.sections_done += 1
         self.pushed = False
         return sec
 
-    def make_kit(self, feel: str) -> dict:
+    def make_kit(self, feel: str, e: float | None = None) -> dict:
         """The song's drum loop: two bars of kick, a backbeat, a hat pattern, and what happens at a phrase's end."""
-        r, e = self.r, self.energy
+        r, e = self.r, self.energy if e is None else e
         if feel == "lofi":
             kit = {"kick": r.choice(KICKS["soft" if e < 0.4 else "lofi"]), "kick_vel": 0.85, "late": 0.012,
                    "back": "rim" if e < 0.4 and r.random() < 0.6 else "snare", "back_vel": 0.68,
@@ -525,10 +571,13 @@ class Composer:
         band += ["voices"] if s.ooh else []
         band += ["arpeggio"] if s.arp else []
         band += ["rain"] if self.rain > 0.05 else []
-        label = (f"{style_name(st, e)} · {round(self.tempo)} BPM · {NOTE_NAMES[tonic % 12]} {s.mode} · "
-                 + ", ".join(band))
+        band += [k for k, v in self.air.items() if v > 0.05]
+        label = (f"{style_name(st, e)}{' · ' + self.mood if self.mood else ''} · {round(self.tempo)} BPM · "
+                 f"{NOTE_NAMES[tonic % 12]} {s.mode} · " + ", ".join(band))
         return Bar(events=ev, seconds=4 * beat, tempo=self.tempo, style=st, energy=e, label=label, section=s.kind,
-                   texture={"rain": self.rain, "dust": self.dust})
+                   texture={"rain": self.rain, "dust": min(1.3, max(0.1, self.dust + self.moodset["dust"])),
+                            "wind": self.air.get("wind", 0.0), "waves": self.air.get("waves", 0.0),
+                            "tone": self.moodset["tone"], "room": self.moodset["room"]})
 
     def bassline(self, at, beat, s, kicks, root, nxt, tonic, full) -> list[Event]:
         st, e, song = self.style, self.energy, self.song

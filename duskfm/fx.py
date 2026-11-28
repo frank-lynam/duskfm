@@ -166,6 +166,53 @@ class Rain:
         return (body * 0.07 + self.drops(sparkle) * 0.06) * amount
 
 
+class Wind:
+    """Wind for the colder seasons: low, breathy noise in gusts (two slow swells that never line up), the gusts
+    a little brighter than the lulls. Low on purpose: a draught past the window, not a whistle."""
+
+    def __init__(self, rng: np.random.Generator):
+        self.rng, self.t = rng, 0.0
+        self.phase = rng.uniform(0, 2 * np.pi, 3)
+        self.low = Filter("band", [90, 450])
+        self.gust = Filter("band", [250, 900])
+
+    def __call__(self, n: int, amount: float) -> np.ndarray:
+        if amount <= 0.001:
+            return np.zeros((n, 2))
+        t = self.t + np.arange(n) / SR
+        self.t = t[-1] + 1 / SR
+        swell = 0.55 + 0.25 * np.sin(2 * np.pi * 0.071 * t + self.phase[0]) + 0.2 * np.sin(2 * np.pi * 0.13 * t + self.phase[1])
+        swell = np.clip(swell, 0.1, 1.0)[:, None]
+        pan = 0.5 + 0.3 * np.sin(2 * np.pi * 0.043 * t + self.phase[2])
+        noise = self.rng.standard_normal((n, 2))
+        air = self.low(noise) * swell + self.gust(noise) * swell ** 2 * 0.6
+        air = air * np.stack([1.2 - pan, 0.2 + pan], axis=1)
+        return air * 0.4 * amount
+
+
+class Waves:
+    """The sea for summer: a wave every eight or nine seconds, its wash rising and drawing back, over a low,
+    steady rumble. Kept below 2.5 kHz: surf, not hiss."""
+
+    def __init__(self, rng: np.random.Generator):
+        self.rng, self.t = rng, 0.0
+        self.period = rng.uniform(7.5, 9.5)
+        self.wash = Filter("band", [180, 2200])
+        self.rumble = Filter("low", 160)
+
+    def __call__(self, n: int, amount: float) -> np.ndarray:
+        if amount <= 0.001:
+            return np.zeros((n, 2))
+        t = self.t + np.arange(n) / SR
+        self.t = t[-1] + 1 / SR
+        cycle = (t / self.period) % 1.0
+        rise = np.where(cycle < 0.35, (cycle / 0.35) ** 2, np.exp(-(cycle - 0.35) * 4.5))   # in, breaks, draws back
+        side = np.stack([0.85 + 0.15 * np.sin(2 * np.pi * t / self.period), 0.85 - 0.15 * np.sin(2 * np.pi * t / self.period)], axis=1)
+        noise = self.rng.standard_normal((n, 2))
+        sea = self.wash(noise) * rise[:, None] * side + self.rumble(noise) * 0.5
+        return sea * 0.25 * amount
+
+
 class Master:
     """The last stage: the mix levelled, then `boost` (dB) driven into a compressor and a soft limiter, so it gets
     much louder without clipping, like a maximizer behind the volume knob."""

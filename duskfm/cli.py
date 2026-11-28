@@ -20,12 +20,12 @@ import wave
 import numpy as np
 
 from . import __version__
-from .compose import PRESETS, Composer, style_name
+from .compose import MOODS, PRESETS, Composer, style_name
 from .engine import Engine
 from .player import Player, backends
 from .synth import SR
 
-KEYS_HELP = ("keys: ←/→ style (lo-fi ↔ synthwave)  ↑/↓ energy  +/- volume  ]/[ boost  r rain  d drift  n next  "
+KEYS_HELP = ("keys: ←/→ style (lo-fi ↔ synthwave)  ↑/↓ energy  m mood  +/- volume  ]/[ boost  r rain  d drift  n next  "
              "1-6 presets  space pause  q quit")
 
 
@@ -54,6 +54,8 @@ def parse(argv):
     p.add_argument("preset", nargs="?", choices=list(PRESETS), help="where to start (default lofi)")
     p.add_argument("--style", type=unit, help="0 lo-fi .. 0.5 chillwave .. 1 synthwave")
     p.add_argument("--energy", type=unit, help="0 ambient (no drums) .. 1 driving")
+    p.add_argument("--mood", choices=list(MOODS), help="a season laid over the style: " + ", ".join(MOODS)
+                   + " (the harmony, pace, band, room and weather lean its way)")
     p.add_argument("--drift", action="store_true", help="let the style and energy wander slowly on their own")
     p.add_argument("--volume", type=float, default=80, help="0-100 (default 80)")
     p.add_argument("--boost", type=float, default=0, help="dB of extra loudness, 0-18: compressed and limited, "
@@ -75,7 +77,7 @@ def parse(argv):
 
 
 def render_file(a) -> int:
-    comp = Composer(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift)
+    comp = Composer(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift, mood=a.mood)
     eng = Engine(comp, rain=a.rain, boost=a.boost)
     total, done, fade = int(a.render * SR), 0, int(min(10, a.render / 4) * SR)
     with wave.open(a.output, "wb") as w:
@@ -121,7 +123,7 @@ def meter(v: float) -> str:
 
 
 def play(a) -> int:
-    comp = Composer(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift)
+    comp = Composer(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift, mood=a.mood)
     eng = Engine(comp, rain=a.rain, boost=a.boost)
     player = Player(eng.render_bar, backend=a.backend)
     player.volume = a.volume / 100
@@ -155,6 +157,9 @@ def play(a) -> int:
                 eng.boost = max(0.0, eng.boost - 3)
             elif k == "r":
                 eng.rain = rain_levels[(rain_levels.index(min(rain_levels, key=lambda v: abs(v - eng.rain))) + 1) % 3]
+            elif k == "m":                                # no mood, then each season in turn
+                moods = [None, *MOODS]
+                comp.mood = moods[(moods.index(comp.mood) + 1) % len(moods)]
             elif k == "d":
                 comp.drift = not comp.drift
             elif k == "n":
@@ -166,7 +171,7 @@ def play(a) -> int:
                 comp.skip = True
             if interactive:
                 status = (f"\r\x1b[2K{'❚❚ paused · ' if player.paused else ''}{eng.label or 'tuning in…'}  "
-                          f"style {meter(comp.style)}  energy {meter(comp.energy)}  vol {round(player.volume * 100)}%"
+                          f"style {meter(comp.style)}  energy {meter(comp.energy)}  {comp.mood or 'no mood'}  vol {round(player.volume * 100)}%"
                           f"  boost +{eng.boost:g} dB  rain {'off' if not eng.rain else f'{eng.rain:g}'}"
                           f"{'  drift' if comp.drift else ''}")
                 cols = shutil.get_terminal_size((100, 24)).columns or 100

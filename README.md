@@ -55,12 +55,26 @@ in. The band breathes with the kick (the chords, pads and bass dip under each hi
 from. Move a dial a long way and the song wraps up early for one that fits. `--seed` replays a session you liked
 (the seed is shown when you quit).
 
+## Moods: the seasons
+
+`--mood spring|summer|fall|winter` lays a season over whatever the style is, lo-fi or synthwave alike:
+
+| | spring | summer | fall | winter |
+|---|---|---|---|---|
+| harmony | mostly major, open add9 colour | major (sunset synthwave too), warm | mostly minor, plain 7ths | minor, cold sus chords |
+| pace | a little quicker | quicker, busier drums | a little slower | slower, sparse, softer kit |
+| band | fingerpicked guitar | strummed and electric guitar, organ | felt piano, nylon guitar, organ | felt piano, voices, pads |
+| air | spring showers | the sea, no rain | autumn rain and wind | wind, a bigger room, darker |
+
+A new mood wraps up the song that's playing and the next is written in it. Leave it off for the plain dials.
+
 ## While it plays
 
 | key | |
 |---|---|
 | ← → | style: toward lo-fi, toward synthwave |
 | ↑ ↓ | energy |
+| m | mood: none, spring, summer, fall, winter |
 | + − | volume |
 | ] [ | boost (3 dB a press) |
 | r | rain: off, light, heavy |
