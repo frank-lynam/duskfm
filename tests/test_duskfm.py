@@ -185,6 +185,14 @@ check("no song comes round again: each has its own chords, beat and tune",
       len(set(songs)) == len(songs) and len({s[3] for s in songs}) == len(songs))
 check("the bass plays the root on the one, then roots, fifths and octaves; a passing step only on the last 8th, softly",
       bass_ok and bass_seen > 300, (bass_seen, why[:6]))
+# low energy is a quiet kit: no big snare the moment the drums come in, softer kicks than a driving song's
+calm = {(e.inst, round(e.vel, 1)) for st in (0.0, 0.5, 0.85, 1.0) for sd in (1, 2, 3)
+        for c in [Composer(seed=sd, style=st, energy=0.13)] for _ in range(24) for e in c.next_bar().events}
+busy = max(e.vel for c in [Composer(seed=1, style=0.85, energy=0.6)] for _ in range(24)
+           for e in c.next_bar().events if e.inst == "kick")
+kicks = [v for inst, v in calm if inst == "kick"]
+check(f"low energy plays a quiet kit: a rim click, no snare, kicks no harder than {max(kicks)} (a driving song's {busy:.2f})",
+      kicks and not any(inst == "snare" for inst, v in calm) and max(kicks) <= busy - 0.1, sorted(calm)[:8])
 # the tune: long notes and downbeats rest on the chord, never a semitone above one of its notes (the rub)
 from duskfm.compose import QUALITY  # noqa: E402
 rubs, long_notes, repeats = [], 0, 0

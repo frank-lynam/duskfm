@@ -327,6 +327,12 @@ class Composer:
                    "back": "snare", "back_vel": 0.7, "hat": r.choice(["off", "8"] if e < 0.8 else ["16", "off"]),
                    "hat_inst": "hat", "ghost": []}
         kit["turn"] = r.choice(["pickup", "drop", "fill"] if e > 0.5 else ["pickup", "drop"])
+        # low energy is a quiet kit, not a full one that appears the moment the drums come in: softer hits, and a rim
+        # click where the big snare would be
+        soft = 0.7 + 0.3 * min(1.0, max(0.0, (e - 0.12) / 0.33))
+        if e < 0.3 and kit["back"] == "snare":
+            kit["back"], kit["back_vel"] = "rim", min(kit["back_vel"], 0.6)
+        kit["kick_vel"], kit["back_vel"], kit["soft"] = kit["kick_vel"] * soft ** 0.5, kit["back_vel"] * soft, soft
         return kit
 
     def make_phrases(self, tonic: int, mode: str, prog: list) -> dict:
@@ -572,7 +578,7 @@ class Composer:
         if only_hats:                                        # keeping time through an intro or a breakdown, softly
             if s.kind == "intro" and i < s.bars - 2 or s.kind == "outro" and i >= 2:
                 return []
-            return [Event(at(b, loose=0.004), kit["hat_inst"], vel=v * 0.6) for b, v in hats if not (last and b >= 3)]
+            return [Event(at(b, loose=0.004), kit["hat_inst"], vel=v * 0.6 * kit["soft"]) for b, v in hats if not (last and b >= 3)]
         for n, b in enumerate(kicks):
             if not (turn == "drop" and b >= 2.5):
                 ev.append(Event(at(b, loose=0.0015), "kick", vel=kit["kick_vel"] * (1.0 if n == 0 else 0.85)))
@@ -587,7 +593,7 @@ class Composer:
             ev.append(Event(at(3.75, loose=0.003), kit["back"], vel=kit["back_vel"] * 0.35))
         elif turn == "fill":
             ev += [Event(at(b, loose=0.003), "snare", vel=v) for b, v in ((3.5, 0.28), (3.75, 0.4))]
-        ev += [Event(at(b, loose=0.004), kit["hat_inst"], vel=v * (0.95 + r.random() * 0.1)) for b, v in hats]
+        ev += [Event(at(b, loose=0.004), kit["hat_inst"], vel=v * kit["soft"] * (0.95 + r.random() * 0.1)) for b, v in hats]
         return ev
 
     def arp(self, beat, voicing, e) -> list[Event]:
