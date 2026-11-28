@@ -1,6 +1,6 @@
 # duskfm
 
-Endless music from lo-fi to synthwave, made on the spot: never the same twice, all day long.
+Endless music from lo-fi to synthwave, made on the spot: one song after another, never the same one twice, all day long.
 
 Every sound is synthesized as it plays, mostly built from its overtones the way the real instrument sounds (no
 tremolos, no sweeps on every note): a felt piano (the core of the lo-fi end), a mellow organ, a plucked-string guitar (fingerpicked or strummed),
@@ -8,9 +8,11 @@ a soft choir "ooh", pads, a polysynth, arpeggios, a synth lead, a fingered elect
 and noise, tape wobble, vinyl dust and rain. It stays low and warm: tunes sit below C5, nothing glassy or shrill, and
 every hit has a soft edge (hats tick rather than sizzle), even at the bright synthwave end.
 
-Each section draws its own band from where the style dial is: a lead for the tune (never the same two sections
-running), something to play the chords, sometimes voices or an arpeggio. The weather and the record drift on their own
-too: a rainy stretch comes and goes, the dust thickens and clears. The status line names who's playing. No samples and nothing recorded, so the package is a few files of Python.
+It plays songs. Each one runs a few minutes and is its own thing: a key and a tempo, four chords, a drum loop, a
+bass line that locks to the kick, and a tune that comes back. Each song draws its band from where the style dial is:
+something to play the chords, two voices to trade the tune, sometimes a choir or an arpeggio. The weather and the
+record drift on their own too: a rainy stretch comes and goes, the dust thickens and clears. The status line names
+who's playing. No samples and nothing recorded, so the package is a few files of Python.
 
 ```bash
 pip install duskfm
@@ -34,10 +36,14 @@ duskfm synthwave          # or: lofi, chillhop, chillwave, synthwave, nightdrive
 `--energy` runs from 0 (ambient: no drums, sparse) to 1 (driving). `--drift` lets both wander slowly on their own,
 so a long session moves through moods. The presets are points on the two dials (`duskfm --help` lists them).
 
-It composes as it goes, and changes gently: chord progressions voiced smoothly from one to the next, tempo
-gliding rather than jumping, key changes to a near key led into by the bar before, newcomers fading in, melodies grown from short motifs and
-varied each time, sections that thin out and build back, a new key and tempo every few minutes. `--seed` replays
-a session you liked (the seed is shown when you quit).
+A song has a shape: an intro, the groove with its tune, a breakdown where the drums step back, the lift where
+everything returns, and an outro that often leads into the next song's key. Within a song the beat is a two-bar
+loop with a small turn at the end of each phrase, and the tune is a four-bar phrase (a statement, an answer, the
+statement again, an ending) that returns with a different ending, so there is something to recognize. Between songs
+it changes gently: chords voiced smoothly from one to the next, tempo gliding rather than jumping, newcomers fading
+in. The band breathes with the kick (the chords, pads and bass dip under each hit), which is where the pulse comes
+from. Move a dial a long way and the song wraps up early for one that fits. `--seed` replays a session you liked
+(the seed is shown when you quit).
 
 ## While it plays
 
@@ -49,7 +55,7 @@ a session you liked (the seed is shown when you quit).
 | ] [ | boost (3 dB a press) |
 | r | rain: off, light, heavy |
 | d | drift on or off |
-| n | on to the next section |
+| n | on to the next song |
 | 1–6 | the presets |
 | space | pause |
 | q | quit (it fades out) |
@@ -80,6 +86,6 @@ duskfm chillwave --render 3h -o afternoon.wav
 
 ## Development
 
-`python3 tests/test_duskfm.py`: every preset renders clean audio at a steady level, a seed replays exactly, nothing
-loops, boost gets louder without clipping, and the player and command line work (no sound card needed). A GitHub
+`python3 tests/test_duskfm.py`: every preset renders clean audio at a steady level, a seed replays exactly, songs
+hold together (a beat, a tune, a shape) and none comes round again, the kick has room in the mix, boost gets louder without clipping, and the player and command line work (no sound card needed). A GitHub
 release `vX.Y.Z` matching `__version__` publishes to PyPI.

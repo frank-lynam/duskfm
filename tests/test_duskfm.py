@@ -1,4 +1,5 @@
-"""duskfm's checks: every preset renders clean audio at a steady level, a seed replays exactly, nothing repeats,
+"""duskfm's checks: every preset renders clean audio at a steady level, a seed replays exactly, songs hold together
+(a beat, a tune, a shape) and none comes round again, the mix leaves the kick room,
 boost makes it louder without clipping, and the player and command line work (no sound card needed).
 
     python3 tests/test_duskfm.py
@@ -44,17 +45,21 @@ for name, (s, e) in PRESETS.items():
 w0, w5, w1 = family_weights(0), family_weights(.5), family_weights(1)
 check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the other",
       max(w0, key=w0.get) == "lofi" and max(w5, key=w5.get) == "chillwave" and max(w1, key=w1.get) == "synthwave")
-def air(a):                                                          # the share of energy above 6 kHz
+def air(a, above=6000):                                              # the share of energy above 6 kHz
     p = np.abs(np.fft.rfft(a[:, 0])) ** 2
-    return p[np.fft.rfftfreq(len(a), 1 / SR) > 6000].sum() / p.sum()
+    return p[np.fft.rfftfreq(len(a), 1 / SR) > above].sum() / p.sum()
 
 
-lo = hi = 0.0
+lo = hi = top = 0.0
 for sd in (1, 2, 11):                                                  # several seeds: one drumless stretch can't decide it
-    lo += air(bars(24, seed=sd, style=0, energy=.6)[0][SR * 20:])
-    hi += air(bars(24, seed=sd, style=1, energy=.6)[0][SR * 20:])
-check("synthwave is brighter than lo-fi (dusty and dark)", hi > lo * 1.5, (lo, hi))
-check(f"nothing shrill: under 1% of the energy above 6 kHz, even at synthwave ({hi / 3 * 100:.2f}%; it was 4%)", hi / 3 < 0.01, hi)
+    synthwave = bars(24, seed=sd, style=1, energy=.6)[0][SR * 20:]
+    lo += air(bars(24, seed=sd, style=0, energy=.6)[0][SR * 20:], 1500)     # clarity lives above 1.5 kHz; over 6 kHz
+    hi += air(synthwave, 1500)                                              # both ends are held down
+    top += air(synthwave)
+check(f"synthwave is clearer than lo-fi, which is dusty and dark ({hi / lo:.1f} times the energy above 1.5 kHz)",
+      hi > lo * 1.5, (lo, hi))
+check(f"nothing shrill: under 1% of the energy above 6 kHz, even at synthwave ({top / 3 * 100:.3f}%; it was 4%)",
+      top / 3 < 0.01, top)
 cent = {}
 for dr in ("hat", "shaker", "rim", "snare"):
     xd = synth.render(dr, 60, 0.2, 0.7, 1.0)
@@ -133,9 +138,87 @@ for sd in (5, 6, 7):                                  # several seeds: weather i
         bars_seen += 1
 check(f"the band changes: {len(lineups)} line-ups in {bars_seen} bars, rain for {rainy} of them",
       len(lineups) >= 6 and 0 < rainy < bars_seen // 2)
-comp = Composer(seed=9)
-plans = [tuple((round(e.t, 3), e.inst, e.note) for e in comp.next_bar().events) for _ in range(64)]
-check("it doesn't loop: 64 bars, no 8-bar stretch played twice", len({tuple(plans[i:i + 8]) for i in range(57)}) == 57)
+# Songs: a few minutes that belong together (one key, one beat, one tune), each different from the last
+songs, shape_ok, key_ok, beat_ok, tune_ok, bass_ok, bass_seen, why = [], True, True, True, True, True, 0, []
+for sd, sty in ((9, 0.0), (10, 0.1), (11, 0.3)):
+    comp = Composer(seed=sd, style=sty, energy=0.5)
+    song, kinds, key, grooves = None, [], None, {}
+    for _ in range(170):
+        b = comp.next_bar()
+        s, i, beat = comp.section, comp.bar_in_section - 1, b.seconds / 4
+        if comp.song is not song:
+            if song is not None:
+                shape_ok &= kinds[0] == "intro" and kinds[-1] == "outro" and "groove" in kinds and "lift" in kinds
+            song, kinds, key = comp.song, [], comp.tonic
+            songs.append((sd, str(song.prog), str(song.kit["kick"]), str(song.phrases["A"])))
+        if i == 0:
+            kinds.append(s.kind)
+            grooves = {}
+        key_ok &= comp.tonic == key                       # the key holds for the whole song
+        if s.kind in ("groove", "lift"):
+            grooves[i] = b
+            if i >= 2 and i % 4 == 2:                     # two bars on, the same beat (phrase ends aside)
+                was = [e.t * 4 / grooves[i - 2].seconds for e in grooves[i - 2].events if e.inst == "kick"]
+                now = [e.t / beat for e in b.events if e.inst == "kick"]       # in beats: the tempo may be gliding
+                beat_ok &= len(was) == len(now) and all(abs(x - y) < 0.04 for x, y in zip(was, now))
+            if s.tune and i in (4, 5, 6):                 # four bars on, the tune again
+                tune = lambda bar: [e.note for e in sorted(bar.events, key=lambda e: e.t) if e.pan == 0.12]  # noqa: E731
+                tune_ok &= tune(b) == tune(grooves[i - 4]) != []
+        # the bass: the chord's root on the one; anything else it plays is its octave or fifth, or one soft step
+        # into the next chord on the last 8th (it used to lean on a wrong note for a beat)
+        tonic = comp.tonic if s.mode == "major" else (comp.tonic + 9) % 12
+        root = s.leads_to + 7 if s.leads_to is not None and i == s.bars - 1 else tonic + s.prog[i % len(s.prog)][0]
+        line = sorted((e for e in b.events if e.inst == "bass"), key=lambda e: e.t)
+        for n, e in enumerate(line):
+            bass_seen += 1
+            rel = (e.note - root) % 12
+            step = n == len(line) - 1 and e.t > 3.4 * beat and e.vel <= 0.6 and e.dur < 0.6 * beat
+            ok = rel == 0 if n == 0 else rel in (0, 7) or step
+            bass_ok &= ok
+            if not ok:
+                why.append((sd, s.kind, i, n, rel, round(e.t / beat, 2), round(e.vel, 2)))
+check(f"songs have a shape (intro, groove, a breakdown, the lift, outro) and hold their key: {len(songs)} songs",
+      shape_ok and key_ok and len(songs) >= 9, (shape_ok, key_ok, len(songs)))
+check("a song keeps its beat (the kick's two-bar loop) and its tune (the phrase comes back)", beat_ok and tune_ok,
+      (beat_ok, tune_ok))
+check("no song comes round again: each has its own chords, beat and tune",
+      len(set(songs)) == len(songs) and len({s[3] for s in songs}) == len(songs))
+check("the bass plays the root on the one, then roots, fifths and octaves; a passing step only on the last 8th, softly",
+      bass_ok and bass_seen > 300, (bass_seen, why[:6]))
+# the tune: long notes and downbeats rest on the chord, never a semitone above one of its notes (the rub)
+from duskfm.compose import QUALITY  # noqa: E402
+rubs, long_notes, repeats = [], 0, 0
+for sd in range(40):
+    comp = Composer(seed=sd, style=(sd % 8) / 8, energy=0.3 + (sd % 5) * 0.15)
+    comp.next_bar()
+    tonic = comp.tonic if comp.song.mode == "major" else (comp.tonic + 9) % 12
+    for name, phrase in comp.song.phrases.items():
+        for k, notes in enumerate(phrase):
+            degree, quality = comp.song.prog[k % len(comp.song.prog)]
+            chord = {(degree + x) % 12 for x in QUALITY[quality][:4]}
+            for n, (at, length, note, loud) in enumerate(notes):
+                if length >= 1 or at % 1 == 0:
+                    long_notes += 1
+                    if (note - tonic - 1) % 12 in chord and (note - tonic) % 12 not in chord:
+                        rubs.append((sd, name, k, note))
+                if not 59 <= note <= 72:
+                    rubs.append((sd, name, k, note, "range"))
+                repeats += n >= 2 and notes[n - 1][2] == notes[n - 2][2] == note
+check(f"tunes rest on the chord: none of {long_notes} long or on-the-beat notes rubs a semitone above a chord note; "
+      "none stuck on one note", not rubs and repeats == 0 and long_notes > 500, (rubs[:5], repeats, long_notes))
+# the mix: the kick is the pulse (the band dips under it and swells back), and it stands clear of the bass
+duck_eng = Engine(Composer(seed=1))
+duck_eng.pump(1000, 0.85)
+d = duck_eng.duck
+check("the band ducks under the kick: down within 5 ms, back within a quarter second",
+      d[1000 + int(0.005 * SR)] > 0.95 and d[1000 + int(0.12 * SR)] > 0.3 and len(d) < 1000 + int(0.25 * SR) and d[-1] < 0.01)
+from scipy.signal import stft as _stft  # noqa: E402
+a, _ = bars(22, style=0.0, energy=0.45)
+fr, _, Z = _stft(a[SR * 14:].mean(1), SR, nperseg=4096, noverlap=3072)
+low = (np.abs(Z) ** 2)[(fr > 40) & (fr < 110)].sum(0)
+punch = 10 * np.log10(np.percentile(low, 95) / np.median(low))
+check(f"the kick stands clear of the bass (the low end's peaks {punch:.1f} dB over its usual level; real lo-fi ~9, "
+      "the old mix 6)", punch > 7.5)
 
 quiet, _ = bars(8, seed=3)
 eng_loud = Engine(Composer(seed=3))

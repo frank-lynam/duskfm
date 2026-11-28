@@ -3,9 +3,10 @@
 - **Every sound is synthesized.** No samples, recordings, binaries or encoded data in the package, ever: only
   Python source. numpy and scipy do the work; playback pipes to paplay / pw-cat / aplay (`player.py`), with
   sounddevice as an optional extra.
-- **The layout:** `compose.py` decides what to play (two dials, style and energy; sections, progressions, voicing,
-  motifs, drums; no sound), `synth.py` makes each note, `fx.py` holds the streaming effects (each keeps its state
-  between blocks: nothing may click at a block's edge), `engine.py` mixes a bar, `player.py` gets it out,
+- **The layout:** `compose.py` decides what to play (two dials, style and energy; songs made of sections, each song with
+  its progression, drum loop, bass line and four-bar tune; voicing; no sound), `synth.py` makes each note, `fx.py` holds the streaming effects (each keeps its state
+  between blocks: nothing may click at a block's edge), `engine.py` mixes a bar (the drums and bass in front, the
+  band ducking under the kick), `player.py` gets it out,
   `cli.py` is the command line and the live keys.
 - **Faster than real time, with room to spare:** the tests render 20 s in well under 20 s. A new sound that's
   slow (a sum of sines per sample, a direct convolution) belongs in a table or an FFT.

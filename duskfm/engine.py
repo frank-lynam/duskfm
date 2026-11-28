@@ -13,6 +13,9 @@ from .synth import SR
 BUS_OF = {"felt": "keys", "organ": "keys", "poly": "keys", "ebass": "bass", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
           "guitar": "keys", "eguitar": "melo", "ooh": "pad",
           "kick": "drums", "snare": "drums", "hat": "drums", "rim": "drums", "shaker": "drums"}
+DUCK = {"keys": 0.3, "pad": 0.45, "melo": 0.2, "bass": 0.45}                  # how far each gives way to the kick
+DRIVE = 0.55                                                                 # into the tape: hot enough to warm, not to squash
+MUD = 0.5                                                                    # the 150-420 Hz cut on keys and pads
 SENDS = {"keys": .22, "pad": .5, "melo": .42, "drums": .06, "bass": 0.0}     # reverb sends, before the style adds more
 
 
@@ -49,6 +52,8 @@ class Engine:
         self.warm = Filter("low", 6000)
         self.drum_tone = Filter("low", 9000)
         self.lowcut = Filter("high", 28)
+        self.mud = Filter("band", [150, 420], order=1)     # where chords, pads and bass pile up: the keys give way
+        self.duck = np.zeros(0)              # how far the kick is pushing the band down, sample by sample
         self.label, self.section = "", ""
         self.level = 1.0                     # the slow automatic level: every style about equally loud
         self.tex = {"rain": 0.0, "dust": 1.0}   # the drifting textures, as they are now (they glide, bar to bar)
@@ -64,24 +69,36 @@ class Engine:
             bus = self.buses[BUS_OF[e.inst]]
             at = int(e.t * SR)
             bus.add(mono, at, e.pan)
+            if e.inst == "kick":
+                self.pump(at, e.vel)
             if e.inst in ("lead", "arp"):                                  # dotted-8th echoes
                 for k, g in ((1, .32), (2, .15)):
                     bus.add(synth.lowpass(mono, 2000), at + int(k * 0.75 * beat * SR), -e.pan if k == 1 else e.pan, g)
         mix = {k: b.take(n) for k, b in self.buses.items()}
+        # the band breathes with the kick (the sidechain every beat-maker reaches for): room for the drum, and a pulse
+        if len(self.duck) < n:
+            self.duck = np.concatenate([self.duck, np.zeros(n - len(self.duck))])
+        duck, self.duck = self.duck[:n, None], self.duck[n:]
+        for k, depth in DUCK.items():
+            mix[k] = mix[k] * (1 - min(0.75, depth * (1 + st * 0.5)) * duck)      # synthwave pumps harder
+        both = mix["keys"] + mix["pad"]
+        cut = self.mud(both) * MUD
+        mix["keys"] = mix["keys"] - cut                                     # (the pad's share comes out here too)
         # each bus, then the room
         lofi = max(0.0, 1 - st / 0.45)
         mix["drums"] = self.crush(self.drum_tone_for(st, mix["drums"]), lofi * 0.25)    # a little: crushing adds a fizz
         mix["pad"] = self.chorus(mix["pad"] + mix["keys"] * 0.0, 0.3 + st * 0.5)
-        level = {"keys": 1.0, "pad": 0.8 + st * 0.3, "melo": 0.75, "drums": 0.9 - (0.15 if st < 0.3 else 0), "bass": 0.95}
+        # the drums and the bass carry it; the chords sit behind them
+        level = {"keys": 0.7, "pad": 0.6 + st * 0.1, "melo": 0.7, "drums": 1.25 - st * 0.3, "bass": 0.8 - st * 0.15}
         dry = sum(mix[k] * level[k] for k in mix)
         send = sum(mix[k] * level[k] * (SENDS[k] + st * 0.18 * (k != "bass")) for k in mix)
         wet = self.reverb(send)
         out = dry + wet * (0.32 + st * 0.35)                                  # close and warm, not a cathedral
         # the tape and the air: dark, warbly and dusty at the lo-fi end; clear and bright at the synthwave end
-        self.warm.set(4200 + (st ** 1.4) * 4800)          # never shrill, even at synthwave
+        self.warm.set(4200 + (st ** 1.4) * 3800)          # never shrill, even at synthwave
         out = self.warm(out)
         out = self.tape(out, 0.15 + lofi * 0.85)
-        out = np.tanh(out * (1.1 + lofi * 0.4)) * 0.9                    # a little tape saturation
+        out = np.tanh(out * DRIVE * (1.0 + lofi * 0.3)) / DRIVE          # a little tape saturation: the peaks round off
         # the record's dust and the weather drift with the composer (glides, never jumps); your rain is the least it gets
         ramp = np.linspace(0, 1, n)[:, None]
         tex = {k: (self.tex[k], bar.texture.get(k, self.tex[k])) for k in self.tex}
@@ -92,15 +109,25 @@ class Engine:
         if max(r0, r1) > 0.001:
             out = out + self.rainbed(n, 1.0) * (r0 + (r1 - r0) * ramp)
         self.tex = {k: v[1] for k, v in tex.items()}
-        out = self.lowcut(out) * 0.55
+        out = self.lowcut(out) * 0.65
         rms = float(np.sqrt((out ** 2).mean())) + 1e-9
-        want = float(np.clip(10 ** (-18 / 20) / rms, 0.5, 3.0))           # aim at -18 dBFS
-        start, self.level = self.level, self.level + (want - self.level) * 0.25   # a quarter of the way each bar
+        want = float(np.clip(10 ** (-18 / 20) / rms, 0.4, 4.0))           # aim at -18 dBFS
+        # down quickly when it's loud, up slowly when it's quiet: a breakdown stays a breakdown, not turned back up
+        start, self.level = self.level, self.level + (want - self.level) * (0.5 if want < self.level else 0.12)
         out = out * np.linspace(start, self.level, n)[:, None]
         return self.master(out, self.boost)
 
+    def pump(self, at: int, vel: float):
+        """A kick at this sample: the others dip within a few milliseconds and swell back over a fifth of a second."""
+        a, h, r = int(0.004 * SR), int(0.03 * SR), int(0.2 * SR)
+        shape = np.concatenate([np.linspace(0, 1, a), np.ones(h), 0.5 + 0.5 * np.cos(np.linspace(0, np.pi, r))]) * min(1.0, vel * 1.2)
+        end = at + len(shape)
+        if end > len(self.duck):
+            self.duck = np.concatenate([self.duck, np.zeros(end - len(self.duck))])
+        self.duck[at:end] = np.maximum(self.duck[at:end], shape)
+
     def drum_tone_for(self, st: float, x: np.ndarray) -> np.ndarray:
-        self.drum_tone.set(5500 if st < 0.35 else 8000)
+        self.drum_tone.set(6500 if st < 0.35 else 8000)
         return self.drum_tone(x)
 
     def crush(self, x: np.ndarray, amount: float) -> np.ndarray:

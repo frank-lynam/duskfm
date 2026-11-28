@@ -234,7 +234,7 @@ def kick(vel: float, style: float) -> np.ndarray:
 def snare(vel: float, style: float) -> np.ndarray:
     t = t_axis(0.35 if style < 0.7 else 0.8)
     tone = np.sin(2 * np.pi * 185 * t) * np.exp(-t * 25)
-    rattle = bandpass(noise(len(t)), 800, 3500) * np.exp(-t * (20 if style < 0.7 else 13)) * np.minimum(t / 0.006, 1)
+    rattle = bandpass(noise(len(t)), 800, 3500 if style < 0.7 else 2600) * np.exp(-t * (20 if style < 0.7 else 13)) * np.minimum(t / 0.006, 1)
     hit = tone * 0.7 + rattle * 0.6
     if style > 0.7:                                                      # the 80s: a big room, then cut short
         ir = noise(int(0.5 * SR)) * np.exp(-np.arange(int(0.5 * SR)) / SR * 6)
@@ -248,7 +248,7 @@ def hat(vel: float, style: float) -> np.ndarray:
     """A closed hat, dulled: a soft tick of filtered noise, not a sizzle (the old one sat at 14 kHz)."""
     t = t_axis(0.09)
     env = np.minimum(t / 0.004, 1) * np.exp(-t * 50)
-    return lowpass(bandpass(noise(len(t)), 2500, 6000), 5000) * env * vel * 0.3
+    return lowpass(bandpass(noise(len(t)), 2500, 6000), 5000) * env * vel * 0.42
 
 
 def rim(vel: float, style: float) -> np.ndarray:
