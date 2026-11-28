@@ -13,7 +13,7 @@ from .synth import SR
 BUS_OF = {"felt": "keys", "organ": "keys", "poly": "keys", "ebass": "bass", "lead": "melo", "arp": "melo", "pad": "pad", "bass": "bass",
           "guitar": "keys", "eguitar": "melo", "ooh": "pad",
           "kick": "drums", "snare": "drums", "hat": "drums", "rim": "drums", "shaker": "drums"}
-DUCK = {"keys": 0.3, "pad": 0.45, "melo": 0.2, "bass": 0.45}                  # how far each gives way to the kick
+DUCK = {"keys": 0.15, "pad": 0.22, "melo": 0.1, "bass": 0.22}                 # how far each gives way to the kick (gently)
 DRIVE = 0.55                                                                 # into the tape: hot enough to warm, not to squash
 MUD = 0.5                                                                    # the 150-420 Hz cut on keys and pads
 SENDS = {"keys": .22, "pad": .5, "melo": .42, "drums": .06, "bass": 0.0}     # reverb sends, before the style adds more
@@ -40,6 +40,39 @@ class Bus:
         return out
 
 
+class Glue:
+    """Gentle compression for the keys (the piano, the organ, the guitar's chords and the piano's tunes): a struck
+    or plucked note's first instant (a string's prompt sound) jabbed out of the mix by 10-12 dB; this rounds
+    anything more than ~4 dB over the part's own running level by 3:1, quickly in, slowly out, so a strike sits in
+    the music. Its state runs on from bar to bar."""
+    BLOCK = 64
+
+    def __init__(self):
+        self.env, self.avg, self.gain = 0.0, 1e-6, 1.0
+
+    def __call__(self, x: np.ndarray) -> np.ndarray:
+        n = len(x)
+        if n == 0:
+            return x
+        k = -(-n // self.BLOCK)
+        pad = np.zeros((k * self.BLOCK, 2))
+        pad[:n] = x
+        blocks = pad.reshape(k, self.BLOCK, 2)
+        peak, ms = np.abs(blocks).max(axis=(1, 2)), (blocks ** 2).mean(axis=(1, 2))
+        att, rel, slow = np.exp(-self.BLOCK / (0.003 * SR)), np.exp(-self.BLOCK / (0.15 * SR)), np.exp(-self.BLOCK / (3.0 * SR))
+        gains = np.empty(k)
+        env, avg = self.env, self.avg
+        for i in range(k):
+            env = att * env + (1 - att) * peak[i] if peak[i] > env else rel * env + (1 - rel) * peak[i]
+            avg = slow * avg + (1 - slow) * ms[i]
+            thr = np.sqrt(avg) * 2.2                                  # about 4 dB above the running level (a peak's)
+            gains[i] = (env / thr) ** (1 / 3 - 1) if env > thr else 1.0
+        self.env, self.avg = env, avg
+        curve = np.interp(np.arange(k * self.BLOCK), np.arange(k) * self.BLOCK + self.BLOCK / 2, gains, left=self.gain)[:n]
+        self.gain = gains[-1]
+        return x * curve[:, None]
+
+
 class Engine:
     def __init__(self, composer: Composer, rain: float = 0.0, boost: float = 0.0, dust: float | None = None):
         self.c = composer
@@ -56,6 +89,7 @@ class Engine:
         self.keytone = Filter("low", 3000, order=1)     # lo-fi's keys are muffled, as if sampled off an old record
         self.mud = Filter("band", [150, 420], order=1)     # where chords, pads and bass pile up: the keys give way
         self.duck = np.zeros(0)              # how far the kick is pushing the band down, sample by sample
+        self.glue = Glue()                   # the keys only: the arpeggio and synth lead keep their edge
         self.label, self.section = "", ""
         self.level = 1.0                     # the slow automatic level: every style about equally loud
         self.tex = {"rain": 0.0, "dust": 1.0, "wind": 0.0, "waves": 0.0}   # the drifting textures, as they are now (they glide)
@@ -86,14 +120,15 @@ class Engine:
             mix[k] = mix[k] * (1 - min(0.75, depth * (1 + st * 0.5)) * duck)      # synthwave pumps harder
         both = mix["keys"] + mix["pad"]
         cut = self.mud(both) * MUD
-        self.keytone.set(2400 + st * 5000)
+        self.keytone.set(1300 + st * 6100)                  # lo-fi muffles its keys (real lo-fi tracks are darker here)
         mix["keys"] = self.keytone(mix["keys"] - cut)                       # (the pad's share comes out here too)
+        mix["keys"] = self.glue(mix["keys"])          # the piano's (and guitar's, organ's) strikes sit in, not jab
         # each bus, then the room
         lofi = max(0.0, 1 - st / 0.45)
         mix["drums"] = self.crush(self.drum_tone_for(st, mix["drums"]), lofi * 0.25)    # a little: crushing adds a fizz
         mix["pad"] = self.chorus(mix["pad"] + mix["keys"] * 0.0, 0.3 + st * 0.5)
         # the drums and the bass carry it; the chords sit behind them
-        level = {"keys": 0.7, "pad": 0.6 + st * 0.1, "melo": 0.7, "drums": 1.25 - st * 0.3, "bass": 0.8 - st * 0.15}
+        level = {"keys": 0.7, "pad": 0.6 + st * 0.1, "melo": 0.7, "drums": 1.0 - st * 0.05, "bass": 0.8 - st * 0.15}
         dry = sum(mix[k] * level[k] for k in mix)
         send = sum(mix[k] * level[k] * (SENDS[k] + st * 0.18 * (k != "bass")) for k in mix)
         wet = self.reverb(send)

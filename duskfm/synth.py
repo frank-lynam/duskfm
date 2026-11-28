@@ -1,18 +1,17 @@
 """The instruments: every sound built from oscillators and noise, one note at a time (mono numpy arrays).
 
-Each is shaped the way the real thing is: a piano's strings (dozens of stretched partials, two or three strings a
-hair apart, a soundboard), a guitar's and a bass's plucked string (the pluck point's gaps, a pick's brief edge),
-synths that start bright and settle with an analogue circuit's uneven warmth, a choir of three, and drums from the
-partials a head, a wood block or a cymbal rings with. Highs always fade first; nothing high or sharp lingers. The
-struck and plucked notes are cached per pitch and loudness (a song plays the same notes again and again). No
-samples anywhere.
+Each is shaped the way the real thing is: the felt piano and the guitars are Karplus-Strong strings (a burst of
+noise round a loop, so every note starts bright and noisy and settles warm, and no two are alike; the way of the
+guitar riff the household liked), the bass a plucked string summed from its partials, synths that start bright
+and settle with an analogue circuit's uneven warmth, a choir of three, and drums from the partials a head, a wood
+block or a cymbal rings with. Highs always fade first; nothing high or sharp lingers. No samples anywhere.
 """
 from __future__ import annotations
 
 from functools import lru_cache
 
 import numpy as np
-from scipy.signal import butter, fftconvolve, sosfilt
+from scipy.signal import butter, fftconvolve, lfilter, sosfilt
 
 from .compose import midi_hz
 
@@ -107,31 +106,18 @@ def noise(n: int) -> np.ndarray:
 # --- tonal instruments: (freq, seconds held, velocity) -> samples, tail included
 
 
-FELT = (500, 900, 2.4, 0.6)   # the felt: where its top starts to roll off (Hz, + per velocity), how fast, the tilt
-PAD, POLY, ARP, LEAD, OOH, SHAKER = 0.68, 0.43, 0.48, 0.42, 0.3, 1.43  # levels (matched to the old voices)
-RING = 4.5                                   # seconds of a struck note kept ringing (cached; the damper cuts it short)
+PAD, POLY, ARP, LEAD, OOH, SHAKER, ORGAN = 0.68, 0.43, 0.48, 0.53, 0.252, 1.43, 0.324  # levels (matched to the voices before them)
+FELT_LEVEL, GTR_LEVEL, EGTR_LEVEL = 1.53, 0.83, 1.61   # the strings' mids are fuller: a touch under the voices they replaced
+RING = 4.5                                   # the longest a string's partial is computed for
 
 
-@lru_cache(maxsize=1)
-def body_ir() -> np.ndarray:
-    """A wooden body: a soundboard's (or a guitar box's) short, dense response, low-mid and dark. Generated, the same
-    every time (it's part of the instrument, not of a session)."""
-    rng = np.random.default_rng(1729)
-    n = int(0.09 * SR)
-    t = np.arange(n) / SR
-    ir = rng.standard_normal(n) * np.exp(-t * 110)       # damped: a smooth colour, not notches between the notes
-    ir = sosfilt(butter(2, [90, 2200], "band", fs=SR, output="sos"), ir)
-    for fc, q in ((110, 6), (230, 8), (420, 7), (850, 6)):                 # the wood's own modes
-        ir += sosfilt(butter(1, [fc * (1 - 1 / q), fc * (1 + 1 / q)], "band", fs=SR, output="sos"), ir) * 0.6
-    ir[0] = 0
-    H = np.abs(np.fft.rfft(ir, SR))[100:2000]
-    return ir / np.sqrt((H ** 2).mean())                 # unity gain on average where it sounds (100 Hz-2 kHz)
-
-
-def strings(f: float, partials: int, amp, decay, after: float, detunes, rng, n: int, B: float = 0.0) -> np.ndarray:
+def strings(f: float, partials: int, amp, decay, after: float, detunes, rng, n: int, B: float = 0.0,
+            bloom: float = 0.0) -> np.ndarray:
     """A struck or plucked string, summed from its partials: each a little sharp (stiffness), each on several
     strings a cent or so apart (the slow beating that makes a piano warm), each fading at its own rate, in two
-    stages (a quick prompt sound, then a long quiet aftersound). Each partial is only computed while audible."""
+    stages (a quick prompt sound, then a long quiet aftersound). Each partial is only computed while audible.
+    bloom (seconds per octave of harmonic): the higher harmonics come in a little after the low ones, as a soft
+    hammer or a fingertip gives before the string speaks, so a note opens instead of clicking."""
     out = np.zeros(n, dtype=np.float32)
     t_all = np.arange(n, dtype=np.float32) / SR
     for k in range(1, partials + 1):
@@ -144,6 +130,8 @@ def strings(f: float, partials: int, amp, decay, after: float, detunes, rng, n: 
         m = min(n, int(SR * min(RING, 9.0 / (r * after))))          # until it's ~80 dB down
         t = t_all[:m]
         env = (1 - after) * np.exp(-t * r) + after * np.exp(-t * r * after)
+        if bloom > 0 and k > 1:
+            env = env * (1 - np.exp(-t / (bloom * np.log2(k))))
         tone = np.zeros(m, dtype=np.float32)
         phase = rng.uniform(0, 2 * np.pi)                # one hammer strikes all its strings at once: in step
         for c in detunes:
@@ -152,53 +140,78 @@ def strings(f: float, partials: int, amp, decay, after: float, detunes, rng, n: 
     return out
 
 
-@lru_cache(maxsize=96)
-def felt_ring(f: float, v: float) -> np.ndarray:
-    """One piano note, struck and left to ring: up to thirty partials with a real piano's stretch, on one to three
-    strings (by register), shaped by where the hammer strikes and by the felt (soft, so the top is dark but the
-    middle is full), then through the soundboard."""
-    m = 69 + 12 * np.log2(f / 440)
-    rng = np.random.default_rng(int(round(m * 8)) * 31 + int(v * 8))
-    n = int(RING * SR)
-    B = float(np.clip(0.00018 * 2 ** ((m - 48) / 14), 5e-5, 0.002))   # stiffer (sharper overtones) going up
-    count = 1 if m < 34 else 2 if m < 46 else 3
-    spread = rng.uniform(0.3, 0.6)                                       # cents: a tuner's careful unisons (wider beats, high up, wobble)
-    detunes = [0.0, spread, -0.6 * spread][:count]
-    soft = FELT[0] + FELT[1] * v                                         # where the felt starts rolling the top off
-    def amp(k, fk):
-        strike = 0.75 + 0.25 * abs(np.sin(np.pi * k / 8.3))             # struck an eighth of the way along: a dip near the 8th
-        return strike / k ** FELT[3] / np.sqrt(1 + (fk / soft) ** FELT[2])
-    prompt = float(np.clip(2.6 * (262 / f) ** 0.45, 0.7, 6.0))          # seconds for the fundamental's first fade
-    def decay(k, fk):
-        return 3.0 / prompt * (1 + (fk / 2000) ** 1.2)
-    tone = strings(f, 30, amp, decay, 0.22, detunes, rng, n, B)
-    tone = tone + 0.3 * fftconvolve(tone, body_ir())[:n].astype(np.float32)
-    knock = sosfilt(butter(2, [60, 700], "band", fs=SR, output="sos"), rng.standard_normal(int(0.04 * SR)))
-    tone[: len(knock)] += (knock * np.exp(-np.arange(len(knock)) / SR * 90) * 0.04).astype(np.float32)
-    rise = np.minimum(np.arange(n) / (0.007 * SR), 1).astype(np.float32)   # felt meets string: no click, no bite
-    return tone * rise / max(1e-9, float(np.sqrt((tone[: SR // 2] ** 2).mean())))   # every register equally loud
+def ks_string(f: float, seconds: float, burst: np.ndarray, loss: float, lean: float = 0.5) -> np.ndarray:
+    """Karplus-Strong: a burst of noise one period long, sent round a loop one period long, each pass averaged
+    with its neighbour and a little quieter. The averaging takes the highs away first, a little more each pass,
+    so a pluck starts bright and noisy and settles into a warm tone, every one different (the noise is). Run a
+    period at a time (each pass depends only on the last), then re-pitched exactly (the loop's length is a whole
+    number of samples, and the averaging adds `lean` of one)."""
+    p = max(2, int(SR / f - lean))
+    total = int(seconds * SR)
+    passes = total // p + 2
+    y = np.zeros(passes * p + 1)
+    y[1:p + 1] = burst[:p] if len(burst) >= p else np.resize(burst, p)
+    for k in range(1, passes):
+        prev = y[(k - 1) * p + 1:k * p + 1]
+        before = y[(k - 1) * p:k * p]
+        y[k * p + 1:(k + 1) * p + 1] = loss * ((1 - lean) * prev + lean * before)
+    y = y[1:]
+    return np.interp(np.arange(total) * (f / (SR / (p + lean))), np.arange(len(y)), y)
 
 
 def felt(f: float, dur: float, vel: float) -> np.ndarray:
-    """A felt piano, the soft muted upright of lo-fi. The struck note is cached per pitch and loudness (a song
-    plays the same notes again and again); the damper comes down when the key's let go."""
-    v = min(1.0, max(0.125, round(vel * 8) / 8))
-    ring = felt_ring(round(f, 3), v)
-    n = min(len(ring), int((dur + 1.2) * SR))
-    hold = min(int(dur * SR), n)
-    out = ring[:n] * (vel / v * 0.17)
-    t = np.arange(n - hold) / SR
-    out[hold:] *= np.exp(-t * 9)
-    return out.astype(np.float64)
+    """A felt piano, the soft muted upright of lo-fi: two or three strings to a note (by register), a hair apart,
+    each a Karplus-Strong string set going by the felt hammer (a burst of noise, softened the softer the key is
+    played, so a quiet note is darker), sustaining as a piano's do, a low knock of the hammer, the case's wood,
+    and half-pedalled: when the key comes up the note fades over a second, so chords ring into each other."""
+    m = 69 + 12 * np.log2(f / 440)
+    seconds = dur + 1.6
+    count = 1 if m < 34 else 2 if m < 46 else 3
+    t60 = float(np.clip(5.0 * (262 / f) ** 0.5, 1.6, 9.0))              # how long the fundamental rings
+    loss = 10 ** (-3 / (t60 * f))
+    hammer = 700 + 2600 * vel                                           # felt: the softer, the darker
+    tone = np.zeros(int(seconds * SR))
+    for c in (0.0, 0.35, -0.25)[:count]:                                # a tuner's unisons
+        p = int(SR / f) + 2
+        burst = lowpass(noise(p), hammer, order=2)
+        tone += ks_string(f * 2 ** (c / 1200), seconds, burst / (np.abs(burst).max() + 1e-9), loss)
+    knock = lowpass(noise(int(0.03 * SR)), 300) * np.exp(-np.arange(int(0.03 * SR)) / SR * 120) * 0.05
+    tone[: len(knock)] += knock
+    tone = tone + 0.35 * bandpass(tone, 95, 150, order=1) + 0.25 * bandpass(tone, 190, 280, order=1)   # the case's wood
+    hold = min(int(dur * SR), len(tone))
+    tone[hold:] *= np.exp(-np.arange(len(tone) - hold) / SR * 5)
+    rise = np.minimum(np.arange(len(tone)) / (0.003 * SR), 1)
+    return tone * rise / count * vel * FELT_LEVEL
+
+
+ORGAN_STOPS = ((0.5, 0.3), (1, 1.0), (2, 0.55), (3, 0.28), (4, 0.22), (6, 0.08), (8, 0.05))   # (harmonic, level): 16' to 1'
+
+
+def smooth_noise(n: int, rate: float) -> np.ndarray:
+    """Random drift, about `rate` changes a second, unit size: a living thing's small unsteadiness."""
+    k = max(2, int(n / SR * rate) + 2)
+    return np.interp(np.arange(n), np.linspace(0, n, k), noise(k))
 
 
 def organ(f: float, dur: float, vel: float) -> np.ndarray:
-    """A mellow organ: the note with its octave and a soft fifth above, steady (no vibrato, no rotating speaker),
-    eased in and out."""
+    """A warm organ, pipes and tonewheels rather than test tones: a sub-octave and the stops an organist pulls
+    (octave, fifth, the twelfth and fifteenth, a little of the higher ones), each speaking a few milliseconds
+    after the last as pipes do, a soft breath of air as the note speaks and a faint wind under it while it's held,
+    through a valve preamp's uneven warmth. Each note's stops sit a little differently. Steady: no tremulant,
+    no rotating speaker."""
     t = t_axis(dur + 0.4)
-    w = 2 * np.pi * f * t
-    tone = np.sin(w) + 0.45 * np.sin(2 * w) + 0.18 * np.sin(3 * w) + 0.08 * np.sin(4 * w)
-    return lowpass(tone, 2400) * adsr(len(t), 0.04, 0.2, 0.85, 0.18, int(dur * SR)) * vel * 0.3
+    n, hold = len(t), int(dur * SR)
+    tone = np.zeros(n)
+    jitter = noise(len(ORGAN_STOPS))
+    for i, (h, level) in enumerate(ORGAN_STOPS):
+        if f * h > 5000:
+            continue
+        speak = 0.004 * i + 0.015 + 0.01 * h ** 0.5                       # higher pipes speak a touch later and slower
+        env = np.clip((t - 0.003 * i) / speak, 0, 1) ** 1.5
+        tone += level * (1 + 0.08 * jitter[i]) * np.sin(2 * np.pi * f * h * t + i) * env
+    air = bandpass(noise(n), 1.5 * f, 6 * f) * (0.05 * np.exp(-t * 25) + 0.012)   # the chiff, then the wind
+    tone = warmth(lowpass(tone, 3200) + air, 1.3, 0.12)
+    return tone * adsr(n, 0.02, 0.2, 0.9, 0.18, hold) * vel * ORGAN
 
 
 def pad(f: float, dur: float, vel: float) -> np.ndarray:
@@ -232,14 +245,15 @@ def arp(f: float, dur: float, vel: float) -> np.ndarray:
 
 
 def lead(f: float, dur: float, vel: float) -> np.ndarray:
-    """A singing synth lead: a saw with a little square in it, a touch brighter as each note speaks and settling,
-    warmed, with a slow gentle vibrato that only comes in on long notes."""
+    """A soft synth lead: a saw and a sine, rounded by an uneven warmth (even harmonics; a square's odd ones read as
+    reedy and electric), a breath of air in it, brighter as each note speaks and settling, slow to speak, at a
+    steady pitch."""
     t = t_axis(dur + 0.6)
-    vib = 1 + 0.003 * np.sin(2 * np.pi * 4.8 * t) * np.clip((t - 0.35) / 0.4, 0, 1)
-    phase = np.cumsum(f * vib) / SR
-    square = saw(1.0, phase) - saw(1.0, phase, np.pi)
-    tone = settle(saw(1.0, phase) * 0.8 + square * 0.35, t, 2800 + f, 1800 + f, 3) + 0.2 * np.sin(2 * np.pi * phase)
-    return warmth(tone, 1.3, 0.12) * adsr(len(t), 0.04, 0.3, 0.8, 0.35, int(dur * SR)) * vel * LEAD
+    phase = f * t                                                      # a steady pitch: no vibrato (it read as pitchy)
+    tone = settle(saw(1.0, phase) * 0.75, t, 2400 + f, 1100 + f, 4) + 0.45 * np.sin(2 * np.pi * phase)
+    breath = bandpass(noise(len(t)), 1.5 * f, 4 * f) * 0.05            # air through it, following the note
+    env = adsr(len(t), 0.07, 0.3, 0.8, 0.4, int(dur * SR))
+    return (warmth(tone, 1.5, 0.18) + breath) * env * vel * LEAD
 
 
 @lru_cache(maxsize=48)
@@ -290,66 +304,73 @@ def bass(f: float, dur: float, vel: float, style: float = 0.0) -> np.ndarray:
     return tone
 
 
-@lru_cache(maxsize=96)
-def guitar_ring(f: float, v: float, nylon: bool) -> np.ndarray:
-    """A guitar string, picked (steel, through a pickup) or fingered (nylon, in a wooden box), left to ring. Shaped
-    like a real one: the fundamental a little under the second harmonic, the first eight or so close together, a
-    gap wherever the pluck point is a node; a pick's bright edge that's gone in a blink; the high harmonics fading
-    first, so a note starts lively and settles warm."""
-    m = 69 + 12 * np.log2(f / 440)
-    rng = np.random.default_rng(int(round(m * 8)) * 13 + int(v * 8) + (0 if nylon else 7))
-    n = int(3.2 * SR)
-    at = 0.2 if nylon else 0.23                                         # where along the string it's plucked
-    edge = (1500 + 1500 * v) if nylon else (2600 + 2400 * v)            # how bright the finger or the pick is
-    def amp(k, fk):
-        node = 0.3 + 0.7 * abs(np.sin(np.pi * k * at))
-        return node * (0.55 if k == 1 else 1.0) / k ** 0.45 / np.sqrt(1 + (fk / edge) ** 2.5)
-    def decay(k, fk):
-        return (1.8 if nylon else 1.3) * (1 + (fk / 900) ** 1.4)
-    tone = strings(f, 40, amp, decay, 0.25, [0.0, 0.25], rng, n, 0.00002)   # two ways the string swings
-    pick = sosfilt(butter(2, [700, 3000] if nylon else [1500, 6500], "band", fs=SR, output="sos"), rng.standard_normal(int(0.02 * SR)))
-    tone[: len(pick)] += (pick * np.exp(-np.arange(len(pick)) / SR * (500 if nylon else 350)) * (0.03 if nylon else 0.06) * (0.5 + v)).astype(np.float32)
-    tone = tone + (0.35 if nylon else 0.15) * fftconvolve(tone, body_ir())[:n].astype(np.float32)
-    if not nylon:                                                       # a valve amp, just past clean: rounder, warmer
+def guitar(f: float, dur: float, vel: float, nylon: bool = True) -> np.ndarray:
+    """A guitar string, the way the riff the household liked was made: plain Karplus-Strong, a burst of raw noise
+    round the loop (bright and noisy for an instant, then warm, every pluck different), left to ring and
+    overlap, a fingertip stopping it gently when the note ends. Nylon in its wooden box; the electric through a
+    valve amp just past clean."""
+    seconds = dur + 1.0
+    burst = noise(int(SR / f) + 2)
+    if vel < 0.6:                                                       # a soft touch is a little darker
+        burst = lowpass(burst, 2500 + 12000 * vel, order=1)
+    tone = ks_string(f, seconds, burst / (np.abs(burst).max() + 1e-9), 0.997 if nylon else 0.998)
+    if nylon:
+        tone = tone + 0.3 * bandpass(tone, 90, 140, order=1) + 0.2 * bandpass(tone, 180, 270, order=1)
+    else:
         peak = float(np.abs(tone).max()) + 1e-9
         tone = (np.tanh(1.8 * (tone / peak + 0.15)) - np.tanh(0.27)) * peak    # lopsided, so even harmonics
-        tone = sosfilt(butter(2, 5000, fs=SR, output="sos"), tone).astype(np.float32)   # the speaker's top
-    rise = np.minimum(np.arange(n) / ((0.004 if nylon else 0.002) * SR), 1).astype(np.float32)
-    return tone * rise / max(1e-9, float(np.sqrt((tone[: int(0.3 * SR)] ** 2).mean())))
+        tone = lowpass(tone, 5000)                                      # the speaker's top
+    hold = min(int(dur * SR), len(tone))
+    tone[hold:] *= np.exp(-np.arange(len(tone) - hold) / SR * 8)
+    return tone * vel * (GTR_LEVEL if nylon else EGTR_LEVEL)
 
 
-def guitar(f: float, dur: float, vel: float, nylon: bool = True) -> np.ndarray:
-    """A guitar note: the struck string (cached per pitch and loudness), stopped by a finger when it ends."""
-    v = min(1.0, max(0.125, round(vel * 8) / 8))
-    ring = guitar_ring(round(f, 3), v, nylon)
-    n = min(len(ring), int((dur + 0.6) * SR))
-    hold = min(int(dur * SR), n)
-    out = ring[:n] * (vel / v * (0.075 if nylon else 0.145))
-    out[hold:] *= np.exp(-np.arange(n - hold) / SR * 14)
-    return out.astype(np.float64)
+VOWELS = {"oo": (330, 820, 2350, 3300), "ah": (700, 1150, 2500, 3400)}   # formant centres, Hz: a mouth's resonances
 
 
-VOWELS = {"oo": [(350, 1.0), (900, 0.35), (2600, 0.12)], "ah": [(730, 1.0), (1090, 0.6), (2440, 0.2)]}
+@lru_cache(maxsize=64)
+def glottal_table(harmonics: int) -> np.ndarray:
+    """One cycle of a voice's source: the vocal folds open smoothly and snap shut (a Rosenberg pulse, the flow's
+    slope), band-limited to `harmonics`. Its harmonics fall away as a throat's do, unlike a buzzy saw."""
+    th = np.arange(TABLE) / TABLE
+    flow = np.where(th < 0.4, 0.5 * (1 - np.cos(np.pi * th / 0.4)), np.where(th < 0.6, np.cos(np.pi * (th - 0.4) / 0.4), 0.0))
+    d = np.gradient(flow)
+    spec = np.fft.rfft(d)
+    spec[harmonics + 1:] = 0
+    tab = np.fft.irfft(spec, TABLE)
+    return tab / np.abs(tab).max()
 
 
-VOWEL_WIDTH = (90, 110, 160)                         # each formant's bandwidth, Hz (a mouth's, not a filter bank's)
+def resonate(x: np.ndarray, fc: float, bw: float) -> np.ndarray:
+    """One formant: a two-pole resonance (a vocal tract's), unity gain at its centre."""
+    r = np.exp(-np.pi * bw / SR)
+    a = [1.0, -2 * r * np.cos(2 * np.pi * fc / SR), r * r]
+    return lfilter([1 - r], a, x)
 
 
 def ooh(f: float, dur: float, vel: float, vowel: str = "oo") -> np.ndarray:
-    """A soft choir 'ooh': three singers a cent or two apart (a choir, not a chorus pedal: they don't wobble), each a
-    voice's buzz (its harmonics falling away as a throat's do), a little breath, shaped the way a mouth shapes the
-    vowel (three narrow formants), slow to swell, with a whisper of vibrato, late."""
+    """A soft choir 'ooh' of three people. Each voice is a glottal pulse train, never quite steady (the tiny
+    random unevenness of pitch and loudness every real voice has: far too small and fast to be a wobble), with
+    breath riding on each pulse, shaped by a vocal tract (four resonances in a row, as a throat and mouth are)
+    of its own size. They sing in unison (their own unevenness keeps them three people), come in a moment apart,
+    and swell slowly."""
     t = t_axis(dur + 1.2)
-    late = np.clip((t - 0.6) / 0.6, 0, 1)
-    src = np.zeros(len(t))
-    vib = 1 + 0.0012 * np.sin(2 * np.pi * 4.8 * t) * late       # one shared, slight vibrato: the voices don't beat
-    for cents, w in ((-2, 0.9), (0, 1.0), (1.5, 0.85)):
-        phase = np.cumsum(f * 2 ** (cents / 1200) * vib) / SR
-        src += w * (saw(1.0, phase) + 0.6 * np.sin(2 * np.pi * phase))
-    src = lowpass(src, 2.5 * f, order=1) + 0.03 * noise(len(t))     # the throat's tilt; the breath
-    voice = sum(bandpass(src, fc - bw / 2, fc + bw / 2, order=1) * g * 3 for (fc, g), bw in zip(VOWELS[vowel], VOWEL_WIDTH))
-    voice = voice + 0.15 * lowpass(src, 500)
-    return voice * adsr(len(t), 0.5, 0.6, 0.8, 1.0, int(dur * SR)) * vel * OOH
+    n, hold = len(t), int(dur * SR)
+    out = np.zeros(n)
+    for cents, size, late, w in ((0, 0.97, 0.0, 0.9), (0, 1.0, 0.04, 1.0), (0, 1.04, 0.09, 0.85)):   # in unison: tuned apart, they beat
+        f0 = f * 2 ** (cents / 1200) * (1 + 0.003 * smooth_noise(n, f))        # jitter: cycle to cycle, as a voice's is
+        phase = np.cumsum(f0) / SR
+        tab = glottal_table(max(1, min(60, int(8000 / f))))
+        pos = (phase % 1.0) * TABLE
+        src = tab[pos.astype(int) % TABLE] * (1 + 0.05 * smooth_noise(n, f))   # shimmer, cycle to cycle too
+        open_ = (phase % 1.0) < 0.6
+        src = src + bandpass(noise(n), 400, 5000) * open_ * 0.18                # breath, on each opening
+        voice = src
+        for fc, bw in zip(VOWELS[vowel], (80, 100, 140, 200)):
+            voice = resonate(voice, fc * size, bw)
+        env = np.clip((t - late) / 0.6, 0, 1)
+        out += w * voice / (np.sqrt((voice[n // 4:n // 2] ** 2).mean()) + 1e-12) * env
+    return out * adsr(n, 0.3, 0.6, 0.85, 1.0, hold) * vel * OOH
 
 
 # --- drums: (velocity, style) -> samples

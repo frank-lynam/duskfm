@@ -5,13 +5,14 @@ Endless music from lo-fi to synthwave, made on the spot: one song after another,
 Every sound is synthesized as it plays, built the way the real instrument makes its sound (no tremolos, no sweeps
 on every note):
 
-- a felt piano (the core of the lo-fi end): up to thirty stretched overtones on two or three strings a hair apart,
-  through a wooden soundboard;
-- a guitar, nylon and fingered or electric and picked through a warm valve amp, playing chord shapes a guitarist
-  would actually finger, picked or strummed;
+- a felt piano (the core of the lo-fi end) and a guitar, nylon and fingered or electric through a warm valve amp,
+  both Karplus-Strong strings: a burst of noise round a loop, so every note starts bright and noisy, settles warm,
+  and is never quite like the last. The piano has two or three strings to a note and a little pedal; the guitar
+  plays chord shapes a guitarist would actually finger, picked or strummed;
 - a fingered electric bass, heard through its pickup;
-- a mellow organ, pads, a polysynth, arpeggios and a synth lead that start bright and settle warm;
-- a soft choir "ooh" of three voices;
+- an organ of pipes and tonewheels: its stops speak in turn, with a breath of air;
+- pads, a polysynth, arpeggios and a synth lead that start bright and settle warm, at a steady pitch;
+- a soft choir "ooh" of three people: real voices' unevenness, breath and vocal tracts;
 - a soft drum kit built from the partials a drum head, a wood block or a cymbal rings with;
 - tape wobble, vinyl dust and rain.
 
