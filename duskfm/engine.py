@@ -52,6 +52,7 @@ class Engine:
         self.warm = Filter("low", 6000)
         self.drum_tone = Filter("low", 9000)
         self.lowcut = Filter("high", 28)
+        self.keytone = Filter("low", 3000, order=1)     # lo-fi's keys are muffled, as if sampled off an old record
         self.mud = Filter("band", [150, 420], order=1)     # where chords, pads and bass pile up: the keys give way
         self.duck = np.zeros(0)              # how far the kick is pushing the band down, sample by sample
         self.label, self.section = "", ""
@@ -83,7 +84,8 @@ class Engine:
             mix[k] = mix[k] * (1 - min(0.75, depth * (1 + st * 0.5)) * duck)      # synthwave pumps harder
         both = mix["keys"] + mix["pad"]
         cut = self.mud(both) * MUD
-        mix["keys"] = mix["keys"] - cut                                     # (the pad's share comes out here too)
+        self.keytone.set(2400 + st * 5000)
+        mix["keys"] = self.keytone(mix["keys"] - cut)                       # (the pad's share comes out here too)
         # each bus, then the room
         lofi = max(0.0, 1 - st / 0.45)
         mix["drums"] = self.crush(self.drum_tone_for(st, mix["drums"]), lofi * 0.25)    # a little: crushing adds a fizz

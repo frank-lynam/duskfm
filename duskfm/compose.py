@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import random
 from dataclasses import dataclass, field
+from functools import lru_cache
+from itertools import combinations, product
 
 NOTE_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"]
 MAJOR = [0, 2, 4, 5, 7, 9, 11]
@@ -53,6 +55,44 @@ VOICING = {
     "9": [4, 9, 10, 14], "m11": [3, 10, 14, 17], "add9": [0, 4, 7, 14], "madd9": [0, 3, 7, 14],
     "maj": [0, 4, 7], "min": [0, 3, 7], "sus2": [0, 2, 7], "sus4": [0, 5, 7],
 }
+
+# The guitar plays shapes a guitarist would finger: standard tuning, the root on the A or D string, every note
+# within four frets (or open), the 3rd and 7th always there; the chord's notes as they fall on the strings.
+TUNING = (40, 45, 50, 55, 59, 64)                     # E2 A2 D3 G3 B3 E4
+
+
+@lru_cache(maxsize=None)
+def guitar_shapes(root: int, quality: str) -> tuple:
+    """Every playable shape of the chord (rooted on the A or D string, at most one string muted above the
+    root, no two notes a semitone apart, top note no higher than C5), best first, as (fret position, notes)."""
+    iv = QUALITY[quality][:4]
+    chord = {(root + i) % 12 for i in iv}
+    need = {(root + i) % 12 for i in iv if i in (3, 4, 10, 11)} | {root % 12}
+    found = {}
+    for pos in range(0, 10):
+        frets = range(max(1, pos), pos + 4)
+        for low in (1, 2):                            # the root on the A string or the D string
+            per = []
+            for k in range(low, 6):
+                notes = sorted({TUNING[k] + f for f in ([0] if pos <= 2 else []) + list(frets) if (TUNING[k] + f) % 12 in chord})
+                per.append(notes + ([None] if k > low else []))
+            for pick in product(*per):
+                if pick[0] % 12 != root % 12:
+                    continue
+                played = [n for n in pick if n is not None]
+                mutes = len(pick) - len(played)
+                if mutes > 1 or len(played) < 4 or played[-1] > 72 or not 44 <= played[0] <= 56:
+                    continue
+                if not need <= {n % 12 for n in played} or any(b - a == 1 for a, b in combinations(sorted(played), 2)):
+                    continue
+                fretted = [n - TUNING[low + j] for j, n in enumerate(pick) if n is not None and n - TUNING[low + j] > 0]
+                score = (len(chord - {n % 12 for n in played}) * 2 + mutes * 1.5 - len(played) * 0.5
+                         + (max(fretted) - min(fretted) if fretted else 0) * 0.3 + pos * 0.05)
+                key = tuple(played)
+                if key not in found or score < found[key][0]:
+                    found[key] = (score, pos)
+    return tuple((pos, notes) for notes, (score, pos) in sorted(found.items(), key=lambda kv: kv[1][0])[:8])
+
 
 # The band: who can play what, by where the style dial is (lo, hi). Each section draws its own lead, its own
 # accompaniment and sometimes a colour, so the line-up keeps changing; a lead never plays two sections running.
@@ -212,6 +252,7 @@ class Composer:
         self.last_lead = None
         self.key = set(range(12))               # the notes of the key being played in
         self.pushed = False                     # this bar's chord was already played, early, at the end of the last
+        self.fret = 3                           # where the guitarist's hand is on the neck
         self.rain = 0.0                         # the weather: a rainy stretch comes and goes
         self.dust = 0.7                         # how worn the record is
 
@@ -434,7 +475,7 @@ class Composer:
             fade = 1.0 - 0.1 * i
         full = s.kind in ("groove", "lift")
         if s.comp in ("pick", "strum"):
-            ev += self.guitar_part(at, beat, voicing, s.comp, e if full else min(e, 0.3), fade)
+            ev += self.guitar_part(at, beat, voicing, s.comp, e if full else min(e, 0.3), fade, root, quality)
         else:
             rhythm = song.rhythm if full else "whole"
             hits = {"whole": [0.0], "and3": [0.0, 2.5], "and2": [0.0, 1.5], "332": [0.0, 1.5, 3.0],
@@ -516,13 +557,15 @@ class Composer:
                             0.85 if n == 0 else 0.55 if stepping else 0.7))
         return ev
 
-    def guitar_part(self, at, beat, voicing, how, e, fade) -> list[Event]:
+    def guitar_part(self, at, beat, voicing, how, e, fade, root, quality) -> list[Event]:
         """The chord on guitar: fingerpicked (bass, then the strings above, in the song's rolling pattern) or strummed."""
         r, ev = self.r, []
-        strings = sorted(voicing)
-        low = strings[0] - 12 if strings[0] - 12 >= 45 else strings[0]
-        if how == "pick":
-            four = [low, strings[1], strings[2 % len(strings)], strings[-1]]
+        shapes = guitar_shapes(root % 12, quality) or ((0, tuple(sorted(voicing))),)
+        pos, shape = min(shapes[:5], key=lambda ps: shapes.index(ps) * 0.6 + abs(ps[0] - self.fret) * 0.5)   # near the last
+        self.fret = pos
+        strings, low = list(shape[1:]), shape[0]
+        if how == "pick":                                  # the thumb on the root, fingers on the top three strings
+            four = [low, strings[-3], strings[-2], strings[-1]]
             for k, which in enumerate(self.song.pick):
                 if which is None or (e < 0.35 and k % 2):
                     continue
@@ -530,11 +573,11 @@ class Composer:
                                 (0.55 if k % 4 == 0 else 0.4) * fade * (0.95 + r.random() * 0.1), pan=-0.2 + 0.1 * (k % 4)))
         else:
             hits = [(0, 1), (1.5, -1), (2.5, 1), (3, -1)] if e > 0.45 else [(0, 1), (2, 1)]
-            for b, way in hits:                              # down strokes low to high, up strokes high to low, softer
-                notes = ([low] + strings) if way > 0 else strings[::-1]
+            for b, way in hits:                  # down strokes across all the strings; up strokes catch the top three
+                notes = ([low] + strings) if way > 0 else strings[::-1][:3]
                 t0 = at(b, loose=0.004)
                 for n, note in enumerate(notes):
-                    ev.append(Event(t0 + n * 0.012, "guitar", note, beat * 1.2,
+                    ev.append(Event(t0 + n * (0.011 if way > 0 else 0.008), "guitar", note, beat * 1.2,
                                     (0.42 if way > 0 else 0.28) * fade * (0.95 + r.random() * 0.1), pan=0.15))
         return ev
 

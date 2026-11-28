@@ -56,8 +56,9 @@ for sd in (1, 2, 11):                                                  # several
     lo += air(bars(24, seed=sd, style=0, energy=.6)[0][SR * 20:], 1500)     # clarity lives above 1.5 kHz; over 6 kHz
     hi += air(synthwave, 1500)                                              # both ends are held down
     top += air(synthwave)
-check(f"synthwave is clearer than lo-fi, which is dusty and dark ({hi / lo:.1f} times the energy above 1.5 kHz)",
-      hi > lo * 1.5, (lo, hi))
+# (lo-fi's own presence now matches real lo-fi tracks: the full piano put back what the thin one had lost)
+check(f"synthwave is clearer than lo-fi, which is dusty and dark ({hi / lo:.2f} times the energy above 1.5 kHz)",
+      hi > lo * 1.3, (lo, hi))
 check(f"nothing shrill: under 1% of the energy above 6 kHz, even at synthwave ({top / 3 * 100:.3f}%; it was 4%)",
       top / 3 < 0.01, top)
 cent = {}
@@ -185,6 +186,36 @@ check("no song comes round again: each has its own chords, beat and tune",
       len(set(songs)) == len(songs) and len({s[3] for s in songs}) == len(songs))
 check("the bass plays the root on the one, then roots, fifths and octaves; a passing step only on the last 8th, softly",
       bass_ok and bass_seen > 300, (bass_seen, why[:6]))
+# rich instruments, not a "bing": a real piano's and bass's many harmonics, every one of them there on every note
+def harmonics(inst, m):
+    x = synth.render(inst, m, 1.5, 0.65, 0.0)[:SR]
+    f0 = 440 * 2 ** ((m - 69) / 12)
+    X, fr = np.abs(np.fft.rfft(x * np.hanning(SR))), np.fft.rfftfreq(SR, 1 / SR)
+    a = np.array([X[(fr > f0 * k * 0.97) & (fr < f0 * k * 1.03)].max() for k in range(1, 30) if f0 * k < 15000])
+    return 20 * np.log10(a / a.max() + 1e-12)
+rich = {f"{i} {m}": int((harmonics(i, m) > -30).sum()) for i, m in (("felt", 52), ("felt", 60), ("bass", 33), ("bass", 40))}
+holes = [m for m in range(48, 68) if harmonics("felt", m)[1] < max(harmonics("felt", m)[:2]) - 12]
+check(f"the piano and bass are rich: harmonics within 30 dB of the loudest {rich} (the old ones had 4)",
+      min(rich.values()) >= 8 and not holes, holes)
+# the guitar plays real shapes: standard tuning, one note per string, within four frets (or open), root in the bass
+from duskfm.compose import TUNING, QUALITY as _Q, guitar_shapes  # noqa: E402
+def fingerable(notes):
+    def place(k, rest):                               # each note on its own string, low to high
+        if not rest:
+            return [[]]
+        return [[(s, rest[0] - TUNING[s])] + more for s in range(k, 6) if 0 <= rest[0] - TUNING[s] <= 12
+                for more in place(s + 1, rest[1:])]
+    for way in place(0, list(notes)):
+        frets = [f for _, f in way if f > 0]
+        if not frets or max(frets) - min(frets) <= 3:
+            return True
+    return False
+bad = [(r, q, notes) for r in range(12) for q in _Q for _, notes in guitar_shapes(r, q)
+       if not fingerable(notes) or notes[0] % 12 != r or not {(r + i) % 12 for i in _Q[q][:4] if i in (3, 4, 10, 11)} <= {n % 12 for n in notes}]
+gc = next(c for sd in range(200) for c in [Composer(seed=sd, style=0.1, energy=0.6)] if c.next_bar() and c.song.comp in ("pick", "strum"))
+played = [e for _ in range(12) for e in gc.next_bar().events if e.inst == "guitar"]
+check(f"the guitar plays shapes a guitarist could finger (standard tuning, within four frets, root in the bass): "
+      f"{sum(len(guitar_shapes(r, q)) for r in range(12) for q in _Q)} shapes", not bad and played, bad[:3])
 # low energy is a quiet kit: no big snare the moment the drums come in, softer kicks than a driving song's
 calm = {(e.inst, round(e.vel, 1)) for st in (0.0, 0.5, 0.85, 1.0) for sd in (1, 2, 3)
         for c in [Composer(seed=sd, style=st, energy=0.13)] for _ in range(24) for e in c.next_bar().events}

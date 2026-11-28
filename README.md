@@ -2,11 +2,21 @@
 
 Endless music from lo-fi to synthwave, made on the spot: one song after another, never the same one twice, all day long.
 
-Every sound is synthesized as it plays, mostly built from its overtones the way the real instrument sounds (no
-tremolos, no sweeps on every note): a felt piano (the core of the lo-fi end), a mellow organ, a plucked-string guitar (fingerpicked or strummed),
-a soft choir "ooh", pads, a polysynth, arpeggios, a synth lead, a fingered electric bass, a soft drum kit made of sweeps
-and noise, tape wobble, vinyl dust and rain. It stays low and warm: tunes sit below C5, nothing glassy or shrill, and
-every hit has a soft edge (hats tick rather than sizzle), even at the bright synthwave end.
+Every sound is synthesized as it plays, built the way the real instrument makes its sound (no tremolos, no sweeps
+on every note):
+
+- a felt piano (the core of the lo-fi end): up to thirty stretched overtones on two or three strings a hair apart,
+  through a wooden soundboard;
+- a guitar, nylon and fingered or electric and picked through a warm valve amp, playing chord shapes a guitarist
+  would actually finger, picked or strummed;
+- a fingered electric bass, heard through its pickup;
+- a mellow organ, pads, a polysynth, arpeggios and a synth lead that start bright and settle warm;
+- a soft choir "ooh" of three voices;
+- a soft drum kit built from the partials a drum head, a wood block or a cymbal rings with;
+- tape wobble, vinyl dust and rain.
+
+It stays low and warm: tunes sit below C5, highs fade first, nothing glassy or shrill, and every hit has a soft edge
+(hats tick rather than sizzle), even at the bright synthwave end.
 
 It plays songs. Each one runs a few minutes and is its own thing: a key and a tempo, four chords, a drum loop, a
 bass line that locks to the kick, and a tune that comes back. Each song draws its band from where the style dial is:
