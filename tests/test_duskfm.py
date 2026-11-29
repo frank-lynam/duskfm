@@ -314,6 +314,31 @@ def jab(x):
     return 20 * np.log10(np.percentile(env, 99.5) / np.sqrt((x[SR:, 0] ** 2).mean()))
 check(f"strikes sit in the music: the glue takes a strike's jab from {jab(strikes):.1f} to {jab(glued):.1f} dB over its level",
       jab(glued) < jab(strikes) - 1.5 and np.isfinite(glued).all())
+# rain sounds like rain: drops (a patter, a few plinks) and gusts, not a steady hiss; still shaped to cover voices, and
+# never sharp (the biggest drops are capped)
+from duskfm.fx import Rain  # noqa: E402
+rain_bed = Rain(np.random.default_rng(4))
+wet = np.concatenate([rain_bed(SR // 4, 0.4) for _ in range(80)])[SR:]
+halves = [20 * np.log10(np.sqrt((wet[i:i + SR // 2] ** 2).mean())) for i in range(0, len(wet) - SR // 2, SR // 2)]
+Pw, fw = np.abs(np.fft.rfft(wet[:, 0])) ** 2, np.fft.rfftfreq(len(wet), 1 / SR)
+speech = Pw[(fw > 300) & (fw < 3400)].sum() / Pw.sum()
+crest = 20 * np.log10(np.abs(wet).max() / np.sqrt((wet ** 2).mean()))
+d = np.abs(np.diff(wet[:, 0]))
+check(f"rain sounds like rain: it swells with the gusts ({max(halves) - min(halves):.1f} dB), {speech:.0%} of it where speech is, "
+      f"drops but nothing sharp (peaks {crest:.0f} dB over its level), no clicks between blocks",
+      max(halves) - min(halves) > 3 and speech > 0.6 and crest < 22 and d[SR // 4 - 1::SR // 4].max() <= np.percentile(d, 99.99))
+# the electric guitar's pick was "offensive" (its first instant averaged 2.4 kHz, the piano's 1.3): a round pick now,
+# no brighter at the start than the piano, while the nylon guitar keeps the riff's raw pluck
+def start_brightness(inst, st):
+    vals = []
+    for m in (59, 62, 64, 67, 69):
+        x = synth.render(inst, m, 1.2, 0.6, st)[: int(0.025 * SR)]
+        P, f = np.abs(np.fft.rfft(x * np.hanning(len(x)), 4096)) ** 2, np.fft.rfftfreq(4096, 1 / SR)
+        vals.append((P * f).sum() / P.sum())
+    return float(np.mean(vals))
+picks = {i: round(start_brightness(i, st)) for i, st in (("eguitar", 0.6), ("felt", 0.0), ("guitar", 0.0))}
+check(f"the electric guitar's pick is round: its notes start at {picks['eguitar']} Hz (the piano's {picks['felt']}; "
+      f"it was ~2400), the nylon's stays raw ({picks['guitar']})", picks["eguitar"] < picks["felt"] * 1.25 < picks["guitar"])
 # low energy is a quiet kit: no big snare the moment the drums come in, softer kicks than a driving song's
 calm = {(e.inst, round(e.vel, 1)) for st in (0.0, 0.5, 0.85, 1.0) for sd in (1, 2, 3)
         for c in [Composer(seed=sd, style=st, energy=0.13)] for _ in range(24) for e in c.next_bar().events}

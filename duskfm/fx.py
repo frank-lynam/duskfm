@@ -145,25 +145,57 @@ class Dust:
 
 
 class Rain:
-    """A soft rain bed shaped to the band speech lives in: it covers voices better than turning the music up."""
+    """Rain, as thousands of drops rather than a hiss: a distant wash that swells and eases as gusts pass; a patter of
+    hundreds of small drops a second (most tiny, a few bigger, each a tick of its own pitch, scattered across the
+    stereo field); a few close drops a second, each the soft rising plink a drop makes landing in water; and a low
+    drumming on a roof. Shaped, as before, to the band speech lives in, so it covers voices; nothing sharp."""
 
     def __init__(self, rng: np.random.Generator):
-        self.rng = rng
-        self.body = Filter("band", [250, 4500])
-        self.drops = Filter("band", [1200, 3500])
-        self.slow = 0.0
+        self.rng, self.t = rng, 0.0
+        self.gust = rng.uniform(0, 2 * np.pi, 2)
+        self.wash = Filter("band", [300, 3800])
+        self.roof = Filter("band", [90, 380])
+        self.ticks = [Filter("band", [1000, 2400], order=1), Filter("band", [2000, 4200], order=1), Filter("band", [600, 1400], order=1)]
+        self.carry = np.zeros((0, 2))                 # plinks that ring past the end of a block
 
     def __call__(self, n: int, amount: float) -> np.ndarray:
         if amount <= 0.001:
             return np.zeros((n, 2))
-        brown = np.cumsum(self.rng.standard_normal((n, 2)) * 0.02, axis=0)
-        brown -= np.linspace(0, 1, n)[:, None] * brown[-1]          # keep it from wandering off
-        body = self.body(self.rng.standard_normal((n, 2)) * 0.6 + brown)
-        sparkle = np.zeros((n, 2))
-        for _ in range(self.rng.poisson(n / SR * 60)):
-            i = self.rng.integers(0, n - 40)
-            sparkle[i:i + 40, self.rng.integers(0, 2)] += self.rng.standard_normal(40) * np.exp(-np.arange(40) / 8) * 0.4
-        return (body * 0.07 + self.drops(sparkle) * 0.06) * amount
+        rng = self.rng
+        t = self.t + np.arange(n) / SR
+        self.t = t[-1] + 1 / SR
+        swell = 0.8 + 0.14 * np.sin(2 * np.pi * 0.06 * t + self.gust[0]) + 0.08 * np.sin(2 * np.pi * 0.17 * t + self.gust[1])
+        noise = rng.standard_normal((n, 2))
+        wash = self.wash(noise) * swell[:, None]
+        roof = self.roof(rng.standard_normal((n, 2))) * swell[:, None]
+        # the patter: drops arrive at random, most tiny (a long-tailed spread of sizes), each a one-sample strike that
+        # rings briefly in one of three bands (drops of different sizes, on different things)
+        patter = np.zeros((n, 2))
+        for bank in self.ticks:
+            hits = np.zeros((n, 2))
+            k = rng.poisson(n / SR * 180 * float(swell.mean()))
+            at, side = rng.integers(0, n, k), rng.random(k)
+            size = np.minimum(rng.pareto(2.5, k), 1.5) * 0.35 + 0.05   # a few bigger drops, never a crack
+            hits[at, 0] += size * np.sqrt(1 - side)
+            hits[at, 1] += size * np.sqrt(side)
+            patter += bank(hits)
+        # close drops: a few a second, each a little bubble whose pitch rises as it rings (a drop landing in water)
+        buf = np.zeros((n + int(0.05 * SR), 2))
+        buf[: len(self.carry)] += self.carry[: len(buf)]
+        for _ in range(rng.poisson(n / SR * 6 * float(swell.mean()))):
+            i, f0, side = int(rng.integers(0, n)), rng.uniform(900, 2600), rng.random()
+            m = int(rng.uniform(0.012, 0.03) * SR)
+            tt = np.arange(m) / SR
+            f = f0 * (1 + 0.4 * tt / tt[-1])                       # the bubble's rise
+            plink = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-tt / (m / SR / 4)) * np.minimum(tt / 0.0015, 1)
+            plink *= rng.uniform(0.2, 1.0) ** 2
+            buf[i:i + m, 0] += plink * np.sqrt(1 - side)
+            buf[i:i + m, 1] += plink * np.sqrt(side)
+        plinks, self.carry = buf[:n], buf[n:]
+        return (wash * 0.05 + roof * 0.05 + patter * 0.9 + plinks * 0.035) * RAIN_LEVEL * amount
+
+
+RAIN_LEVEL = 1.07     # matched to the rain bed it replaced
 
 
 class Wind:

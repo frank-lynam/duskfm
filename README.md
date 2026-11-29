@@ -14,7 +14,7 @@ on every note):
 - pads, a polysynth, arpeggios and a synth lead that start bright and settle warm, at a steady pitch;
 - a soft choir "ooh" of three people: real voices' unevenness, breath and vocal tracts;
 - a soft drum kit built from the partials a drum head, a wood block or a cymbal rings with;
-- tape wobble, vinyl dust and rain.
+- tape wobble, vinyl dust, and rain made of drops: a patter, a few plinks, gusts.
 
 It stays low and warm: tunes sit below C5, highs fade first, nothing glassy or shrill, and every hit has a soft edge
 (hats tick rather than sizzle), even at the bright synthwave end.

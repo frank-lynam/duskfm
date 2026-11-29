@@ -107,7 +107,7 @@ def noise(n: int) -> np.ndarray:
 
 
 PAD, POLY, ARP, LEAD, OOH, SHAKER, ORGAN = 0.68, 0.43, 0.48, 0.53, 0.252, 1.43, 0.324  # levels (matched to the voices before them)
-FELT_LEVEL, GTR_LEVEL, EGTR_LEVEL = 1.53, 0.83, 1.61   # the strings' mids are fuller: a touch under the voices they replaced
+FELT_LEVEL, GTR_LEVEL, EGTR_LEVEL = 1.53, 0.83, 0.75   # the strings' mids are fuller: a touch under the voices they replaced
 RING = 4.5                                   # the longest a string's partial is computed for
 
 
@@ -311,15 +311,17 @@ def guitar(f: float, dur: float, vel: float, nylon: bool = True) -> np.ndarray:
     valve amp just past clean."""
     seconds = dur + 1.0
     burst = noise(int(SR / f) + 2)
-    if vel < 0.6:                                                       # a soft touch is a little darker
+    if not nylon:                                                       # a soft, round pick: a bright one was "offensive"
+        burst = lowpass(burst, 1300 + 2000 * vel, order=2)
+    elif vel < 0.6:                                                     # a soft touch is a little darker
         burst = lowpass(burst, 2500 + 12000 * vel, order=1)
     tone = ks_string(f, seconds, burst / (np.abs(burst).max() + 1e-9), 0.997 if nylon else 0.998)
     if nylon:
         tone = tone + 0.3 * bandpass(tone, 90, 140, order=1) + 0.2 * bandpass(tone, 180, 270, order=1)
     else:
         peak = float(np.abs(tone).max()) + 1e-9
-        tone = (np.tanh(1.8 * (tone / peak + 0.15)) - np.tanh(0.27)) * peak    # lopsided, so even harmonics
-        tone = lowpass(tone, 5000)                                      # the speaker's top
+        tone = (np.tanh(1.4 * (tone / peak + 0.15)) - np.tanh(0.21)) * peak    # lopsided, so even harmonics; gently
+        tone = lowpass(tone, 3800)                                      # the speaker's top, dark
     hold = min(int(dur * SR), len(tone))
     tone[hold:] *= np.exp(-np.arange(len(tone) - hold) / SR * 8)
     return tone * vel * (GTR_LEVEL if nylon else EGTR_LEVEL)
