@@ -120,7 +120,7 @@ class Engine:
             mix[k] = mix[k] * (1 - min(0.75, depth * (1 + st * 0.5)) * duck)      # synthwave pumps harder
         both = mix["keys"] + mix["pad"]
         cut = self.mud(both) * MUD
-        self.keytone.set(1300 + st * 6100)                  # lo-fi muffles its keys (real lo-fi tracks are darker here)
+        self.keytone.set(2400 + st * 5000)                  # lo-fi muffles its keys a little (as real lo-fi tracks do)
         mix["keys"] = self.keytone(mix["keys"] - cut)                       # (the pad's share comes out here too)
         mix["keys"] = self.glue(mix["keys"])          # the piano's (and guitar's, organ's) strikes sit in, not jab
         # each bus, then the room

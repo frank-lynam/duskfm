@@ -193,10 +193,14 @@ def harmonics(inst, m):
                          for _ in range(6)], axis=0))      # over several strikes: each starts from its own noise
     a = np.array([X[(fr > f0 * k * 0.97) & (fr < f0 * k * 1.03)].max() for k in range(1, 30) if f0 * k < 15000])
     return 20 * np.log10(a / a.max() + 1e-12)
-rich = {f"{i} {m}": int((harmonics(i, m) > -30).sum()) for i, m in (("felt", 52), ("felt", 60), ("bass", 33), ("bass", 40))}
-holes = [m for m in range(48, 68) if harmonics("felt", m)[1] < max(harmonics("felt", m)[:2]) - 12]
-check(f"the piano and bass are rich: harmonics within 30 dB of the loudest {rich} (the old ones had 4)",
-      min(rich.values()) >= 8 and not holes, holes)
+rich = {f"bass {m}": int((harmonics("bass", m) > -30).sum()) for m in (33, 40)}
+# the piano's harmonics fall as a real upright's do, struck at medium (measured: C4 0, -7, -15, -24, -26 dB), not
+# jagged and flat as when a burst of noise struck them all alike (they were 0, 0, -7, +5, -14)
+upright = np.array([0, -7, -15, -24, -26])
+piano_c4 = harmonics("felt", 60)[:5] - harmonics("felt", 60)[0]
+check(f"the bass is rich ({rich}; the old had 4), and the piano's harmonics fall like a real upright's "
+      f"({', '.join(f'{v:.0f}' for v in piano_c4)} dB; real {', '.join(str(v) for v in upright)})",
+      min(rich.values()) >= 8 and np.abs(piano_c4 - upright).max() < 8 and np.all(np.diff(piano_c4) < 3), piano_c4)
 # the guitar plays real shapes: standard tuning, one note per string, within four frets (or open), root in the bass
 from duskfm.compose import TUNING, QUALITY as _Q, guitar_shapes  # noqa: E402
 def fingerable(notes):
@@ -265,29 +269,31 @@ cents = [int((np.abs(np.fft.rfft(x[:, 0])) ** 2 * np.fft.rfftfreq(len(x), 1 / SR
 edges = [np.abs(np.diff(x[:, 0]))[SR // 4 - 1::SR // 4].max() / np.percentile(np.abs(np.diff(x[:, 0])), 99.9) for x in airs]
 check(f"the air is low and soft: wind and waves centred at {cents[0]} and {cents[1]} Hz, no clicks between blocks",
       max(cents) < 1800 and max(edges) < 1.0, (cents, edges))
-# the household's ratings (2026-11-28): the felt piano, both guitars and the lead bugged ("electric, synthetic").
-# Softening their starts helped but didn't cure it; the guitar they liked was plain Karplus-Strong, so the piano and
-# guitars are now strings like it: a noisy, bright pluck that settles to about a third of its brightness, never two
-# alike. The lead was the only voice whose pitch bent (vibrato): it holds still.
+# the household's ratings, round by round, against real single-note recordings: the nylon guitar now rings and falls
+# like real classical-guitar plucks (F#4: harmonics 0, -20, -31, -33 dB; about 13 dB down after a second), never two
+# plucks alike; the lead isn't trying to be real (their call): it wanders between twin saws and a fat pulse, note by
+# note, but its pitch never bends more than a few cents (no vibrato)
 from scipy.signal import butter as _butter, sosfiltfilt as _sff  # noqa: E402
-def settles(inst, m, st):
-    x = synth.render(inst, m, 1.4, 0.6, st)
-    def c(a, b):
-        seg = x[int(a * SR):int(b * SR)]
-        P, f = np.abs(np.fft.rfft(seg * np.hanning(len(seg)))) ** 2, np.fft.rfftfreq(len(seg), 1 / SR)
-        return (P * f).sum() / P.sum()
-    return c(0.02, 0.12) / c(0.35, 0.7), x
-ratios = {i: round(float(np.median([settles(i, m, st)[0] for m in (52, 57, 60, 64) for _ in range(2)])), 1)
-          for i, st in (("felt", 0.0), ("guitar", 0.0), ("eguitar", 0.6))}
-twice = [settles("guitar", 57, 0.0)[1] for _ in range(2)]
+plucks = [synth.render("guitar", 66, 2.0, 0.55, 0.0) for _ in range(4)]
+f0 = 440 * 2 ** ((66 - 69) / 12)
+def pluck_harmonics(x):
+    seg = x[int(0.05 * SR):int(0.15 * SR)]
+    X, fr = np.abs(np.fft.rfft(seg * np.hanning(len(seg)), 1 << 16)), np.fft.rfftfreq(1 << 16, 1 / SR)
+    h = np.array([X[(fr > f0 * k * 0.97) & (fr < f0 * k * 1.03)].max() for k in range(1, 5)])
+    return 20 * np.log10(h / h.max())
+nh = np.mean([pluck_harmonics(x) for x in plucks], axis=0)
+fall = np.mean([20 * np.log10(np.sqrt((x[int(0.05 * SR):int(0.3 * SR)] ** 2).mean()) / np.sqrt((x[int(1.0 * SR):int(1.5 * SR)] ** 2).mean())) for x in plucks])
+real = np.array([0, -20, -31, -33])
 lead = _sff(_butter(2, [310, 350], "band", fs=SR, output="sos"), synth.render("lead", 64, 2.0, 0.6, 0.9))
 z = _hilbert(lead)[int(0.3 * SR):int(1.8 * SR)]
-f_now = np.convolve(np.diff(np.unwrap(np.angle(z))) * SR / (2 * np.pi), np.ones(441) / 441, "valid")   # its pitch, 10 ms at a time
+f_now = np.convolve(np.diff(np.unwrap(np.angle(z))) * SR / (2 * np.pi), np.ones(441) / 441, "valid")
 bend = float(np.std(1200 * np.log2(f_now / np.median(f_now))))
-check(f"strings like the riff the household liked: bright at the pluck, settling ({ratios}x; the riff's 3.0, the "
-      f"'electric' ones 1.1-1.5), no two plucks alike; the lead holds its pitch",
-      ratios["guitar"] > 2.5 and min(ratios.values()) > 1.5 and not np.allclose(twice[0][:20000], twice[1][:20000]) and bend < 0.5,
-      (ratios, bend))
+leads = [synth.render("lead", 64, 1.0, 0.6, 0.9) for _ in range(2)]
+check(f"the nylon guitar plucks like a real one (harmonics {', '.join(f'{v:.0f}' for v in nh)} dB, real "
+      f"{', '.join(str(v) for v in real)}; {fall:.0f} dB down after a second, real ~13), no two alike; the lead "
+      f"wanders note to note but bends only {bend:.1f} cents", np.abs(nh - real).max() < 10 and 8 < fall < 26
+      and not np.allclose(plucks[0][:20000], plucks[1][:20000]) and not np.allclose(leads[0][:20000], leads[1][:20000])
+      and bend < 3, (nh, fall, bend))
 # the organ was the odd one out once everything else came alive (it "sounded like brass"): now pipes and tonewheels,
 # more stops, speaking in turn, with air; the voices are people (a glottal source, a voice's unevenness, breath, a
 # vocal tract each), not a buzz through filters. Neither repeats itself exactly, and neither wobbles.
@@ -337,8 +343,25 @@ def start_brightness(inst, st):
         vals.append((P * f).sum() / P.sum())
     return float(np.mean(vals))
 picks = {i: round(start_brightness(i, st)) for i, st in (("eguitar", 0.6), ("felt", 0.0), ("guitar", 0.0))}
-check(f"the electric guitar's pick is round: its notes start at {picks['eguitar']} Hz (the piano's {picks['felt']}; "
-      f"it was ~2400), the nylon's stays raw ({picks['guitar']})", picks["eguitar"] < picks["felt"] * 1.25 < picks["guitar"])
+check(f"the electric guitar's pick is round: its notes start at {picks['eguitar']} Hz (it was ~2400)", picks["eguitar"] < 1200)
+# the electric guitar, rebuilt stage by stage with the household rating each: the string was the fake part (a plain
+# Karplus-Strong loop stripped a steel string to a sine within a quarter second). Now it rings like the real ones
+# measured (direct-in recordings: ~8 dB down after a second, harmonics still there), in tune, through a valve amp and
+# speaker: clean in the middle of the dial, crunchy toward synthwave.
+def steel(m, st):
+    x = synth.render("eguitar", m, 2.0, 0.6, st)
+    f0 = 440 * 2 ** ((m - 69) / 12)
+    lvl = lambda a, b: 20 * np.log10(np.sqrt((x[int(a * SR):int(b * SR)] ** 2).mean()))
+    seg = x[int(0.5 * SR):int(1.5 * SR)]
+    X, fr = np.abs(np.fft.rfft(seg * np.hanning(len(seg)), 1 << 17)), np.fft.rfftfreq(1 << 17, 1 / SR)
+    h = [X[(fr > f0 * k * 0.98) & (fr < f0 * k * 1.02)].max() for k in range(1, 5)]
+    pk = fr[(fr > f0 * 0.97) & (fr < f0 * 1.03)][X[(fr > f0 * 0.97) & (fr < f0 * 1.03)].argmax()]
+    return lvl(0.05, 0.3) - lvl(1.0, 1.5), min(20 * np.log10(v / max(h)) for v in h[1:]), 1200 * np.log2(pk / f0)
+rings = [steel(m, st) for m in (57, 64, 69) for st in (0.5, 0.9)]
+check(f"the electric guitar rings like a steel string: {max(r[0] for r in rings):.0f} dB down after a second at most "
+      f"(real ~8; it was 19-32), its 2nd-4th harmonics still within {-min(r[1] for r in rings):.0f} dB a second in, "
+      f"in tune within {max(abs(r[2]) for r in rings):.1f} cents", max(r[0] for r in rings) < 16 and min(r[1] for r in rings) > -40
+      and max(abs(r[2]) for r in rings) < 3, rings)
 # low energy is a quiet kit: no big snare the moment the drums come in, softer kicks than a driving song's
 calm = {(e.inst, round(e.vel, 1)) for st in (0.0, 0.5, 0.85, 1.0) for sd in (1, 2, 3)
         for c in [Composer(seed=sd, style=st, energy=0.13)] for _ in range(24) for e in c.next_bar().events}
