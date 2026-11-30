@@ -219,6 +219,9 @@
         ms.setActionHandler("nexttrack", next);
       } catch (e) { /* not every action is known everywhere */ }
     }
+    // where it's installable (an https host that serves its service worker), it keeps itself for offline use
+    const sw = document.querySelector('meta[name="duskfm-offline"]');
+    if (sw && "serviceWorker" in navigator && window.isSecureContext) navigator.serviceWorker.register(sw.content).catch(() => {});
     // save the page itself, to open later with no connection (it's one file: everything is in it)
     if (location.protocol.startsWith("http")) {
       const b = $("save");

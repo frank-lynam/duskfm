@@ -5,6 +5,6 @@ Node.js for the command line and other programs (`Station`). This package is the
 
 __version__ = "1.0.0"
 
-from .host import Station, info, page  # noqa: E402
+from .host import Station, app_files, info, page  # noqa: E402
 
-__all__ = ["Station", "info", "page", "__version__"]
+__all__ = ["Station", "app_files", "info", "page", "__version__"]

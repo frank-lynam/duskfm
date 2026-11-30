@@ -7,6 +7,7 @@
     duskfm --open                  the player in your browser (no Node needed)
     duskfm --page duskfm.html      the player as one file: copy it anywhere (a phone, a PC without Python) and open it
     duskfm --serve 8040            the player on this machine's network, for a phone to open (and save)
+    duskfm --app site/             an installable web app (for an https host): a phone keeps it and plays it offline
     duskfm --render 2h -o work.wav to a file instead
 """
 from __future__ import annotations
@@ -24,7 +25,7 @@ import wave
 import webbrowser
 
 from . import __version__
-from .host import NO_NODE, SR, Station, find_node, info, page
+from .host import NO_NODE, SR, Station, app_files, find_node, info, page
 from .player import Player, scaled
 
 KEYS_HELP = ("keys: ←/→ style (lo-fi ↔ synthwave)  ↑/↓ energy  m mood  +/- volume  ]/[ boost  r rain  d drift  n next  "
@@ -82,6 +83,8 @@ def parse(argv):
     p.add_argument("--open", action="store_true", help="open the player in your web browser instead")
     p.add_argument("--page", metavar="PATH", nargs="?", const="duskfm.html",
                    help="write the player (one self-contained HTML file) to PATH (default duskfm.html)")
+    p.add_argument("--app", metavar="FOLDER", help="write the player as an installable web app into FOLDER, for an https "
+                   "host: a phone can add it to its home screen and play it with no connection")
     p.add_argument("--serve", metavar="PORT", type=int, nargs="?", const=8040,
                    help="serve the player on this machine's network (default port 8040)")
     p.add_argument("--version", action="version", version=f"duskfm {__version__}")
@@ -111,6 +114,16 @@ def write_page(path: str) -> int:
         f.write(page())
     print(f"{path}: the duskfm player, everything in one file ({os.path.getsize(path) // 1024} KB). Open it in any "
           f"browser, from anywhere: no Python, no server, no connection needed.")
+    return 0
+
+
+def write_app(folder: str) -> int:
+    os.makedirs(folder, exist_ok=True)
+    for name, data in app_files().items():
+        with open(os.path.join(folder, name), "wb") as f:
+            f.write(data)
+    print(f"{folder}: the duskfm player as an installable web app ({', '.join(app_files())}). Serve the folder over "
+          "https; opened once, it stays on the phone and plays offline.")
     return 0
 
 
@@ -289,6 +302,8 @@ def main(argv=None) -> int:
         return write_page(a.page)
     if a.open:
         return open_page(a)
+    if a.app:
+        return write_app(a.app)
     if a.serve:
         return serve(a)
     if not find_node():

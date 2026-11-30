@@ -35,6 +35,7 @@ duskfm                    # lo-fi, in the terminal (needs Node.js)
 duskfm synthwave          # or: lofi, chillhop, chillwave, synthwave, nightdrive, ambient
 duskfm --open             # the player in your browser (no Node needed)
 duskfm --page duskfm.html # the player as one file, to take anywhere
+duskfm --app site/        # an installable web app: a phone keeps it and plays offline
 ```
 
 ## Anywhere: one file, any browser
@@ -44,8 +45,12 @@ no connection, nothing to install. `duskfm --page duskfm.html` writes it; copy i
 Python, or to a phone, and open it in a browser. It makes the music right there, offline, as long as you like:
 the same songs, dials, presets, seasons, rain and boost, with lock-screen controls on a phone.
 
-`duskfm --serve` puts the player on your network (it prints the address) for a phone to open; its **Save for
-offline** button keeps a copy on the phone for the car. `duskfm --open` opens it in this machine's browser.
+For a phone, `duskfm --app site/` writes the player as an installable web app (the page, a service worker, a
+manifest and icons drawn on the spot). Put the folder on any https host and open it once: the phone keeps it, can
+add it to its home screen, and plays it with no signal, in the car or on a plane.
+
+`duskfm --serve` puts the player on your network (it prints the address) for any device on it to open; **Save for
+offline** downloads the page itself. `duskfm --open` opens it in this machine's browser.
 
 The Python package is the host, standard library only (no numpy, no scipy, nothing else): it builds the page,
 and for the terminal player, `--render` and programs like housefm it runs the same engine on Node.js (`Station`).

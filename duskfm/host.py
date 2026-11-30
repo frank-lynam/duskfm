@@ -26,10 +26,14 @@ def _read(name: str) -> str:
     return (WEB / name).read_text(encoding="utf-8")
 
 
-def page(manifest: str = "") -> str:
+def page(installable: bool = False) -> str:
     """The player: one HTML file with the whole engine inside it. Open it in any browser, from a server or straight
-    from the disk (file://), online or not. `manifest`: extra <head> markup (a web app manifest link, for a host
-    that serves one)."""
+    from the disk (file://), online or not. `installable`: it links the manifest and service worker that
+    `app_files()` writes beside it (for an https host: a phone can then add it to its home screen and open it with
+    no connection)."""
+    manifest = ('<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon-192.png">\n'
+                '<link rel="apple-touch-icon" href="icon-192.png">\n<meta name="duskfm-offline" content="sw.js">'
+                if installable else "")
     engine = "\n".join(_read(n) for n in ENGINE + ["worker.js"])
     app = _read("dials.js") + "\n" + _read("app.js").replace("__VERSION__", __version__)
     for name, src in (("engine", engine), ("app", app)):
@@ -159,3 +163,73 @@ def info() -> dict:
     """The presets ({name: [style, energy]}, and their display names) and the seasons, from the engine's dials.js."""
     src = _read("dials.js")
     return json.loads(src[src.index("{", src.index("DIALS =")):src.rindex("}") + 1])
+
+
+def _png(size: int) -> bytes:
+    """duskfm's icon, drawn here (no image files in the package): a low sun in a dusk sky, over dark water."""
+    import struct
+    import zlib
+
+    def mix(a, b, t):
+        return tuple(round(x + (y - x) * max(0.0, min(1.0, t))) for x, y in zip(a, b))
+
+    rows = []
+    for y in range(size):
+        v = y / size
+        row = bytearray([0])
+        for x in range(size):
+            u = x / size
+            sky = mix((43, 32, 80), (255, 120, 140), (v - 0.1) / 0.55)
+            d = ((u - 0.5) ** 2 + ((v - 0.6) * 1.0) ** 2) ** 0.5
+            px = mix((255, 196, 120), sky, (d - 0.2) / 0.012) if v < 0.62 else (20, 17, 31)
+            if 0.62 <= v and int((v - 0.62) * size / max(1, size // 40)) % 3 == 0 and abs(u - 0.5) < 0.22 - (v - 0.62) * 0.4:
+                px = mix((20, 17, 31), (255, 160, 120), 0.55)     # the sun's light on the water
+            row += bytes(px)
+        rows.append(bytes(row))
+    raw = zlib.compress(b"".join(rows), 9)
+
+    def chunk(kind, data):
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0))
+            + chunk(b"IDAT", raw) + chunk(b"IEND", b""))
+
+
+SERVICE_WORKER = """/* duskfm's service worker: keeps the player on the phone, so it opens with no connection. Online, the page
+   comes fresh (and the copy is updated); offline, or on a signal too weak to answer within a few seconds, the copy. */
+const CACHE = "duskfm-%s";
+const FILES = ["./", "manifest.webmanifest", "icon-192.png", "icon-512.png"];
+self.addEventListener("install", (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
+self.addEventListener("activate", (e) => {
+  e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith("duskfm-") && k !== CACHE).map((k) => caches.delete(k))))
+    .then(() => self.clients.claim()));
+});
+self.addEventListener("fetch", (e) => {
+  const req = e.request;
+  if (req.method !== "GET") return;
+  if (req.mode === "navigate") {
+    e.respondWith((async () => {
+      const cache = await caches.open(CACHE);
+      const fresh = fetch(req).then((r) => { if (r.ok) cache.put("./", r.clone()); return r; });
+      const late = new Promise((res) => setTimeout(res, 4000));
+      try {
+        const r = await Promise.race([fresh, late]);
+        if (r && r.ok) return r;
+      } catch (err) { /* offline */ }
+      return (await cache.match("./")) || fresh;
+    })());
+  } else {
+    e.respondWith(caches.match(req).then((hit) => hit || fetch(req)));
+  }
+});
+"""
+
+
+def app_files() -> dict:
+    """The player as an installable web app, for an https host: {name: bytes} to put in one folder (index.html, the
+    service worker, the manifest, two icons). Opened once, it keeps itself on the phone and plays offline."""
+    manifest = {"name": "duskfm", "short_name": "duskfm", "description": "Endless lo-fi to synthwave, made on the spot.",
+                "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#14111f",
+                "theme_color": "#14111f", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+                                                     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+    return {"index.html": page(installable=True).encode(), "sw.js": (SERVICE_WORKER % __version__).encode(),
+            "manifest.webmanifest": json.dumps(manifest, indent=1).encode(), "icon-192.png": _png(192), "icon-512.png": _png(512)}

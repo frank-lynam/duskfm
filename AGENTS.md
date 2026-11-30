@@ -14,7 +14,9 @@
   `index.html` + `app.js` are the page.
 - **The Python package is the host, standard library only, no dependencies** (the owner's rule: a dependency needs a
   strong, specific argument). `host.py`: `page()` inlines the engine into one self-contained HTML file (it must
-  work from file://: the worker is made from a Blob); `Station` runs `node.js`. `cli.py` the command line and live
+  work from file://: the worker is made from a Blob; a host's Content-Security-Policy needs `worker-src blob:`);
+  `app_files()` adds a service worker, manifest and icons (drawn as PNG by code: no image files) for an installable,
+  offline web app; `Station` runs `node.js`. `cli.py` the command line and live
   keys, `player.py` pipes to paplay / pw-cat / aplay. housefm uses `Station(format="f32")`.
 - **A seed replays a session exactly, and as it did in Python:** every composing choice goes through the composer's
   `PyRandom`, in the order the Python composer made them (`tests/golden.json` holds the Python version's output;

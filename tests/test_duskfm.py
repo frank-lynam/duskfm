@@ -109,6 +109,14 @@ check("duskfm --help names the presets, the keys and the page", "nightdrive" in 
 pg = os.path.join(tempfile.mkdtemp(), "p.html")
 r = subprocess.run([sys.executable, "-m", "duskfm", "--page", pg], capture_output=True, text=True, cwd=ROOT)
 check("duskfm --page writes the player", r.returncode == 0 and open(pg, encoding="utf-8").read() == html, r.stderr[-300:])
+appdir = tempfile.mkdtemp()
+r = subprocess.run([sys.executable, "-m", "duskfm", "--app", appdir], capture_output=True, text=True, cwd=ROOT)
+files = sorted(os.listdir(appdir))
+ihtml = open(os.path.join(appdir, "index.html"), encoding="utf-8").read()
+png = open(os.path.join(appdir, "icon-512.png"), "rb").read()
+check(f"duskfm --app writes an installable web app ({', '.join(files)}): the page links its manifest and service worker",
+      r.returncode == 0 and files == ["icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest", "sw.js"]
+      and 'rel="manifest"' in ihtml and 'content="sw.js"' in ihtml and png.startswith(b"\x89PNG") and "rel=\"manifest\"" not in html, r.stderr[-300:])
 env = {**os.environ, "PATH": "/nonexistent", "DUSKFM_NODE": "/nonexistent/node"}
 r = subprocess.run([sys.executable, "-m", "duskfm"], capture_output=True, text=True, cwd=ROOT, env=env)
 r2 = subprocess.run([sys.executable, "-m", "duskfm", "--page", pg], capture_output=True, text=True, cwd=ROOT, env=env)
