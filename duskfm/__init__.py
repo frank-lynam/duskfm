@@ -1,3 +1,10 @@
-"""duskfm: endless lo-fi to synthwave, synthesized on the spot."""
+"""duskfm: endless lo-fi to synthwave, synthesized on the spot.
 
-__version__ = "0.9.3"
+The engine is JavaScript (duskfm/web/): it plays in any browser from one self-contained page (`page()`), and under
+Node.js for the command line and other programs (`Station`). This package is the host, standard library only."""
+
+__version__ = "1.0.0"
+
+from .host import Station, info, page  # noqa: E402
+
+__all__ = ["Station", "info", "page", "__version__"]

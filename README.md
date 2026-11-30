@@ -27,13 +27,29 @@ It plays songs. Each one runs a few minutes and is its own thing: a key and a te
 bass line that locks to the kick, and a tune that comes back. Each song draws its band from where the style dial is:
 something to play the chords, two voices to trade the tune, sometimes a choir or an arpeggio. The weather and the
 record drift on their own too: a rainy stretch comes and goes, the dust thickens and clears. The status line names
-who's playing. No samples and nothing recorded, so the package is a few files of Python.
+who's playing. No samples and nothing recorded: the whole engine is a few files of JavaScript source.
 
 ```bash
 pip install duskfm
-duskfm                    # lo-fi
+duskfm                    # lo-fi, in the terminal (needs Node.js)
 duskfm synthwave          # or: lofi, chillhop, chillwave, synthwave, nightdrive, ambient
+duskfm --open             # the player in your browser (no Node needed)
+duskfm --page duskfm.html # the player as one file, to take anywhere
 ```
+
+## Anywhere: one file, any browser
+
+The engine is JavaScript, and the player is a single self-contained HTML page with all of it inside: no server,
+no connection, nothing to install. `duskfm --page duskfm.html` writes it; copy it to a Windows machine with no
+Python, or to a phone, and open it in a browser. It makes the music right there, offline, as long as you like:
+the same songs, dials, presets, seasons, rain and boost, with lock-screen controls on a phone.
+
+`duskfm --serve` puts the player on your network (it prints the address) for a phone to open; its **Save for
+offline** button keeps a copy on the phone for the car. `duskfm --open` opens it in this machine's browser.
+
+The Python package is the host, standard library only (no numpy, no scipy, nothing else): it builds the page,
+and for the terminal player, `--render` and programs like housefm it runs the same engine on Node.js (`Station`).
+A seed plays the same music everywhere, and the same music it played when duskfm was written in Python.
 
 ## One dial from lo-fi to synthwave
 
@@ -100,10 +116,10 @@ A new mood wraps up the song that's playing and the next is written in it. Leave
 
 ## Playing it
 
-On Linux it plays through `paplay` (PulseAudio, or PipeWire's pulse layer), `pw-cat` or `aplay`, whichever is
-there: nothing else to install. Over remote desktop (xrdp), sound comes through when the session has xrdp's
-PulseAudio or PipeWire module; if `paplay` works there, duskfm does. Elsewhere, `pip install "duskfm[sounddevice]"`
-uses PortAudio.
+In a terminal, the engine runs on Node.js (`node` on the PATH, or `DUSKFM_NODE`), and on Linux it plays through
+`paplay` (PulseAudio, or PipeWire's pulse layer), `pw-cat` or `aplay`, whichever is there. Over remote desktop
+(xrdp), sound comes through when the session has xrdp's PulseAudio or PipeWire module; if `paplay` works there,
+duskfm does. Anywhere else (Windows, a Mac, a phone), use the page.
 
 No sound where you are? Make a file and play it anywhere:
 
@@ -113,8 +129,20 @@ duskfm chillwave --render 3h -o afternoon.wav
 
 `--minutes 90` plays for a while and then fades out.
 
+## In your own program
+
+```python
+from duskfm import Station
+with Station(style=0.3, mood="fall") as st:      # the engine, on Node
+    pcm = st.bar()                               # one bar: interleaved stereo, 16-bit, 44.1 kHz
+    st.set(energy=0.7)                           # style, energy, mood, drift, rain, boost, preset, next
+```
+
 ## Development
 
-`python3 tests/test_duskfm.py`: every preset renders clean audio at a steady level, a seed replays exactly, songs
-hold together (a beat, a tune, a shape) and none comes round again, the kick has room in the mix, boost gets louder without clipping, and the player and command line work (no sound card needed). A GitHub
-release `vX.Y.Z` matching `__version__` publishes to PyPI.
+The engine is `duskfm/web/` (`compose.js`, `synth.js`, `fx.js`, `engine.js`; `core.js` has Python's random
+generator, exactly, and the signal processing). `python3 tests/test_duskfm.py` checks the host, the page, the command
+line and the player, then runs `node tests/test_engine.js`: every preset renders clean audio at a steady level, a seed
+replays exactly (and as it did in Python), songs hold together (a beat, a tune, a shape) and none comes round again,
+the instruments measure as the household rated them, the kick has room in the mix, boost gets louder without
+clipping. A GitHub release `vX.Y.Z` matching `__version__` publishes to PyPI.

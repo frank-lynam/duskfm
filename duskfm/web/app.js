@@ -1,0 +1,290 @@
+/* The page: the engine runs in a worker (made from the source embedded in this page, so it works from a saved
+   file with no server), bars come back as audio and are scheduled end to end, a few seconds ahead. */
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const PRESETS = DUSK.DIALS.presets, PRESET_NAMES = DUSK.DIALS.preset_names, MOODS = DUSK.DIALS.moods;
+  const AHEAD = 7;                                   // seconds of music kept rendered ahead
+  const SR = 44100;
+  const VERSION = "__VERSION__";
+
+  const saved = (() => { try { return JSON.parse(localStorage.getItem("duskfm") || "{}"); } catch (e) { return {}; } })();
+  const hash = new URLSearchParams(location.hash.slice(1));
+  const num = (v, d) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? d : Number(v));
+  const S = {
+    style: num(hash.get("style") ?? saved.style, 0.0), energy: num(hash.get("energy") ?? saved.energy, 0.45),
+    mood: hash.get("mood") ?? saved.mood ?? null, drift: (hash.get("drift") ?? saved.drift) === true || hash.get("drift") === "1",
+    rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
+    seed: hash.has("seed") ? Number(hash.get("seed")) : null,
+  };
+  if (!MOODS.includes(S.mood)) S.mood = null;
+  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
+
+  let ctx = null, gain = null, analyser = null, worker = null, started = false, playing = false;
+  let nextTime = 0, pending = false, gen = 0;
+  const queued = [];                                 // {src, start, end}
+  let lastState = null;
+
+  function styleName(st, e) {
+    if (e < 0.12) return "ambient";
+    if (st < 0.3) return e > 0.6 ? "chillhop" : "lo-fi";
+    if (st < 0.7) return "chillwave";
+    return e > 0.78 ? "night drive" : "synthwave";
+  }
+
+  function showError(msg) { const el = $("err"); el.textContent = msg; el.style.display = msg ? "block" : "none"; }
+
+  function makeWorker() {
+    const src = $("dusk-engine").textContent;
+    const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+    const w = new Worker(url);
+    w.onmessage = onWorker;
+    w.onerror = (e) => showError("The engine stopped: " + (e.message || e));
+    return w;
+  }
+
+  function settings() { return { style: S.style, energy: S.energy, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost }; }
+
+  function setupAudio() {
+    ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
+    gain = ctx.createGain();
+    gain.gain.value = S.volume * S.volume;
+    analyser = ctx.createAnalyser();
+    analyser.fftSize = 512;
+    analyser.smoothingTimeConstant = 0.82;
+    gain.connect(analyser);
+    // through an <audio> element where it can: phones then treat it as media (lock-screen controls, keeps playing)
+    const out = $("out");
+    if (ctx.createMediaStreamDestination && "srcObject" in out && /Android|iPhone|iPad/.test(navigator.userAgent)) {
+      const dest = ctx.createMediaStreamDestination();
+      analyser.connect(dest);
+      out.srcObject = dest.stream;
+      out.play().catch(() => { analyser.disconnect(); analyser.connect(ctx.destination); });
+    } else {
+      analyser.connect(ctx.destination);
+    }
+  }
+
+  function start() {
+    if (!started) {
+      started = true;
+      setupAudio();
+      worker = makeWorker();
+      worker.postMessage({ op: "start", settings: { ...settings(), seed: S.seed } });
+      nextTime = ctx.currentTime + 0.15;
+      setInterval(pump, 250);
+      draw();
+    }
+    ctx.resume();
+    const out = $("out");
+    if (out.srcObject) out.play().catch(() => {});
+    playing = true;
+    ui();
+    pump();
+  }
+
+  function pause() {
+    playing = false;
+    if (ctx) ctx.suspend();
+    ui();
+  }
+
+  function pump() {
+    if (!playing || pending || !ctx) return;
+    if (nextTime - ctx.currentTime < AHEAD) {
+      pending = true;
+      worker.postMessage({ op: "bar", id: gen });
+    }
+  }
+
+  function onWorker(m) {
+    const msg = m.data;
+    if (msg.op === "error") { pending = false; showError("The engine hit a problem: " + msg.message); return; }
+    if (msg.op !== "bar") return;
+    pending = false;
+    if (msg.id !== gen) { pump(); return; }         // rendered before a skip: not wanted
+    const n = msg.L.length;
+    const buf = ctx.createBuffer(2, n, SR);
+    buf.copyToChannel(msg.L, 0);
+    buf.copyToChannel(msg.R, 1);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(gain);
+    const at = Math.max(nextTime, ctx.currentTime + 0.05);
+    src.start(at);
+    const item = { src, start: at, end: at + n / SR };
+    queued.push(item);
+    src.onended = () => { const i = queued.indexOf(item); if (i >= 0) queued.splice(i, 1); pump(); };
+    nextTime = item.end;
+    const state = msg.state;
+    setTimeout(() => { if (queued.includes(item) || ctx.currentTime >= item.start) showState(state); }, Math.max(0, (at - ctx.currentTime) * 1000));
+    pump();
+  }
+
+  /* a new song now: what's queued past the bar that's sounding is dropped */
+  function flush() {
+    if (!ctx) return;
+    gen++;
+    const now = ctx.currentTime;
+    let keepUntil = now + 0.05;
+    for (const q of queued.slice()) {
+      if (q.start <= now) keepUntil = Math.max(keepUntil, q.end);
+      else { try { q.src.stop(); } catch (e) { /* already stopped */ } queued.splice(queued.indexOf(q), 1); }
+    }
+    nextTime = keepUntil;
+    pending = false;
+    pump();
+  }
+
+  function send(change) {
+    if (worker) worker.postMessage({ op: "set", settings: change });
+    keep();
+  }
+
+  function showState(st) {
+    lastState = st;
+    const [head, ...rest] = st.label.split(" · ");
+    const band = rest.pop() || "";
+    $("label").textContent = [head, ...rest.filter((x) => !/BPM$/.test(x))].join(" · ");
+    $("band").textContent = band;
+    $("section").textContent = st.section || "—";
+    $("tempo").textContent = Math.round(st.tempo) + " BPM";
+    $("seed").textContent = "seed " + st.seed;
+    if (st.drift) { S.style = st.style; S.energy = st.energy; dials(); }
+    if ("mediaSession" in navigator && window.MediaMetadata) {
+      navigator.mediaSession.metadata = new MediaMetadata({ title: head + (st.mood ? " · " + st.mood : ""), artist: "duskfm", album: band });
+    }
+  }
+
+  // ---- controls
+  function dials() {
+    $("style").value = S.style; $("energy").value = S.energy;
+    $("stylename").textContent = styleName(S.style, S.energy);
+    $("energyname").textContent = S.energy < 0.12 ? "no drums" : Math.round(S.energy * 100) + "%";
+    $("volume").value = S.volume; $("volv").textContent = Math.round(S.volume * 100) + "%";
+    $("rain").value = S.rain; $("rainv").textContent = S.rain ? Math.round(S.rain * 100) + "%" : "off";
+    $("boost").value = S.boost; $("boostv").textContent = S.boost ? "+" + S.boost + " dB" : "off";
+    for (const b of $("presets").children) {
+      const [s, e] = PRESETS[b.dataset.p];
+      b.setAttribute("aria-pressed", String(Math.abs(s - S.style) < 0.005 && Math.abs(e - S.energy) < 0.005));
+    }
+    for (const b of $("moods").children) b.setAttribute("aria-pressed", String((b.dataset.m || null) === S.mood));
+    $("drift").setAttribute("aria-pressed", String(S.drift));
+  }
+
+  function ui() {
+    $("play").setAttribute("aria-label", playing ? "Pause" : "Play");
+    $("playicon").setAttribute("d", playing ? "M6.5 4.5h4v15h-4zM13.5 4.5h4v15h-4z" : "M7 4.5v15l13-7.5z");
+    if ("mediaSession" in navigator) navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+  }
+
+  function setStyle(v) { S.style = Math.min(1, Math.max(0, v)); send({ style: S.style }); dials(); }
+  function setEnergy(v) { S.energy = Math.min(1, Math.max(0, v)); send({ energy: S.energy }); dials(); }
+  function setVolume(v) {
+    S.volume = Math.min(1, Math.max(0, v));
+    if (gain) gain.gain.setTargetAtTime(S.volume * S.volume, ctx.currentTime, 0.03);
+    keep(); dials();
+  }
+  function preset(name) { [S.style, S.energy] = PRESETS[name]; send({ preset: name }); flush(); dials(); }
+  function mood(m) { if ((m || null) === S.mood) return; S.mood = m || null; send({ mood: S.mood || "" }); flush(); dials(); }
+  function next() { send({ next: true }); flush(); }
+
+  function build() {
+    $("ver").textContent = "v" + VERSION;
+    for (const [k] of Object.entries(PRESETS)) {
+      const b = document.createElement("button");
+      b.className = "chip"; b.textContent = PRESET_NAMES[k]; b.dataset.p = k;
+      b.onclick = () => preset(k);
+      $("presets").appendChild(b);
+    }
+    for (const m of [null, ...MOODS]) {
+      const b = document.createElement("button");
+      b.className = "chip"; b.textContent = m || "none"; b.dataset.m = m || "";
+      b.onclick = () => mood(m);
+      $("moods").appendChild(b);
+    }
+    $("play").onclick = () => (playing ? pause() : start());
+    $("next").onclick = next;
+    $("drift").onclick = () => { S.drift = !S.drift; send({ drift: S.drift }); dials(); };
+    $("style").oninput = (e) => setStyle(Number(e.target.value));
+    $("energy").oninput = (e) => setEnergy(Number(e.target.value));
+    $("volume").oninput = (e) => setVolume(Number(e.target.value));
+    $("rain").oninput = (e) => { S.rain = Number(e.target.value); send({ rain: S.rain }); dials(); };
+    $("boost").oninput = (e) => { S.boost = Number(e.target.value); send({ boost: S.boost }); dials(); };
+    if ("mediaSession" in navigator) {
+      const ms = navigator.mediaSession;
+      try {
+        ms.setActionHandler("play", start);
+        ms.setActionHandler("pause", pause);
+        ms.setActionHandler("nexttrack", next);
+      } catch (e) { /* not every action is known everywhere */ }
+    }
+    // save the page itself, to open later with no connection (it's one file: everything is in it)
+    if (location.protocol.startsWith("http")) {
+      const b = $("save");
+      b.hidden = false;
+      b.onclick = async () => {
+        try {
+          const text = await (await fetch(location.href.split("#")[0], { cache: "no-store" })).text();
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([text], { type: "text/html" }));
+          a.download = "duskfm.html";
+          document.body.appendChild(a); a.click(); a.remove();
+        } catch (e) { showError("Couldn't save the page: " + e); }
+      };
+    }
+    document.addEventListener("keydown", (e) => {
+      if (e.target.tagName === "INPUT" && e.key.startsWith("Arrow")) return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      const k = e.key;
+      if (k === " ") { e.preventDefault(); playing ? pause() : start(); }
+      else if (k === "ArrowRight") setStyle(S.style + 0.1);
+      else if (k === "ArrowLeft") setStyle(S.style - 0.1);
+      else if (k === "ArrowUp") { e.preventDefault(); setEnergy(S.energy + 0.1); }
+      else if (k === "ArrowDown") { e.preventDefault(); setEnergy(S.energy - 0.1); }
+      else if (k === "n") next();
+      else if (k === "d") $("drift").click();
+      else if (k === "m") mood([null, ...MOODS][([null, ...MOODS].indexOf(S.mood) + 1) % 5]);
+      else if (k === "r") { const lv = [0, 0.35, 0.7]; S.rain = lv[(lv.indexOf(lv.reduce((a, b) => (Math.abs(b - S.rain) < Math.abs(a - S.rain) ? b : a))) + 1) % 3]; send({ rain: S.rain }); dials(); }
+      else if (k === "+" || k === "=") setVolume(S.volume + 0.05);
+      else if (k === "-" || k === "_") setVolume(S.volume - 0.05);
+      else if ("123456".includes(k) && k.length === 1) preset(Object.keys(PRESETS)[Number(k) - 1]);
+    });
+    dials();
+    ui();
+  }
+
+  // ---- a little light to watch: the music's spectrum, softly
+  function draw() {
+    const cv = $("viz"), g = cv.getContext("2d");
+    const bins = new Uint8Array(analyser.frequencyBinCount);
+    const frame = () => {
+      requestAnimationFrame(frame);
+      if (document.hidden) return;
+      const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      g.clearRect(0, 0, w, h);
+      analyser.getByteFrequencyData(bins);
+      const n = 48, grad = g.createLinearGradient(0, 0, w, 0);
+      grad.addColorStop(0, "#ff9f6b"); grad.addColorStop(1, "#ff5fa2");
+      g.fillStyle = grad;
+      const bw = w / n;
+      for (let i = 0; i < n; i++) {
+        const lo = Math.floor(Math.pow(i / n, 2) * bins.length * 0.5), hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / n, 2) * bins.length * 0.5));
+        let v = 0;
+        for (let j = lo; j < hi; j++) v = Math.max(v, bins[j]);
+        const bh = Math.max(2, (v / 255) * h);
+        g.globalAlpha = 0.35 + 0.65 * (v / 255);
+        g.fillRect(i * bw + 1, h - bh, bw - 2, bh);
+      }
+      g.globalAlpha = 1;
+    };
+    frame();
+  }
+
+  build();
+  // what's going on, for tests and the curious (read-only)
+  window.duskfm = { status: () => ({ playing, started, queued: queued.length, ahead: ctx ? nextTime - ctx.currentTime : 0,
+    state: lastState, settings: { ...S }, time: ctx ? ctx.currentTime : 0 }) };
+})();

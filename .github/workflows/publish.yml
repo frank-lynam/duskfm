@@ -27,8 +27,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
-      - name: Dependencies
-        run: python -m pip install numpy scipy
+      - uses: actions/setup-node@v4     # the engine's checks, and the terminal player, run on Node
+        with:
+          node-version: "20"
       - name: Tests
         shell: bash
         run: |

@@ -1,0 +1,210 @@
+/* The engine: the composer's bars rendered to audio, bar by bar, with the effects that make lo-fi lo-fi and
+   synthwave shine, both following the style dial. renderBar() returns [left, right] Float64Arrays. */
+(function (D) {
+  "use strict";
+  const { SR, Noise, synth, fx } = D;
+  const { Filter, Chorus, Dust, Master, Rain, Reverb, Tape, Waves, Wind, stereo } = fx;
+  const F = (n) => new Float64Array(n);
+  const int = Math.trunc;
+
+  const BUS_OF = { felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", arp: "melo", pad: "pad", bass: "bass",
+    guitar: "keys", eguitar: "melo", ooh: "pad", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
+  const BUSES = ["keys", "pad", "melo", "drums", "bass"];
+  const DUCK = { keys: 0.15, pad: 0.22, melo: 0.1, bass: 0.22 };      // how far each gives way to the kick (gently)
+  const DRIVE = 0.55;                                                // into the tape: hot enough to warm, not to squash
+  const MUD = 0.5;                                                   // the 150-420 Hz cut on keys and pads
+  const SENDS = { keys: 0.22, pad: 0.5, melo: 0.42, drums: 0.06, bass: 0.0 };
+
+  /* Notes land here at their times; what rings past the end of a bar carries into the next. */
+  class Bus {
+    constructor() { this.buf = stereo(SR * 4); this.len = 0; }
+    grow(end) {
+      if (end <= this.buf[0].length) return;
+      let size = this.buf[0].length;
+      while (size < end) size *= 2;
+      const nb = stereo(size);
+      nb[0].set(this.buf[0]); nb[1].set(this.buf[1]);
+      this.buf = nb;
+    }
+    add(mono, at, pan, gain = 1.0) {
+      const end = at + mono.length;
+      this.grow(end);
+      const ang = ((Math.min(1, Math.max(-1, pan)) + 1) * Math.PI) / 4, gl = Math.cos(ang) * gain, gr = Math.sin(ang) * gain;
+      const L = this.buf[0], R = this.buf[1];
+      for (let i = 0; i < mono.length; i++) { L[at + i] += mono[i] * gl; R[at + i] += mono[i] * gr; }
+      if (end > this.len) this.len = end;
+    }
+    take(n) {
+      this.grow(n);
+      const out = [this.buf[0].slice(0, n), this.buf[1].slice(0, n)];
+      for (let c = 0; c < 2; c++) { this.buf[c].copyWithin(0, n); this.buf[c].fill(0, this.buf[c].length - n); }
+      this.len = Math.max(0, this.len - n);
+      return out;
+    }
+  }
+
+  /* Gentle compression for the keys: a strike more than ~4 dB over the part's own running level is rounded 3:1,
+     quickly in, slowly out, so it sits in the music. Its state runs on from bar to bar. */
+  class Glue {
+    constructor() { this.env = 0.0; this.avg = 1e-6; this.gain = 1.0; }
+    run(x) {
+      const n = x[0].length, B = 64;
+      if (n === 0) return x;
+      const k = Math.ceil(n / B);
+      const att = Math.exp(-B / (0.003 * SR)), rel = Math.exp(-B / (0.15 * SR)), slow = Math.exp(-B / (3.0 * SR));
+      const gains = F(k);
+      let env = this.env, avg = this.avg;
+      for (let b = 0; b < k; b++) {
+        let peak = 0, ss = 0;
+        for (let i = b * B; i < (b + 1) * B; i++) {
+          const l = i < n ? x[0][i] : 0, r = i < n ? x[1][i] : 0;
+          peak = Math.max(peak, Math.abs(l), Math.abs(r));
+          ss += l * l + r * r;
+        }
+        const ms = ss / (2 * B);
+        env = peak > env ? att * env + (1 - att) * peak : rel * env + (1 - rel) * peak;
+        avg = slow * avg + (1 - slow) * ms;
+        const thr = Math.sqrt(avg) * 2.2;
+        gains[b] = env > thr ? Math.pow(env / thr, 1 / 3 - 1) : 1.0;
+      }
+      this.env = env; this.avg = avg;
+      const xp = Float64Array.from({ length: k }, (_, b) => b * B + B / 2);
+      const curve = D.interp(Float64Array.from({ length: n }, (_, i) => i), xp, gains, this.gain);
+      this.gain = gains[k - 1];
+      const out = stereo(n);
+      for (let i = 0; i < n; i++) { out[0][i] = x[0][i] * curve[i]; out[1][i] = x[1][i] * curve[i]; }
+      return out;
+    }
+  }
+
+  class Engine {
+    constructor(composer, { rain = 0.0, boost = 0.0, dust = null } = {}) {
+      this.c = composer;
+      const rng = new Noise(composer.seed);
+      synth.seedNoise(composer.seed);
+      this.rain = rain; this.boost = boost; this.dustOverride = dust;
+      this.buses = {};
+      for (const k of BUSES) this.buses[k] = new Bus();
+      this.reverb = new Reverb(rng); this.tape = new Tape(rng); this.chorus = new Chorus();
+      this.dust = new Dust(rng); this.rainbed = new Rain(rng); this.master = new Master();
+      this.beds = { wind: new Wind(rng), waves: new Waves(rng) };
+      this.warm = new Filter("low", 6000);
+      this.drumTone = new Filter("low", 9000);
+      this.lowcut = new Filter("high", 28);
+      this.keytone = new Filter("low", 3000, 1);
+      this.mud = new Filter("band", [150, 420], 1);
+      this.duck = F(0);
+      this.glue = new Glue();
+      this.label = ""; this.section = "";
+      this.level = 1.0;
+      this.tex = { rain: 0.0, dust: 1.0, wind: 0.0, waves: 0.0 };
+      this.tone = 0.0; this.room = 1.0;
+    }
+
+    renderBar() {
+      const bar = this.c.nextBar();
+      this.label = bar.label; this.section = bar.section;
+      const st = bar.style;
+      const n = Math.round(bar.seconds * SR);
+      const beat = bar.seconds / 4;
+      for (const e of bar.events) {
+        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st);
+        const bus = this.buses[BUS_OF[e.inst]];
+        const at = int(e.t * SR);
+        bus.add(mono, at, e.pan);
+        if (e.inst === "kick") this.pump(at, e.vel);
+        if (e.inst === "lead" || e.inst === "arp") {                     // dotted-8th echoes
+          const dark = synth.lowpass(mono, 2000);
+          for (const [k, g] of [[1, 0.32], [2, 0.15]]) bus.add(dark, at + int(k * 0.75 * beat * SR), k === 1 ? -e.pan : e.pan, g);
+        }
+      }
+      const mix = {};
+      for (const k of BUSES) mix[k] = this.buses[k].take(n);
+      // the band breathes with the kick: room for the drum, and a pulse
+      if (this.duck.length < n) { const d = F(n); d.set(this.duck); this.duck = d; }
+      const duck = this.duck.subarray(0, n);
+      for (const [k, depth] of Object.entries(DUCK)) {
+        const dd = Math.min(0.75, depth * (1 + st * 0.5));
+        for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix[k][c][i] *= 1 - dd * duck[i];
+      }
+      this.duck = this.duck.slice(n);
+      const both = [F(n), F(n)];
+      for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) both[c][i] = mix.keys[c][i] + mix.pad[c][i];
+      const cut = this.mud.run(both);
+      this.keytone.set(2400 + st * 5000);
+      for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix.keys[c][i] -= cut[c][i] * MUD;
+      mix.keys = this.glue.run(this.keytone.run(mix.keys));
+      const lofi = Math.max(0.0, 1 - st / 0.45);
+      this.drumTone.set(st < 0.35 ? 6500 : 8000);
+      mix.drums = this.crush(this.drumTone.run(mix.drums), lofi * 0.25);
+      mix.pad = this.chorus.run(mix.pad, 0.3 + st * 0.5);
+      const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7, drums: 1.0 - st * 0.05, bass: 0.8 - st * 0.15 };
+      const dry = stereo(n), send = stereo(n);
+      for (const k of BUSES) {
+        const g = level[k], s = g * (SENDS[k] + (k !== "bass" ? st * 0.18 : 0));
+        for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) { dry[c][i] += mix[k][c][i] * g; send[c][i] += mix[k][c][i] * s; }
+      }
+      const wet = this.reverb.run(send);
+      const tx = bar.texture;
+      this.room += ((tx.room ?? 1.0) - this.room) * 0.2;
+      this.tone += ((tx.tone ?? 0.0) - this.tone) * 0.2;
+      const wg = (0.32 + st * 0.35) * this.room;
+      let out = stereo(n);
+      for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = dry[c][i] + wet[c][i] * wg;
+      this.warm.set(Math.max(1800.0, 4200 + Math.pow(st, 1.4) * 3800 + this.tone));
+      out = this.tape.run(this.warm.run(out), 0.15 + lofi * 0.85);
+      const drive = DRIVE * (1.0 + lofi * 0.3);
+      for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = Math.tanh(out[c][i] * drive) / DRIVE;
+      // the record's dust and the weather glide with the composer; your rain is the least it gets
+      const ramp = (a0, a1, i) => a0 + (a1 - a0) * (n > 1 ? i / (n - 1) : 0);
+      const tex = {};
+      for (const k of Object.keys(this.tex)) tex[k] = [this.tex[k], tx[k] ?? this.tex[k]];
+      const addBed = (bed, a0, a1) => {
+        for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] += bed[c][i] * ramp(a0, a1, i);
+      };
+      const dust = this.dustOverride !== null && this.dustOverride !== undefined ? this.dustOverride : 0.25 + lofi * 0.75;
+      addBed(this.dust.run(n, dust), tex.dust[0], tex.dust[1]);
+      const r0 = Math.max(this.rain, tex.rain[0]), r1 = Math.max(this.rain, tex.rain[1]);
+      if (Math.max(r0, r1) > 0.001) addBed(this.rainbed.run(n, 1.0), r0, r1);
+      for (const [k, bed] of Object.entries(this.beds)) {
+        const [a0, a1] = tex[k];
+        if (Math.max(a0, a1) > 0.001) addBed(bed.run(n, 1.0), a0, a1);
+      }
+      for (const k of Object.keys(tex)) this.tex[k] = tex[k][1];
+      out = this.lowcut.run(out);
+      let ss = 0;
+      for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) { out[c][i] *= 0.65; ss += out[c][i] * out[c][i]; }
+      const rms = Math.sqrt(ss / (2 * n)) + 1e-9;
+      const want = Math.min(4.0, Math.max(0.4, Math.pow(10, -18 / 20) / rms));
+      // down quickly when it's loud, up slowly when it's quiet: a breakdown stays a breakdown
+      const start = this.level;
+      this.level = this.level + (want - this.level) * (want < this.level ? 0.5 : 0.12);
+      for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] *= ramp(start, this.level, i);
+      return this.master.run(out, this.boost);
+    }
+
+    pump(at, vel) {
+      const a = int(0.004 * SR), h = int(0.03 * SR), r = int(0.2 * SR), g = Math.min(1.0, vel * 1.2), len = a + h + r;
+      if (at + len > this.duck.length) { const d = F(at + len); d.set(this.duck); this.duck = d; }
+      for (let i = 0; i < len; i++) {
+        const v = (i < a ? (a > 1 ? i / (a - 1) : 1) : i < a + h ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (i - a - h)) / (r - 1))) * g;
+        if (v > this.duck[at + i]) this.duck[at + i] = v;
+      }
+    }
+
+    crush(x, amount) {                                // lo-fi drums: fewer bits and a lower sample rate, blended in
+      if (amount <= 0.01) return x;
+      const n = x[0].length, out = stereo(n), bits = 512;
+      for (let c = 0; c < 2; c++) {
+        for (let i = 0; i < n; i++) {
+          const held = x[c][i - (i % 3)];
+          out[c][i] = x[c][i] * (1 - amount) + (Math.round(held * bits) / bits) * amount;
+        }
+      }
+      return out;
+    }
+  }
+
+  D.Engine = Engine;
+  D.engine = { Bus, Glue, BUS_OF, DUCK };
+})(globalThis.DUSK = globalThis.DUSK || {});

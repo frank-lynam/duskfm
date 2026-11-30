@@ -1,0 +1,559 @@
+/* duskfm's engine checks (Node, nothing to install): every preset renders clean audio at a steady level, a seed
+   replays exactly (and replays what it did when the engine was Python), songs hold together (a beat, a tune, a
+   shape) and none comes round again, the instruments are what the household rated (in tune, no trills, a round pick,
+   a ringing steel string, a real piano's harmonics), the mix leaves the kick room, and boost gets louder without
+   clipping.
+
+       node tests/test_engine.js */
+"use strict";
+const fs = require("fs");
+const path = require("path");
+const WEB = path.join(__dirname, "..", "duskfm", "web");
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "fx.js", "engine.js", "station.js"]) require(path.join(WEB, f));
+const D = globalThis.DUSK;
+const { SR, synth, fx, Composer, Engine, Noise } = D;
+
+let failed = false;
+function check(name, cond, info = "") {
+  console.log((cond ? "PASS " : "FAIL ") + name + (cond ? "" : "  " + JSON.stringify(info)));
+  failed = failed || !cond;
+}
+
+// ---- measuring tools: what numpy and scipy did for the Python tests, written out
+const sum = (a) => { let s = 0; for (const v of a) s += v; return s; };
+const mean = (a) => sum(a) / a.length;
+const maxAbs = (a) => { let m = 0; for (const v of a) m = Math.max(m, Math.abs(v)); return m; };
+const rmsDb = (a) => { let s = 0; for (const v of a) s += v * v; return 20 * Math.log10(Math.sqrt(s / a.length) + 1e-12); };
+const db = (v) => 20 * Math.log10(v);
+const hann = (n) => Float64Array.from({ length: n }, (_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (n - 1)));
+const median = (a) => percentile(a, 50);
+function percentile(a, p) {
+  const s = Float64Array.from(a).sort(), k = ((s.length - 1) * p) / 100, lo = Math.floor(k), hi = Math.ceil(k);
+  return s[lo] + (s[hi] - s[lo]) * (k - lo);
+}
+/* power spectrum (|rfft|^2) of x, zero-padded to nfft (a power of two), with its frequencies */
+function power(x, nfft) {
+  nfft = nfft || D.pow2(x.length);
+  const re = new Float64Array(nfft), im = new Float64Array(nfft);
+  re.set(x.length > nfft ? x.subarray(0, nfft) : x);
+  D.fft(re, im, false);
+  const P = new Float64Array(nfft / 2 + 1), f = new Float64Array(nfft / 2 + 1);
+  for (let k = 0; k <= nfft / 2; k++) { P[k] = re[k] * re[k] + im[k] * im[k]; f[k] = (k * SR) / nfft; }
+  return { P, f };
+}
+const windowed = (x) => { const w = hann(x.length); return Float64Array.from(x, (v, i) => v * w[i]); };
+function bandShare(x, lo, hi) {
+  const { P, f } = power(x);
+  let a = 0, t = 0;
+  for (let k = 0; k < P.length; k++) { t += P[k]; if (f[k] > lo && f[k] < hi) a += P[k]; }
+  return a / t;
+}
+function centroid(x, nfft) { const { P, f } = power(x, nfft); let a = 0, t = 0; for (let k = 0; k < P.length; k++) { a += P[k] * f[k]; t += P[k]; } return a / t; }
+/* the strongest bin within +-tol of each of f0's first k harmonics (magnitude) */
+function harmonicPeaks(x, f0, count, nfft, tol = 0.03) {
+  const { P, f } = power(windowed(x), nfft), out = [];
+  for (let k = 1; k <= count; k++) {
+    let m = 0;
+    for (let j = 0; j < P.length; j++) if (f[j] > f0 * k * (1 - tol) && f[j] < f0 * k * (1 + tol)) m = Math.max(m, Math.sqrt(P[j]));
+    out.push(m);
+  }
+  return out;
+}
+function hilbert(x) {                                 // the analytic signal
+  const n = D.pow2(x.length), re = new Float64Array(n), im = new Float64Array(n);
+  re.set(x);
+  D.fft(re, im, false);
+  for (let k = 1; k < n / 2; k++) { re[k] *= 2; im[k] *= 2; }
+  for (let k = n / 2 + 1; k < n; k++) { re[k] = 0; im[k] = 0; }
+  D.fft(re, im, true);
+  return { re: re.subarray(0, x.length), im: im.subarray(0, x.length) };
+}
+function instFreq(x) {                                // instantaneous frequency (Hz), sample to sample
+  const z = hilbert(x), out = new Float64Array(x.length - 1);
+  let prev = Math.atan2(z.im[0], z.re[0]);
+  for (let i = 1; i < x.length; i++) {
+    const a = Math.atan2(z.im[i], z.re[i]);
+    let d = a - prev;
+    while (d > Math.PI) d -= 2 * Math.PI;
+    while (d < -Math.PI) d += 2 * Math.PI;
+    out[i - 1] = (d * SR) / (2 * Math.PI);
+    prev = a;
+  }
+  return out;
+}
+function filtfilt(sos, x) { const y = D.sosfilt(sos, x).reverse(); return D.sosfilt(sos, y).reverse(); }
+function polyfit2(y) {                                // least squares a + b k + c k^2 over k = 0..n-1; the fitted curve
+  const n = y.length, S = new Float64Array(5), T = new Float64Array(3);
+  for (let k = 0; k < n; k++) { let p = 1; for (let j = 0; j < 5; j++) { S[j] += p; if (j < 3) T[j] += p * y[k]; p *= k; } }
+  const M = [[S[0], S[1], S[2], T[0]], [S[1], S[2], S[3], T[1]], [S[2], S[3], S[4], T[2]]];
+  for (let i = 0; i < 3; i++) for (let r = i + 1; r < 3; r++) { const q = M[r][i] / M[i][i]; for (let c = i; c < 4; c++) M[r][c] -= q * M[i][c]; }
+  const c = [0, 0, 0];
+  for (let i = 2; i >= 0; i--) { let s = M[i][3]; for (let j = i + 1; j < 3; j++) s -= M[i][j] * c[j]; c[i] = s / M[i][i]; }
+  return Float64Array.from({ length: n }, (_, k) => c[0] + c[1] * k + c[2] * k * k);
+}
+const slice = (x, a, b) => x.subarray(Math.trunc(a), Math.trunc(b));
+const render = (inst, note, dur, vel, style) => synth.render(inst, note, dur, vel, style);
+
+function bars(n, opts) {
+  const eng = new Engine(new Composer({ seed: 1, ...opts }), opts);
+  const L = [], R = [];
+  for (let i = 0; i < n; i++) { const [l, r] = eng.renderBar(); L.push(l); R.push(r); }
+  const cat = (xs) => { const o = new Float64Array(xs.reduce((a, x) => a + x.length, 0)); let p = 0; for (const x of xs) { o.set(x, p); p += x.length; } return o; };
+  return { L: cat(L), R: cat(R), eng };
+}
+const both = (a) => { const o = new Float64Array(a.L.length * 2); o.set(a.L); o.set(a.R, a.L.length); return o; };
+
+// ---------------------------------------------------------------- the whole: every preset
+for (const [name, [s, e]] of Object.entries(D.PRESETS)) {
+  const a = bars(10, { style: s, energy: e });
+  const all = both(a), tail = both({ L: a.L.subarray(a.L.length / 3), R: a.R.subarray(a.R.length / 3) });
+  check(`${name}: clean audio (no NaN, never past full scale), at a steady level (${rmsDb(tail).toFixed(1)} dBFS)`,
+    all.every(Number.isFinite) && maxAbs(all) <= 1.0 && rmsDb(tail) > -24 && rmsDb(tail) < -12, [maxAbs(all), rmsDb(tail)]);
+}
+const fw = (s) => { const w = D.familyWeights(s); return Object.keys(w).reduce((a, b) => (w[b] > w[a] ? b : a)); };
+check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the other",
+  fw(0) === "lofi" && fw(0.5) === "chillwave" && fw(1) === "synthwave");
+
+{
+  let lo = 0, hi = 0, top = 0;
+  for (const sd of [1, 2, 11]) {
+    const sw = bars(24, { seed: sd, style: 1, energy: 0.6 }).L.subarray(SR * 20);
+    lo += bandShare(bars(24, { seed: sd, style: 0, energy: 0.6 }).L.subarray(SR * 20), 3000, SR);
+    hi += bandShare(sw, 3000, SR);
+    top += bandShare(sw, 6000, SR);
+  }
+  check(`synthwave is clearer than lo-fi, which is dusty and dark (${(hi / lo).toFixed(2)} times the energy above 3 kHz)`, hi > lo * 1.25, [lo, hi]);
+  check(`nothing shrill: under 1% of the energy above 6 kHz, even at synthwave (${(top / 3 * 100).toFixed(3)}%)`, top / 3 < 0.01, top);
+}
+{
+  const cent = {};
+  for (const dr of ["hat", "shaker", "rim", "snare"]) cent[dr] = Math.round(centroid(render(dr, 60, 0.2, 0.7, 1.0)));
+  check("the drums are soft-edged: no cymbal sizzle (every drum's centre of brightness under 5 kHz)", Object.values(cent).every((c) => c < 5000), cent);
+}
+{
+  const a1 = bars(6, { seed: 42 }), a2 = bars(6, { seed: 42 }), a3 = bars(6, { seed: 43 });
+  const same = a1.L.length === a2.L.length && a1.L.every((v, i) => v === a2.L[i]) && a1.R.every((v, i) => v === a2.R[i]);
+  const differ = a1.L.subarray(0, SR).some((v, i) => v !== a3.L[i]);
+  check("a seed replays exactly; another seed doesn't", same && differ);
+}
+{
+  // the seeds replay what they did when duskfm was Python (0.9.3): the same songs, keys, band and timing
+  const golden = JSON.parse(fs.readFileSync(path.join(__dirname, "golden.json"), "utf8"));
+  const bad = [];
+  for (const g of golden) {
+    const c = new Composer({ seed: g.seed, style: g.style, energy: g.energy, mood: g.mood });
+    const labels = [];
+    let n = 0, notes = 0, t = 0;
+    for (let i = 0; i < 64; i++) {
+      const b = c.nextBar();
+      if (i % 8 === 0) labels.push(b.label);
+      n += b.events.length;
+      for (const e of b.events) { notes += Math.trunc(e.note); t += e.t; }
+    }
+    if (labels.join("|") !== g.labels.join("|") || n !== g.events || notes !== g.notes || Math.abs(t - g.t) > 1e-5) bad.push([g.seed, labels[0], n, g.events]);
+  }
+  check(`a seed plays what it did when duskfm was Python (${golden.length} sessions, 64 bars each)`, !bad.length, bad);
+}
+{
+  const tp = new fx.Tape(new Noise(1));
+  const n = SR * 4, ys = [];
+  for (let i = 0; i < n; i += 4096) {
+    const m = Math.min(4096, n - i), x = Float64Array.from({ length: m }, (_, k) => Math.sin((2 * Math.PI * 440 * (i + k)) / SR));
+    ys.push(tp.run([x, x], 1.0)[0]);
+  }
+  const y = new Float64Array(n);
+  let p = 0;
+  for (const b of ys) { y.set(b, p); p += b.length; }
+  const fr = instFreq(y.subarray(SR, n - SR / 2)).subarray(SR / 4, -SR / 4);
+  let worst = 0;
+  for (const v of fr) worst = Math.max(worst, Math.abs(1200 * Math.log2(Math.max(v, 1) / 440)));
+  // per-sample frequency is noisy; a short average shows the wobble
+  const sm = [];
+  for (let i = 0; i + 441 <= fr.length; i += 441) sm.push(1200 * Math.log2(mean(fr.subarray(i, i + 441)) / 440));
+  const cents = Math.max(...sm.map(Math.abs));
+  check(`tape wobble like worn tape, not seasick (lo-fi end: +-${cents.toFixed(0)} cents)`, cents < 10, cents);
+}
+{
+  const cv = new Composer({ seed: 3, style: 0.3 });
+  let rubs = 0;
+  for (let i = 0; i < 150; i++) { cv.nextBar(); for (let k = 1; k < cv.voicing.length; k++) if (cv.voicing[k] - cv.voicing[k - 1] === 1) { rubs++; break; } }
+  check("no chord voiced with two notes a semitone apart", rubs === 0, rubs);
+}
+{
+  const tuned = {};
+  for (const name of ["guitar", "felt", "organ", "poly", "lead"]) {
+    const x = slice(render(name, 57, 1.0, 0.7, 0.3), 0.2 * SR, 0.7 * SR);
+    const { P, f } = power(windowed(x), D.pow2(x.length));
+    let best = 0, bf = 0;
+    for (let k = 0; k < P.length; k++) if (f[k] > 150 && f[k] < 300 && P[k] > best) { best = P[k]; bf = f[k]; }
+    // a zero-padded bin is ~1.3 Hz here: refine with the neighbours (parabolic)
+    const k = Math.round((bf * D.pow2(x.length)) / SR), a = Math.sqrt(P[k - 1]), b = Math.sqrt(P[k]), c = Math.sqrt(P[k + 1]);
+    const off = (0.5 * (a - c)) / (a - 2 * b + c);
+    tuned[name] = Math.round(1200 * Math.log2(((k + off) * SR) / D.pow2(x.length) / 220));
+  }
+  check("the instruments are in tune (A3, in cents off)", Object.values(tuned).every((c) => Math.abs(c) <= 5), tuned);
+}
+{
+  const chords = [], tune = [];
+  for (const sty of [0.0, 0.5, 1.0]) {
+    const rc = new Composer({ seed: 21, style: sty, energy: 0.45 });
+    for (let i = 0; i < 80; i++) {
+      for (const ev of rc.nextBar().events) {
+        if (["felt", "organ", "poly", "pad", "guitar", "ooh", "arp"].includes(ev.inst)) chords.push(ev.note);
+        else if (ev.inst === "lead" || ev.inst === "eguitar" || ev.inst === rc.section.leadInst) tune.push(ev.note);
+      }
+    }
+  }
+  check("a low, warm register: chords around middle C, nothing above D5, tunes no higher than C5",
+    median(chords) >= 55 && median(chords) <= 64 && Math.max(...chords) <= 74 && Math.max(...tune) <= 72, [median(chords), Math.max(...chords), Math.max(...tune)]);
+}
+{
+  const wobble = (x, a = 0.6, b = 1.4) => {               // volume wobble at 2-12 Hz, the note's own fade taken out
+    const z = hilbert(x), env = Float64Array.from(z.re, (r, i) => Math.hypot(r, z.im[i])).subarray(Math.trunc(a * SR), Math.trunc(b * SR));
+    const le = Float64Array.from(env, (v) => Math.log(v + 1e-9)), fit = polyfit2(le);
+    for (let i = 0; i < le.length; i++) le[i] -= fit[i];
+    const wl = windowed(le);
+    let m = 0;
+    for (let k = 1; (k * SR) / le.length < 12; k++) {       // numpy's bins (len points, not padded): a direct DFT
+      if ((k * SR) / le.length <= 2) continue;
+      let re = 0, im = 0;
+      for (let i = 0; i < wl.length; i++) { const a = (-2 * Math.PI * k * i) / wl.length; re += wl[i] * Math.cos(a); im += wl[i] * Math.sin(a); }
+      m = Math.max(m, Math.hypot(re, im));
+    }
+    return 100 * (Math.exp((m * 4) / le.length) - 1);
+  };
+  const w = {};
+  synth.seedNoise(1);           // the lead's wandering from its start (where it sits decides its twin saws' shimmer)
+  for (const i of ["felt", "organ", "pad", "poly", "arp", "lead", "guitar", "eguitar", "ooh"]) {
+    w[i] = Math.round(wobble(render(i, 60, 3.5, 0.65, 0.3), ...(i === "pad" || i === "ooh" ? [1.5, 3.0] : [0.6, 1.4])) * 10) / 10;
+  }
+  check("no instrument trills (volume wobbling over 3%: the old piano's 7% and pad's 28% did)", Object.values(w).every((v) => v < 3), w);
+}
+{
+  const used = new Set();
+  for (const sty of [0.0, 0.2, 0.4, 0.6]) {
+    const bc = new Composer({ seed: 11, style: sty, energy: 0.55 });
+    for (let i = 0; i < 120; i++) for (const ev of bc.nextBar().events) used.add(ev.inst);
+  }
+  check("the household's choices: the felt piano and organ play; nothing high and glassy (bell, kalimba, vibraphone)",
+    used.has("felt") && used.has("organ") && !["keys", "bell", "kalimba", "vibes"].some((x) => used.has(x)), [...used].sort());
+}
+{
+  const lineups = new Set();
+  let rainy = 0, seen = 0;
+  for (const sd of [5, 6, 7]) {
+    const c = new Composer({ seed: sd, style: 0.2, energy: 0.55 });
+    for (let i = 0; i < 200; i++) { const b = c.nextBar(); lineups.add(b.label.split(" · ").pop()); rainy += b.texture.rain > 0.05; seen++; }
+  }
+  check(`the band changes: ${lineups.size} line-ups in ${seen} bars, rain for ${rainy} of them`, lineups.size >= 6 && rainy > 0 && rainy < seen / 2);
+}
+{
+  // songs: a few minutes that belong together (one key, one beat, one tune), each different from the last
+  const songs = [];
+  let shapeOk = true, keyOk = true, beatOk = true, tuneOk = true, bassOk = true, bassSeen = 0;
+  const why = [];
+  for (const [sd, sty] of [[9, 0.0], [10, 0.1], [11, 0.3]]) {
+    const comp = new Composer({ seed: sd, style: sty, energy: 0.5 });
+    let song = null, kinds = [], key = null, grooves = {};
+    for (let n = 0; n < 170; n++) {
+      const b = comp.nextBar();
+      const s = comp.section, i = comp.barInSection - 1, beat = b.seconds / 4;
+      if (comp.song !== song) {
+        if (song !== null) shapeOk = shapeOk && kinds[0] === "intro" && kinds[kinds.length - 1] === "outro" && kinds.includes("groove") && kinds.includes("lift");
+        song = comp.song; kinds = []; key = comp.tonic;
+        songs.push(JSON.stringify([sd, song.prog, song.kit.kick, song.phrases.A]));
+      }
+      if (i === 0) { kinds.push(s.kind); grooves = {}; }
+      keyOk = keyOk && comp.tonic === key;
+      if (s.kind === "groove" || s.kind === "lift") {
+        grooves[i] = b;
+        if (i >= 2 && i % 4 === 2) {
+          const was = grooves[i - 2].events.filter((e) => e.inst === "kick").map((e) => (e.t * 4) / grooves[i - 2].seconds);
+          const now = b.events.filter((e) => e.inst === "kick").map((e) => e.t / beat);
+          beatOk = beatOk && was.length === now.length && was.every((x, k) => Math.abs(x - now[k]) < 0.04);
+        }
+        if (s.tune && [4, 5, 6].includes(i)) {
+          const tune = (bar) => bar.events.slice().sort((x, y) => x.t - y.t).filter((e) => e.pan === 0.12).map((e) => e.note);
+          const a = tune(b), z = tune(grooves[i - 4]);
+          tuneOk = tuneOk && a.length > 0 && a.join() === z.join();
+        }
+      }
+      const tonic = s.mode === "major" ? comp.tonic : (comp.tonic + 9) % 12;
+      const root = s.leadsTo !== null && i === s.bars - 1 ? s.leadsTo + 7 : tonic + s.prog[i % s.prog.length][0];
+      const line = b.events.filter((e) => e.inst === "bass").sort((x, y) => x.t - y.t);
+      line.forEach((e, n2) => {
+        bassSeen++;
+        const rel = D.mod(e.note - root, 12);
+        const step = n2 === line.length - 1 && e.t > 3.4 * beat && e.vel <= 0.6 && e.dur < 0.6 * beat;
+        const ok = n2 === 0 ? rel === 0 : rel === 0 || rel === 7 || step;
+        bassOk = bassOk && ok;
+        if (!ok) why.push([sd, s.kind, i, n2, rel]);
+      });
+    }
+  }
+  check(`songs have a shape (intro, groove, a breakdown, the lift, outro) and hold their key: ${songs.length} songs`, shapeOk && keyOk && songs.length >= 9, [shapeOk, keyOk, songs.length]);
+  check("a song keeps its beat (the kick's two-bar loop) and its tune (the phrase comes back)", beatOk && tuneOk, [beatOk, tuneOk]);
+  check("no song comes round again: each has its own chords, beat and tune", new Set(songs).size === songs.length);
+  check("the bass plays the root on the one, then roots, fifths and octaves; a passing step only on the last 8th, softly", bassOk && bassSeen > 300, [bassSeen, why.slice(0, 6)]);
+}
+{
+  // rich instruments, not a "bing": a real piano's and bass's many harmonics
+  const harmonics = (inst, m) => {
+    const f0 = 440 * Math.pow(2, (m - 69) / 12), count = Math.min(29, Math.floor(15000 / f0)), acc = new Float64Array(count);
+    for (let r = 0; r < 6; r++) {
+      const h = harmonicPeaks(slice(render(inst, m, 1.5, 0.65, 0.0), 0, 0.3 * SR), f0, count, 1 << 16);
+      for (let k = 0; k < count; k++) acc[k] += h[k] * h[k];
+    }
+    const a = Array.from(acc, (v) => Math.sqrt(v / 6)), top = Math.max(...a);
+    return a.map((v) => db(v / top + 1e-12));
+  };
+  const rich = {};
+  for (const m of [33, 40]) rich["bass " + m] = harmonics("bass", m).filter((v) => v > -30).length;
+  const upright = [0, -7, -15, -24, -26];
+  const h = harmonics("felt", 60), piano = h.slice(0, 5).map((v) => v - h[0]);
+  const fallsLike = piano.every((v, k) => Math.abs(v - upright[k]) < 8) && piano.every((v, k) => k === 0 || v - piano[k - 1] < 3);
+  check(`the bass is rich (${JSON.stringify(rich)}), and the piano's harmonics fall like a real upright's (${piano.map((v) => v.toFixed(0)).join(", ")} dB; real ${upright.join(", ")})`,
+    Math.min(...Object.values(rich)) >= 8 && fallsLike, piano);
+}
+{
+  // the guitar plays real shapes: standard tuning, one note per string, within four frets (or open), root in the bass
+  const T = D.TUNING;
+  const place = (k, rest) => {
+    if (!rest.length) return [[]];
+    const out = [];
+    for (let s = k; s < 6; s++) {
+      const fret = rest[0] - T[s];
+      if (fret >= 0 && fret <= 12) for (const more of place(s + 1, rest.slice(1))) out.push([[s, fret], ...more]);
+    }
+    return out;
+  };
+  const fingerable = (notes) => place(0, notes).some((way) => { const fr = way.map(([, f]) => f).filter((f) => f > 0); return !fr.length || Math.max(...fr) - Math.min(...fr) <= 3; });
+  const bad = [];
+  let total = 0;
+  for (let r = 0; r < 12; r++) {
+    for (const q of Object.keys(D.QUALITY)) {
+      for (const [, notes] of D.guitarShapes(r, q)) {
+        total++;
+        const need = D.QUALITY[q].slice(0, 4).filter((i) => [3, 4, 10, 11].includes(i)).map((i) => (r + i) % 12);
+        const pcs = new Set(notes.map((n) => n % 12));
+        if (!fingerable(notes) || notes[0] % 12 !== r || !need.every((x) => pcs.has(x))) bad.push([r, q, notes]);
+      }
+    }
+  }
+  let played = 0;
+  for (let sd = 0; sd < 200 && !played; sd++) {
+    const c = new Composer({ seed: sd, style: 0.1, energy: 0.6 });
+    c.nextBar();
+    if (c.song.comp === "pick" || c.song.comp === "strum") for (let i = 0; i < 12; i++) played += c.nextBar().events.filter((e) => e.inst === "guitar").length;
+  }
+  check(`the guitar plays shapes a guitarist could finger (standard tuning, within four frets, root in the bass): ${total} shapes`, !bad.length && played > 0, bad.slice(0, 3));
+}
+{
+  // moods: a season laid over any style
+  for (const mood of D.DIALS.moods) {
+    let ok = true, label = "", level = 0;
+    for (const st of [0.0, 0.5, 1.0]) {
+      const a = bars(12, { seed: 5, style: st, energy: 0.5, mood });
+      const x = both(a);
+      level = rmsDb(both({ L: a.L.subarray(SR * 8), R: a.R.subarray(SR * 8) }));
+      label = a.eng.label;
+      ok = ok && x.every(Number.isFinite) && maxAbs(x) <= 0.97 && level > -24 && level < -12 && label.includes(`· ${mood} ·`) && bandShare(a.L, 6000, SR) < 0.01;
+      if (!ok) break;
+    }
+    check(`${mood}: clean, steady, named, nothing shrill, at lo-fi, chillwave and synthwave (${label.split(" · ")[0]}: ${level.toFixed(1)} dBFS)`, ok, label);
+  }
+  const lean = {};
+  for (const mood of [null, ...D.DIALS.moods]) {
+    let major = 0, tempo = 0, voices = 0, n = 0;
+    const rainy = new Set(), air = new Set();
+    for (const st of [0.0, 0.5, 1.0]) {
+      for (let sd = 0; sd < 8; sd++) {
+        const c = new Composer({ seed: sd, style: st, energy: 0.5, mood });
+        c.nextBar();
+        const base = new Composer({ seed: sd, style: st, energy: 0.5 });
+        major += c.song.mode === "major";
+        tempo += c.tempo / base.tempo;
+        for (let i = 0; i < 60; i++) {
+          const bar = c.nextBar();
+          voices += c.section.ooh ? 1 : 0;
+          rainy.add(bar.texture.rain > 0.05);
+          for (const k of ["wind", "waves"]) if (bar.texture[k] > 0.05) air.add(k);
+        }
+        n++;
+      }
+    }
+    lean[mood] = [major / n, tempo / n, voices, rainy.has(true), [...air].sort().join()];
+  }
+  const [sp, su, fa, wi, no] = ["spring", "summer", "fall", "winter", null].map((m) => lean[m]);
+  check(`the seasons lean their way at every style: winter at ${(wi[1] * 100).toFixed(0)}% of the tempo, summer ${(su[1] * 100).toFixed(0)}%`,
+    Math.min(sp[0], su[0]) > no[0] && no[0] > Math.max(fa[0], wi[0]) && wi[1] < 0.93 && su[1] > 1.03 && wi[2] > no[2], lean);
+  check("and the weather: spring and autumn showers, a dry summer by the sea, a windy winter",
+    sp[3] && fa[3] && !su[3] && !wi[3] && su[4] === "waves" && wi[4] === "wind" && fa[4] === "wind", lean);
+  const mc = new Composer({ seed: 3, style: 0.2, energy: 0.5 });
+  for (let i = 0; i < 10; i++) mc.nextBar();
+  mc.mood = "winter";
+  let waited = 0;
+  for (let k = 1; k < 40; k++) { mc.nextBar(); if (mc.song.mood === "winter") { waited = k; break; } }
+  check(`a new mood wraps up the song and the next one is in it (${waited} bars later)`, waited > 0 && waited <= 20);
+}
+{
+  const block = SR / 4;
+  const run = (bed, amount) => {
+    const L = new Float64Array(block * 80);
+    for (let i = 0; i < 80; i++) L.set(bed.run(block, amount)[0], i * block);
+    return L;
+  };
+  const airs = [run(new fx.Wind(new Noise(1)), 1.0), run(new fx.Waves(new Noise(1)), 1.0)];
+  const cents = airs.map((x) => Math.round(centroid(x)));
+  const edges = airs.map((x) => {
+    const d = Float64Array.from({ length: x.length - 1 }, (_, i) => Math.abs(x[i + 1] - x[i]));
+    let m = 0;
+    for (let i = block - 1; i < d.length; i += block) m = Math.max(m, d[i]);
+    return m / percentile(d, 99.9);
+  });
+  check(`the air is low and soft: wind and waves centred at ${cents[0]} and ${cents[1]} Hz, no clicks between blocks`, Math.max(...cents) < 1800 && Math.max(...edges) < 1.0, [cents, edges]);
+  const wet = run(new fx.Rain(new Noise(4)), 0.4).subarray(SR);
+  const halves = [];
+  for (let i = 0; i + SR / 2 <= wet.length; i += SR / 2) halves.push(rmsDb(wet.subarray(i, i + SR / 2)));
+  const speech = bandShare(wet, 300, 3400);
+  const crest = db(maxAbs(wet) / Math.sqrt(mean(Float64Array.from(wet, (v) => v * v))));
+  const d = Float64Array.from({ length: wet.length - 1 }, (_, i) => Math.abs(wet[i + 1] - wet[i]));
+  let edge = 0;
+  for (let i = block - 1; i < d.length; i += block) edge = Math.max(edge, d[i]);
+  check(`rain sounds like rain: it swells with the gusts (${(Math.max(...halves) - Math.min(...halves)).toFixed(1)} dB), ${(speech * 100).toFixed(0)}% of it where speech is, drops but nothing sharp (peaks ${crest.toFixed(0)} dB over its level), no clicks between blocks`,
+    Math.max(...halves) - Math.min(...halves) > 3 && speech > 0.6 && crest < 22 && edge <= percentile(d, 99.99));
+}
+{
+  // the nylon guitar plucks like real ones; the lead wanders note to note but never bends
+  const f0 = 440 * Math.pow(2, (66 - 69) / 12), real = [0, -20, -31, -33];
+  const plucks = [0, 1, 2, 3].map(() => render("guitar", 66, 2.0, 0.55, 0.0));
+  const nh = [0, 0, 0, 0];
+  for (const x of plucks) { const h = harmonicPeaks(slice(x, 0.05 * SR, 0.15 * SR), f0, 4, 1 << 16), top = Math.max(...h); h.forEach((v, k) => { nh[k] += db(v / top) / 4; }); }
+  const fall = mean(plucks.map((x) => rmsDb(slice(x, 0.05 * SR, 0.3 * SR)) - rmsDb(slice(x, 1.0 * SR, 1.5 * SR))));
+  const lead = filtfilt(D.butter(2, [310, 350], "band"), render("lead", 64, 2.0, 0.6, 0.9));
+  const fi = instFreq(lead).subarray(0.3 * SR, 1.8 * SR);
+  const sm = [];
+  for (let i = 0; i + 441 <= fi.length; i += 441) sm.push(mean(fi.subarray(i, i + 441)));
+  const med = median(sm), cents = sm.map((v) => 1200 * Math.log2(v / med)), mc = mean(cents);
+  const bend = Math.sqrt(mean(cents.map((c) => (c - mc) ** 2)));
+  const differ = (a, b) => a.subarray(0, 20000).some((v, i) => Math.abs(v - b[i]) > 1e-6);
+  const leads = [render("lead", 64, 1.0, 0.6, 0.9), render("lead", 64, 1.0, 0.6, 0.9)];
+  check(`the nylon guitar plucks like a real one (harmonics ${nh.map((v) => v.toFixed(0)).join(", ")} dB, real ${real.join(", ")}; ${fall.toFixed(0)} dB down after a second, real ~13), no two alike; the lead wanders note to note but bends only ${bend.toFixed(1)} cents`,
+    nh.every((v, k) => Math.abs(v - real[k]) < 10) && fall > 8 && fall < 26 && differ(plucks[0], plucks[1]) && differ(leads[0], leads[1]) && bend < 3, [nh, fall, bend]);
+}
+{
+  const organHarmonics = () => {
+    const h = harmonicPeaks(slice(render("organ", 60, 1.5, 0.6, 0.0), 0.4 * SR, 1.2 * SR), 261.6, 11, 1 << 16), top = Math.max(...h);
+    return h.filter((v) => db(v / top) > -30).length;
+  };
+  const stops = Math.min(...[0, 1, 2, 3].map(organHarmonics));
+  const o1 = render("organ", 60, 1.0, 0.6, 0.0), o2 = render("organ", 60, 1.0, 0.6, 0.0);
+  const v1 = render("ooh", 64, 1.5, 0.5, 0.5), v2 = render("ooh", 64, 1.5, 0.5, 0.5);
+  const differ = (a, b) => a.subarray(0, 20000).some((v, i) => Math.abs(v - b[i]) > 1e-6);
+  check(`the organ is alive (at least ${stops} harmonics within 30 dB, plus a sub-octave) and the voices human; neither repeats itself exactly`, stops >= 5 && differ(o1, o2) && differ(v1, v2));
+}
+{
+  // the keys sit in the music: the glue rounds a strike's jab
+  const n = SR * 6, strikes = new Float64Array(n);
+  for (let k = 0; k < 12; k++) for (let i = 0; i < SR / 2; i++) { const t = i / SR; strikes[k * SR / 2 + i] = Math.sin(2 * Math.PI * 220 * t) * (0.25 + 0.75 * Math.exp(-t * 40)) * 0.1; }
+  const glue = new D.engine.Glue(), glued = new Float64Array(n);
+  for (let i = 0; i < n; i += 4096) glued.set(glue.run([strikes.subarray(i, i + 4096), strikes.subarray(i, i + 4096)])[0], i);
+  const jab = (x) => {
+    const w = SR / 100, y = x.subarray(SR), env = [];
+    for (let i = 0; i + w <= y.length; i += w) env.push(Math.sqrt(mean(Float64Array.from(y.subarray(i, i + w), (v) => v * v))));
+    return db(percentile(env, 99.5) / Math.sqrt(mean(Float64Array.from(y, (v) => v * v))));
+  };
+  // (one glue, its state running on as in the engine: the Python check restarted it every block, which read 6.3)
+  check(`strikes sit in the music: the glue takes a strike's jab from ${jab(strikes).toFixed(1)} to ${jab(glued).toFixed(1)} dB over its level`, jab(glued) < jab(strikes) - 1.2 && glued.every(Number.isFinite));
+}
+{
+  const startBrightness = (inst, st) => mean([59, 62, 64, 67, 69].map((m) => centroid(windowed(slice(render(inst, m, 1.2, 0.6, st), 0, 0.025 * SR)), 4096)));
+  const e = Math.round(startBrightness("eguitar", 0.6));
+  check(`the electric guitar's pick is round: its notes start at ${e} Hz (it was ~2400)`, e < 1200);
+  const steel = (m, st) => {
+    const x = render("eguitar", m, 2.0, 0.6, st), f0 = 440 * Math.pow(2, (m - 69) / 12);
+    const lvl = (a, b) => rmsDb(slice(x, a * SR, b * SR));
+    const seg = slice(x, 0.5 * SR, 1.5 * SR);
+    const h = harmonicPeaks(seg, f0, 4, 1 << 17, 0.02), top = Math.max(...h);
+    const { P, f } = power(windowed(seg), 1 << 17);
+    let pk = 0, pf = f0;
+    for (let k = 0; k < P.length; k++) if (f[k] > f0 * 0.97 && f[k] < f0 * 1.03 && P[k] > pk) { pk = P[k]; pf = f[k]; }
+    return [lvl(0.05, 0.3) - lvl(1.0, 1.5), Math.min(...h.slice(1).map((v) => db(v / top))), 1200 * Math.log2(pf / f0)];
+  };
+  const rings = [];
+  for (const m of [57, 64, 69]) for (const st of [0.5, 0.9]) rings.push(steel(m, st));
+  check(`the electric guitar rings like a steel string: ${Math.max(...rings.map((r) => r[0])).toFixed(0)} dB down after a second at most (real ~8), its 2nd-4th harmonics within ${(-Math.min(...rings.map((r) => r[1]))).toFixed(0)} dB a second in, in tune within ${Math.max(...rings.map((r) => Math.abs(r[2]))).toFixed(1)} cents`,
+    Math.max(...rings.map((r) => r[0])) < 16 && Math.min(...rings.map((r) => r[1])) > -40 && Math.max(...rings.map((r) => Math.abs(r[2]))) < 3, rings);
+}
+{
+  const calm = [];
+  for (const st of [0.0, 0.5, 0.85, 1.0]) for (const sd of [1, 2, 3]) { const c = new Composer({ seed: sd, style: st, energy: 0.13 }); for (let i = 0; i < 24; i++) calm.push(...c.nextBar().events); }
+  const bc = new Composer({ seed: 1, style: 0.85, energy: 0.6 });
+  let busy = 0;
+  for (let i = 0; i < 24; i++) for (const e of bc.nextBar().events) if (e.inst === "kick") busy = Math.max(busy, e.vel);
+  const kicks = calm.filter((e) => e.inst === "kick").map((e) => Math.round(e.vel * 10) / 10);
+  check(`low energy plays a quiet kit: a rim click, no snare, kicks no harder than ${Math.max(...kicks)} (a driving song's ${busy.toFixed(2)})`,
+    kicks.length > 0 && !calm.some((e) => e.inst === "snare") && Math.max(...kicks) <= busy - 0.1);
+}
+{
+  const rubs = [];
+  let longNotes = 0, repeats = 0;
+  for (let sd = 0; sd < 40; sd++) {
+    const comp = new Composer({ seed: sd, style: (sd % 8) / 8, energy: 0.3 + (sd % 5) * 0.15 });
+    comp.nextBar();
+    const tonic = comp.song.mode === "major" ? comp.tonic : (comp.tonic + 9) % 12;
+    for (const [name, phrase] of Object.entries(comp.song.phrases)) {
+      phrase.forEach((notes, k) => {
+        const [degree, quality] = comp.song.prog[k % comp.song.prog.length];
+        const chord = new Set(D.QUALITY[quality].slice(0, 4).map((x) => (degree + x) % 12));
+        notes.forEach(([at, length, note], n) => {
+          if (length >= 1 || at % 1 === 0) {
+            longNotes++;
+            if (chord.has(D.mod(note - tonic - 1, 12)) && !chord.has(D.mod(note - tonic, 12))) rubs.push([sd, name, k, note]);
+          }
+          if (note < 59 || note > 72) rubs.push([sd, name, k, note, "range"]);
+          if (n >= 2 && notes[n - 1][2] === notes[n - 2][2] && notes[n - 1][2] === note) repeats++;
+        });
+      });
+    }
+  }
+  check(`tunes rest on the chord: none of ${longNotes} long or on-the-beat notes rubs a semitone above a chord note; none stuck on one note`, !rubs.length && repeats === 0 && longNotes > 500, [rubs.slice(0, 5), repeats, longNotes]);
+}
+{
+  const eng = new Engine(new Composer({ seed: 1 }));
+  eng.pump(1000, 0.85);
+  const d = eng.duck;
+  check("the band ducks under the kick: down within 5 ms, back within a quarter second",
+    d[1000 + Math.trunc(0.005 * SR)] > 0.95 && d[1000 + Math.trunc(0.12 * SR)] > 0.3 && d.length < 1000 + 0.25 * SR && d[d.length - 1] < 0.01);
+  const a = bars(22, { style: 0.0, energy: 0.45 });
+  const x = Float64Array.from(a.L.subarray(SR * 14), (v, i) => (v + a.R[SR * 14 + i]) / 2);
+  const low = [], w = hann(4096), hop = 1024;
+  for (let s = 0; s + 4096 <= x.length; s += hop) {
+    const { P, f } = power(Float64Array.from(x.subarray(s, s + 4096), (v, i) => v * w[i]), 4096);
+    let e = 0;
+    for (let k = 0; k < P.length; k++) if (f[k] > 40 && f[k] < 110) e += P[k];
+    low.push(e);
+  }
+  const punch = 10 * Math.log10(percentile(low, 95) / median(low));
+  check(`the kick stands clear of the bass (the low end's peaks ${punch.toFixed(1)} dB over its usual level; real lo-fi ~9, the old mix 6)`, punch > 7.5);
+}
+{
+  const quiet = bars(8, { seed: 3 }), loud = bars(8, { seed: 3, boost: 12 });
+  const q = rmsDb(quiet.L.subarray(SR * 4)), l = rmsDb(loud.L.subarray(SR * 4));
+  check(`boost: louder (${q.toFixed(1)} -> ${l.toFixed(1)} dBFS) and still never past full scale`, l > q + 5 && maxAbs(both(loud)) <= 0.97);
+}
+{
+  const st = new D.Station({ seed: 8, style: 0.2 });
+  st.bar();
+  const fresh = st.set({ mood: "fall" }), again = st.set({ mood: "fall" }), dial = st.set({ style: 0.3 });
+  st.bar();
+  check("a station: a new season starts a new song (and says so); the same one again or a dial move doesn't", fresh && !again && !dial && st.state().label.includes("· fall ·"));
+  const t0 = Date.now();
+  let secs = 0;
+  for (let i = 0; i < 8; i++) secs += st.bar()[0].length / SR;
+  const x = secs / ((Date.now() - t0) / 1000);
+  check(`faster than real time, with room to spare (${x.toFixed(1)} times here)`, x > 3, x);
+}
+
+console.log(failed ? "FAILED" : "ALL PASSED");
+process.exit(failed ? 1 : 0);

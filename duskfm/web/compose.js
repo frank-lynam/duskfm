@@ -1,0 +1,673 @@
+/* The composer: what to play, bar by bar, from two dials.
+
+   style:  0 = lo-fi (jazzy 7ths and 9ths, swung, dusty) ... 0.5 = chillwave ... 1 = synthwave (minor, straight, neon)
+   energy: 0 = ambient (no drums, sparse) ... 1 = driving
+
+   Nothing here makes sound: it plans bars of events (who plays what, when, how hard) for the engine to render.
+   A seeded random generator (Python's, exactly) drives every choice, so a seed replays a session and no seed never
+   repeats. Every call to it is in the order the original Python made them: change one and every seed changes. */
+(function (D) {
+  "use strict";
+  const { PyRandom, pyRound, mod } = D;
+
+  const NOTE_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
+  const MAJOR = [0, 2, 4, 5, 7, 9, 11];
+  const MINOR = [0, 2, 3, 5, 7, 8, 10];
+
+  const QUALITY = {
+    maj: [0, 4, 7], min: [0, 3, 7], sus2: [0, 2, 7], sus4: [0, 5, 7], add9: [0, 4, 7, 14],
+    madd9: [0, 3, 7, 14], maj7: [0, 4, 7, 11], m7: [0, 3, 7, 10], 7: [0, 4, 7, 10],
+    maj9: [0, 4, 7, 11, 14], m9: [0, 3, 7, 10, 14], 9: [0, 4, 7, 10, 14], m11: [0, 3, 7, 10, 14, 17],
+  };
+
+  // Progressions: [mode, [[semitones above the tonic, quality], ...], tag?], one chord a bar
+  const FAMILIES = {
+    lofi: [
+      ["major", [[2, "m9"], [7, "9"], [0, "maj9"], [9, "m7"]]],            // ii V I vi
+      ["major", [[5, "maj7"], [4, "m7"], [2, "m9"], [0, "maj7"]]],         // IV iii ii I
+      ["major", [[0, "maj7"], [9, "m9"], [2, "m7"], [7, "9"]]],            // I vi ii V
+      ["major", [[5, "maj9"], [7, "9"], [4, "m7"], [9, "m9"]]],            // IV V iii vi
+      ["minor", [[0, "m9"], [5, "m9"], [10, "9"], [3, "maj7"]]],           // i iv VII III
+      ["minor", [[0, "m11"], [8, "maj7"], [5, "m9"], [7, "m7"]]],          // i VI iv v
+    ],
+    chillwave: [
+      ["major", [[0, "maj9"], [5, "maj9"], [0, "maj9"], [5, "maj9"]]],     // the drifting I-IV
+      ["major", [[9, "m7"], [5, "maj7"], [0, "add9"], [7, "sus4"]]],       // vi IV I V
+      ["major", [[0, "add9"], [4, "m7"], [5, "maj9"], [7, "sus2"]]],
+      ["minor", [[0, "madd9"], [8, "maj7"], [3, "maj7"], [10, "add9"]]],
+    ],
+    synthwave: [
+      ["minor", [[0, "min"], [8, "maj"], [3, "maj"], [10, "maj"]]],        // i VI III VII
+      ["minor", [[0, "min"], [10, "maj"], [8, "maj"], [10, "maj"]]],       // i VII VI VII
+      ["minor", [[8, "maj"], [10, "maj"], [0, "min"], [0, "min"]]],        // VI VII i
+      ["minor", [[0, "min"], [5, "min"], [8, "maj"], [7, "maj"]]],         // i iv VI V
+      ["minor", [[0, "sus2"], [8, "add9"], [3, "add9"], [10, "sus4"]]],
+      ["major", [[0, "maj"], [7, "maj"], [9, "min"], [5, "maj"]], "sunny"],   // I V vi IV: a sunset drive
+      ["major", [[5, "add9"], [7, "sus4"], [9, "min"], [0, "add9"]], "sunny"],
+    ],
+  };
+
+  // How a keyboard player voices each chord: rootless where there's a 7th (the bass has the root)
+  const VOICING = {
+    maj7: [4, 7, 11, 14], maj9: [4, 7, 11, 14], m7: [3, 7, 10, 14], m9: [3, 7, 10, 14], 7: [4, 9, 10, 14],
+    9: [4, 9, 10, 14], m11: [3, 10, 14, 17], add9: [0, 4, 7, 14], madd9: [0, 3, 7, 14],
+    maj: [0, 4, 7], min: [0, 3, 7], sus2: [0, 2, 7], sus4: [0, 5, 7],
+  };
+
+  const TUNING = [40, 45, 50, 55, 59, 64];          // E2 A2 D3 G3 B3 E4
+
+  const numeric = (a, b) => a - b;
+  const sortedSet = (it) => [...new Set(it)].sort(numeric);
+
+  function* product(lists, i = 0, acc = []) {     // itertools.product: the last list turns fastest
+    if (i === lists.length) { yield acc.slice(); return; }
+    for (const v of lists[i]) { acc.push(v); yield* product(lists, i + 1, acc); acc.pop(); }
+  }
+
+  /* The guitar plays shapes a guitarist would finger: rooted on the A or D string, at most one string muted above
+     the root, no two notes a semitone apart, top note no higher than C5; best first, as [fret position, notes]. */
+  const shapeCache = new Map();
+  function guitarShapes(root, quality) {
+    const ck = root + quality;
+    if (shapeCache.has(ck)) return shapeCache.get(ck);
+    const iv = QUALITY[quality].slice(0, 4);
+    const chord = new Set(iv.map((i) => (root + i) % 12));
+    const need = new Set(iv.filter((i) => [3, 4, 10, 11].includes(i)).map((i) => (root + i) % 12));
+    need.add(root % 12);
+    const found = new Map();
+    for (let pos = 0; pos < 10; pos++) {
+      const frets = [];
+      for (let f = Math.max(1, pos); f < pos + 4; f++) frets.push(f);
+      for (const low of [1, 2]) {
+        const per = [];
+        for (let k = low; k < 6; k++) {
+          const cand = (pos <= 2 ? [0] : []).concat(frets).map((f) => TUNING[k] + f).filter((n) => chord.has(n % 12));
+          const notes = sortedSet(cand);
+          per.push(k > low ? notes.concat([null]) : notes);
+        }
+        for (const pick of product(per)) {
+          if (pick[0] % 12 !== root % 12) continue;
+          const played = pick.filter((n) => n !== null);
+          const mutes = pick.length - played.length;
+          if (mutes > 1 || played.length < 4 || played[played.length - 1] > 72 || !(played[0] >= 44 && played[0] <= 56)) continue;
+          const pcs = new Set(played.map((n) => n % 12));
+          if (![...need].every((x) => pcs.has(x))) continue;
+          const sp = played.slice().sort(numeric);
+          let semis = false;
+          for (let a = 0; a < sp.length && !semis; a++) for (let b = a + 1; b < sp.length; b++) if (sp[b] - sp[a] === 1) { semis = true; break; }
+          if (semis) continue;
+          const fretted = [];
+          pick.forEach((n, j) => { if (n !== null && n - TUNING[low + j] > 0) fretted.push(n - TUNING[low + j]); });
+          let missing = 0;
+          for (const c of chord) if (!pcs.has(c)) missing++;
+          const score = missing * 2 + mutes * 1.5 - played.length * 0.5
+            + (fretted.length ? Math.max(...fretted) - Math.min(...fretted) : 0) * 0.3 + pos * 0.05;
+          const key = played.join(",");
+          const had = found.get(key);
+          if (!had || score < had.score) found.set(key, { score, pos, notes: played });
+        }
+      }
+    }
+    const out = [...found.values()].sort((a, b) => a.score - b.score).slice(0, 8).map((v) => [v.pos, v.notes]);
+    shapeCache.set(ck, out);
+    return out;
+  }
+
+  // The band: who can play what, by where the style dial is [lo, hi]
+  const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0] };
+  const COMPS = { felt: [0.0, 0.62], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
+  const WEIGHT = { felt: 3.0, organ: 0.8 };
+  const NAMES = {
+    felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead",
+    pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio",
+  };
+  const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
+
+  // Moods lay over whatever the dials say (see the Python original's notes: the same data)
+  const MOODS = {
+    spring: { major: 0.8, colour: { maj7: "add9", maj9: "add9", m9: "m7", min: "madd9" }, tempo: 1.04,
+      lean: 0.05, band: { guitar: 2.0, pick: 2.2, felt: 1.2, organ: 0.6 }, voices: 0.8, arp: 1.4,
+      showers: [0.3, 0.15, 0.3], air: {}, tone: 400, room: 1.0, dust: -0.15 },
+    summer: { major: 0.9, colour: { m11: "m9", min: "madd9", sus4: "add9" }, tempo: 1.06,
+      lean: 0.1, band: { strum: 2.4, eguitar: 1.8, guitar: 1.5, organ: 1.4 }, voices: 0.6, arp: 1.2,
+      showers: [0.0, 0, 0], air: { waves: 0.5 }, tone: 700, room: 0.85, dust: -0.3 },
+    fall: { major: 0.3, colour: { maj9: "maj7", add9: "maj7", 9: "7" }, tempo: 0.95,
+      lean: -0.05, band: { felt: 1.4, guitar: 1.6, pick: 1.8, organ: 1.3, eguitar: 0.6, lead: 0.7 },
+      voices: 1.0, arp: 0.6, showers: [0.3, 0.2, 0.4], air: { wind: 0.35 }, tone: -500, room: 1.1, dust: 0.2 },
+    winter: { major: 0.25, colour: { m9: "m11", maj7: "sus2", add9: "sus2", 7: "sus4", 9: "sus4" }, tempo: 0.9,
+      lean: -0.15, band: { felt: 1.8, organ: 1.2, poly: 1.2, strum: 0.4, eguitar: 0.5 }, voices: 1.8,
+      arp: 0.5, showers: [0.0, 0, 0], air: { wind: 0.6 }, tone: -900, room: 1.5, dust: 0.05 },
+  };
+  if (Object.keys(MOODS).join() !== D.DIALS.moods.join()) throw new Error("dials.js and MOODS disagree");
+  const NO_MOOD = { major: 0.5, colour: {}, tempo: 1.0, lean: 0.0, band: {}, voices: 1.0, arp: 1.0,
+    showers: null, air: {}, tone: 0, room: 1.0, dust: 0.0 };
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  const get = (o, k, d) => (has(o, k) ? o[k] : d);
+
+  // Grooves are loops: a song picks one two-bar kick pattern (beats) and keeps it
+  const KICKS = {
+    lofi: [[[0, 2.5], [0, 2.5, 3.5]], [[0, 1.5, 2.5], [0, 2.5]], [[0, 2.5], [0, 1.75, 2.5]],
+      [[0, 0.75, 2.5], [0, 2.5]], [[0, 2], [0, 2.5]], [[0, 1.5], [0, 1.5, 2.5]]],
+    soft: [[[0, 2.5], [0, 2.5]], [[0, 2], [0, 2.5]], [[0], [0, 2.5]]],
+    chill: [[[0, 2], [0, 2]], [[0, 1.5, 2], [0, 2]], [[0, 2], [0, 2, 3.5]], [[0, 2.5], [0, 1.5, 2.5]]],
+    synth: [[[0, 2], [0, 2, 3.5]], [[0, 1.5, 2], [0, 1.5, 2, 3.5]], [[0, 2], [0, 2]]],
+    four: [[[0, 1, 2, 3], [0, 1, 2, 3]]],
+  };
+  const range = (n) => [...Array(n).keys()];
+  const HATS = {   // [beat, how hard], one bar
+    4: range(4).map((k) => [k, 0.36]),
+    8: range(8).map((k) => [k * 0.5, k % 2 === 0 ? 0.42 : 0.26]),
+    off: range(8).map((k) => [k * 0.5, k % 2 === 0 ? 0.22 : 0.4]),
+    "8+": range(8).map((k) => [k * 0.5, k % 2 === 0 ? 0.42 : 0.26]).concat([[3.75, 0.18]]),
+    skip: [[0.5, 0.3], [1, 0.4], [1.5, 0.28], [2.5, 0.3], [3, 0.4], [3.5, 0.28]],
+    16: range(16).map((k) => [k * 0.25, [0.42, 0.13, 0.27, 0.13][k % 4]]),
+  };
+  const STATEMENTS = [
+    [[0, 1.5], [1.5, 0.5], [2, 1.5]],
+    [[0, 1], [1, 0.5], [1.5, 1], [2.5, 1.5]],
+    [[0.5, 0.5], [1, 0.5], [1.5, 1.5], [3, 1]],
+    [[0, 0.5], [0.5, 0.5], [1, 1.5], [2.5, 1.5]],
+    [[0, 1.5], [1.5, 1], [2.5, 0.5], [3, 1]],
+    [[1, 0.5], [1.5, 0.5], [2, 2]],
+    [[0, 1], [1.5, 0.5], [2, 1], [3, 0.5], [3.5, 0.5]],
+    [[0, 2], [2.5, 0.5], [3, 1]],
+  ];
+  const ANSWERS = [[[0, 2.5]], [[0, 1], [1, 2]], [[0.5, 0.5], [1, 2.5]], [[0, 1.5], [1.5, 2]], [[0, 0.5], [0.5, 0.5], [1, 2]],
+    [[1, 0.5], [1.5, 2]]];
+  const ENDINGS = [[[0, 3]], [[0, 1], [1, 2.5]], [[0, 0.5], [0.5, 3]], [[0.5, 3]]];
+  const SHAPES = { arch: [1, 1, -1, -1, -1], fall: [-1, -1, -1, 1, -1], rise: [1, 1, 1, -1, 1], dip: [-1, -1, 1, 1, 1],
+    wave: [1, -1, 1, -2, 1], leap: [2, -1, -1, 1, -1] };
+  const PICKS = [[0, 1, 2, 3, null, 2, 1, null], [0, null, 2, 3, 1, null, 2, null], [0, 2, 3, 2, 0, 2, 3, 2],
+    [0, 1, 2, 3, 0, 2, 1, 3]];
+
+  const midiHz = (m) => 440.0 * Math.pow(2, (m - 69) / 12);
+
+  function ev(t, inst, note = 60, dur = 0.25, vel = 0.8, pan = 0.0) { return { t, inst, note, dur, vel, pan }; }
+
+  function familyWeights(style) {
+    return { lofi: Math.pow(Math.max(0.0, 1 - style * 1.8), 1.2) + 0.02,
+      chillwave: Math.max(0.0, 1 - Math.abs(style - 0.5) * 2.4) + 0.02,
+      synthwave: Math.pow(Math.max(0.0, style * 1.8 - 0.8), 1.2) + 0.02 };
+  }
+
+  function styleName(style, energy) {
+    if (energy < 0.12) return "ambient";
+    if (style < 0.3) return energy > 0.6 ? "chillhop" : "lo-fi";
+    if (style < 0.7) return "chillwave";
+    return energy > 0.78 ? "night drive" : "synthwave";
+  }
+
+  // min by a key of [a, b] pairs, the first of equals winning (Python's min with a tuple key)
+  function minBy(list, key) {
+    let best = list[0], bk = key(best);
+    for (let i = 1; i < list.length; i++) {
+      const k = key(list[i]);
+      if (k[0] < bk[0] || (k[0] === bk[0] && k[1] < bk[1])) { best = list[i]; bk = k; }
+    }
+    return best;
+  }
+  const sortedKeys = (o) => Object.keys(o).sort();
+
+  class Composer {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null } = {}) {
+      this.seed = seed !== null && seed !== undefined ? seed : D.freshSeed();
+      this.r = new PyRandom(this.seed);
+      this.style = style; this.energy = energy; this.drift = drift;
+      this.mood = mood || null;
+      this.tonic = this.r.randrange(12);
+      this.song = null;
+      this.section = null;
+      this.barInSection = 0;
+      this.sectionsDone = 0;
+      this.songsDone = 0;
+      this.voicing = [];
+      this.tempo = this.pickTempo();
+      this.tempoTarget = this.tempo;
+      this.skip = false;
+      this.prev = null;
+      this.pendingTonic = null;
+      this.lastLead = null;
+      this.key = new Set(range(12));
+      this.pushed = false;
+      this.fret = 3;
+      this.rain = 0.0;
+      this.dust = 0.7;
+      this.air = {};
+    }
+
+    get moodset() { return this.mood && has(MOODS, this.mood) ? MOODS[this.mood] : NO_MOOD; }
+
+    pickTempo() {
+      const lo = 72 + this.style * 22, hi = 84 + this.style * 26;
+      return pyRound((this.r.uniform(lo, hi) + this.energy * 4) * this.moodset.tempo, 1);
+    }
+
+    driftStep() {
+      this.style = Math.min(1.0, Math.max(0.0, this.style + this.r.gauss(0, 0.05)));
+      this.energy = Math.min(1.0, Math.max(0.05, this.energy + this.r.gauss(0, 0.06)));
+    }
+
+    newSong() {
+      const r = this.r, st = this.style, e = this.energy, m = this.moodset;
+      const eArr = e > 0.12 ? Math.min(1.0, Math.max(0.0, e + m.lean)) : e;
+      if (this.pendingTonic !== null) { this.tonic = this.pendingTonic; this.pendingTonic = null; }
+      if (this.song !== null) this.tempoTarget = this.pickTempo();
+      const w = familyWeights(st);
+      const family = r.choices(Object.keys(w), Object.values(w));
+      const last = this.song ? this.song.prog : null;
+      let options = FAMILIES[family].filter((p) => p[1] !== last && (p.length < 3 || m.major >= 0.75));
+      if (!options.length) options = FAMILIES[family].slice(0, 1);
+      const lean = (p) => Math.pow(p[0] === "major" ? m.major / 0.5 : (1 - m.major) / 0.5, 2);
+      const chosen = r.choices(options, options.map((p) => lean(p) + 1e-6));
+      const mode = chosen[0];
+      let prog = chosen[1];
+      if (Object.keys(m.colour).length) prog = prog.map(([d, q]) => [d, r.random() < 0.5 ? get(m.colour, q, q) : q]);
+      const tonic = mode === "major" ? this.tonic : (this.tonic + 9) % 12;
+      const fits = (table) => {
+        const out = {};
+        for (const [k, [lo, hi]] of Object.entries(table)) if (lo <= st && st <= hi) out[k] = get(WEIGHT, k, 1.0) * get(m.band, k, 1.0);
+        return out;
+      };
+      const pick = (d) => { const ks = sortedKeys(d); return r.choices(ks, ks.map((k) => d[k])); };
+      const nonEmpty = (o, alt) => (Object.keys(o).length ? o : alt);
+      let leads = fits(LEADS);
+      if (!Object.keys(leads).length) leads = { lead: 1.0 };
+      const without = (o, x) => { const c = {}; for (const k in o) if (k !== x) c[k] = o[k]; return c; };
+      const leadA = pick(nonEmpty(without(leads, this.lastLead), leads));
+      const leadB = pick(nonEmpty(without(leads, leadA), leads));
+      this.lastLead = leadA;
+      const comps = fits(COMPS);
+      if (leadA === "guitar" || leadB === "guitar") { delete comps.pick; delete comps.strum; }
+      if (leadA === "organ" || leadB === "organ") delete comps.organ;
+      const comp = Object.keys(comps).length ? pick(comps) : st > 0.5 ? "poly" : "felt";
+      let rhythm;
+      if (comp === "poly") rhythm = eArr > 0.5 ? r.choice(["whole", "332"]) : "whole";
+      else rhythm = eArr >= 0.35 ? r.choice(["whole", "and3", "and2", "push", "push"]) : "whole";
+      const feel = st < 0.35 ? "lofi" : st < 0.7 ? "chill" : "synth";
+      const kit = this.makeKit(feel, eArr);
+      const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]) };
+      const phrases = this.makePhrases(tonic, mode, prog);
+      const song = { family, mode, prog, style: st, energy: e, mood: this.mood, comp, rhythm, kit, bass,
+        leads: [leadA, leadB], phrases, plan: [], pick: r.choice(PICKS) };
+
+      const sec = (kind, bars, { drums = false, tune = null, ooh = 0.0, arp = 0.0, hats = false } = {}) => {
+        const lead = tune === "B" ? leadB : leadA;
+        const s = { family, mode, prog, bars, kind, comp, leadInst: lead, drums: drums && e > 0.12, melody: tune !== null,
+          tune, hats: hats && e > 0.3, leadsTo: null };
+        s.ooh = (st > 0.3 || m.voices > 1.2) && r.random() < ooh * m.voices;
+        s.arp = st > 0.45 && eArr > 0.25 && r.random() < arp * m.arp;
+        return s;
+      };
+      const plan = [sec("intro", 4, { hats: true })];
+      if (e > 0.12) {
+        plan.push(sec("groove", 8, { drums: true, tune: "A", arp: 0.3 }));
+        if (r.random() < 0.75) {
+          const tune = r.choice(["B", "B", "B", null]);
+          plan.push(sec("groove", 8, { drums: true, tune, ooh: 0.3, arp: 0.4 }));
+        }
+        { const bars = r.choice([4, 8]), tune = r.choice(["A", "B", null]), hats = r.random() < 0.5;
+          plan.push(sec("breakdown", bars, { tune, ooh: 0.5, hats })); }
+        { const bars = r.choice([8, 8, 16]);
+          plan.push(sec("lift", bars, { drums: true, tune: "A", ooh: 0.3, arp: 0.3 + st * 0.5 })); }
+      } else {
+        plan.push(sec("breakdown", 8, { tune: "A", ooh: 0.5 }), sec("breakdown", 8, { ooh: 0.5 }), sec("breakdown", 8, { tune: "B", ooh: 0.5 }));
+      }
+      plan.push(sec("outro", 4, { hats: true }));
+      if (r.random() < 0.6) plan[plan.length - 1].leadsTo = (this.tonic + r.choice([5, 7])) % 12;
+      song.plan = plan;
+      this.songsDone += 1;
+      return song;
+    }
+
+    newSection() {
+      const r = this.r;
+      if (this.drift) this.driftStep();
+      this.prev = this.section;
+      let song = this.song;
+      if (song !== null && !this.skip && song.plan.length && (Math.abs(this.style - song.style) > 0.15
+        || Math.abs(this.energy - song.energy) > 0.2 || this.mood !== song.mood)) {
+        if (this.section.kind === "outro") song.plan = [];
+        else { song.plan = song.plan.slice(-1); song.plan[0].leadsTo = null; }
+      }
+      if (song === null || !song.plan.length || this.skip) this.song = song = this.newSong();
+      const sec = song.plan.shift();
+      if (sec.leadsTo !== null) this.pendingTonic = sec.leadsTo;
+      const m = this.moodset;
+      if (m.showers !== null) {
+        const [chance, lo, hi] = m.showers;
+        this.rain = r.random() < chance ? r.uniform(lo, hi) : 0.0;
+      } else if (this.rain > 0.05) {
+        this.rain = r.random() < 0.55 ? 0.0 : Math.min(0.6, this.rain + r.uniform(-0.1, 0.1));
+      } else if (r.random() < 0.15 * (1.2 - this.style)) {
+        this.rain = r.uniform(0.25, 0.5);
+      }
+      this.dust = Math.min(1.3, Math.max(0.3, this.dust + r.gauss(0, 0.25)));
+      const air = {};
+      for (const [k, v] of Object.entries(m.air)) air[k] = v * r.uniform(0.7, 1.15);
+      this.air = air;
+      this.sectionsDone += 1;
+      this.pushed = false;
+      return sec;
+    }
+
+    makeKit(feel, e) {
+      const r = this.r;
+      if (e === undefined || e === null) e = this.energy;
+      let kit;
+      if (feel === "lofi") {
+        kit = { kick: r.choice(KICKS[e < 0.4 ? "soft" : "lofi"]), kick_vel: 0.85, late: 0.012 };
+        kit.back = e < 0.4 && r.random() < 0.6 ? "rim" : "snare";
+        kit.back_vel = 0.68;
+        kit.hat = r.choice(e < 0.3 ? ["4", "off"] : e > 0.75 ? ["16", "8+"] : ["8", "8", "off", "8+", "skip"]);
+        kit.hat_inst = "hat";
+        kit.ghost = e > 0.45 ? r.choice([[], [3.75], [1.75], [2.25]]) : [];
+      } else if (feel === "chill") {
+        kit = { kick: r.choice(e < 0.4 ? KICKS.chill.slice(0, 1) : KICKS.chill), kick_vel: 0.7, late: 0.004, back: "rim", back_vel: 0.5 };
+        kit.hat = r.choice(e < 0.5 ? ["8", "off"] : ["16", "8", "8+"]);
+        kit.hat_inst = "shaker"; kit.ghost = [];
+      } else {
+        kit = { kick: r.choice(e > 0.6 ? KICKS.four : KICKS.synth), kick_vel: 0.95, late: 0.0, back: "snare", back_vel: 0.7 };
+        kit.hat = r.choice(e < 0.8 ? ["off", "8"] : ["16", "off"]);
+        kit.hat_inst = "hat"; kit.ghost = [];
+      }
+      kit.turn = r.choice(e > 0.5 ? ["pickup", "drop", "fill"] : ["pickup", "drop"]);
+      const soft = 0.7 + 0.3 * Math.min(1.0, Math.max(0.0, (e - 0.12) / 0.33));
+      if (e < 0.3 && kit.back === "snare") { kit.back = "rim"; kit.back_vel = Math.min(kit.back_vel, 0.6); }
+      kit.kick_vel = kit.kick_vel * Math.pow(soft, 0.5);
+      kit.back_vel = kit.back_vel * soft;
+      kit.soft = soft;
+      return kit;
+    }
+
+    makePhrases(tonic, mode, prog) {
+      const r = this.r, st = this.style, e = this.energy;
+      const steps = st < 0.7 ? (mode === "major" ? [0, 2, 4, 7, 9] : [0, 3, 5, 7, 10]) : mode === "major" ? MAJOR : MINOR;
+      const scale = new Set(steps.map((x) => (tonic + x) % 12));
+      const lo = 59, hi = 72;
+
+      const bar = (cell, moves, chord, anchor) => {
+        const root = tonic + chord[0], quality = chord[1];
+        const q = QUALITY[quality];
+        const basic = new Set(q.slice(0, 4).map((x) => (root + x) % 12));
+        const avoid = new Set([...basic].map((p) => (p + 1) % 12).filter((p) => !basic.has(p)));
+        if (quality === "maj7" || quality === "maj9") avoid.add(root % 12);
+        const colour = new Set((q.length > 3 ? q.slice(1) : q).map((x) => (root + x) % 12).filter((p) => !avoid.has(p)));
+        const span = []; for (let n = lo; n <= hi; n++) span.push(n);
+        const targets = span.filter((n) => colour.has(n % 12));
+        const passing = span.filter((n) => scale.has(n % 12) || colour.has(n % 12));
+        const steady = passing.filter((n) => !avoid.has(n % 12));
+        const out = [];
+        let pitch = anchor;
+        const len = Math.min(cell.length, moves.length);
+        for (let k = 0; k < len; k++) {
+          const [b, length] = cell[k], move = moves[k];
+          const pool = length >= 1 || b % 1 === 0 ? steady : passing;
+          const idx = minBy(range(pool.length), (j) => [Math.abs(pool[j] - pitch), pool[j]]);
+          let note = pool[Math.max(0, Math.min(pool.length - 1, idx + move))];
+          if (k === 0 || length >= 1.5) {
+            const nn = note;
+            const cands = targets.filter((n) => n !== pitch || !out.length);
+            note = minBy(cands.length ? cands : targets, (n) => [Math.abs(n - nn), -n * move]);
+          }
+          if (out.length > 1 && out[out.length - 1][2] === out[out.length - 2][2] && out[out.length - 2][2] === note) {
+            const nn = note;
+            note = minBy(pool.filter((n) => n !== nn), (n) => [Math.abs(n - nn), -n * move]);
+          }
+          const loud = k === 0 ? 0.68 : length >= 1.5 ? 0.63 : 0.55;
+          out.push([b, length, note, loud + r.uniform(-0.03, 0.03)]);
+          pitch = note;
+        }
+        return [out, pitch];
+      };
+
+      const used = [];
+      const phrase = (home, sparse) => {
+        const said = r.choice((sparse ? ANSWERS : STATEMENTS).filter((c) => !used.includes(c)));
+        used.push(said);
+        const shapeName = r.choice(sortedKeys(SHAPES));
+        const shape = [0].concat(r.sample(SHAPES[shapeName], 5).slice(0, said.length - 1));
+        const reply = r.choice(sparse ? ENDINGS : ANSWERS);
+        const down = [r.choice([-1, 1]), -1, -1];
+        const [b1, p1] = bar(said, shape, prog[0], home);
+        const [b2] = bar(reply, down, prog[1], p1);
+        const again = b1[0][2] + r.choice([-2, 0, 0, 2]);
+        const [b3, p3] = bar(said, shape, prog[2], again);
+        const ends = r.sample(ENDINGS, 2);
+        let [b4] = bar(ends[0], [-1, -1], prog[3], p3);
+        const [b4b] = bar(ends[1], [1, 1], prog[3], p3);
+        if (sparse || r.random() < 0.35) b4 = [];
+        return [[b1, b2, b3, b4], [b1, b2, b3, b4b]];
+      };
+      const sparse = e < 0.3;
+      const home = r.randint(63, 68);
+      const [a, a2] = phrase(home, sparse);
+      const [b, b2] = phrase(home + r.choice([-4, -3, 3, 4]), sparse);
+      return { A: a, A2: a2, B: b, B2: b2 };
+    }
+
+    nextBar() {
+      if (this.section === null || this.barInSection >= this.section.bars || this.skip) {
+        this.section = this.newSection(); this.barInSection = 0; this.skip = false;
+      }
+      const s = this.section, i = this.barInSection, song = this.song;
+      this.barInSection += 1;
+      const tonic = s.mode === "major" ? this.tonic : (this.tonic + 9) % 12;
+      const last = i === s.bars - 1;
+      const chordAt = (k) => {
+        if (s.leadsTo !== null && k === s.bars - 1) return [s.leadsTo + 7, "7"];
+        const [degree, quality] = s.prog[k % s.prog.length];
+        return [tonic + degree, quality];
+      };
+      const [root, quality] = chordAt(i);
+      this.key = new Set((s.mode === "major" ? MAJOR : MINOR).map((x) => (tonic + x) % 12));
+      const nxt = !last ? chordAt(i + 1) : song.plan.length ? [tonic + s.prog[0][0], s.prog[0][1]] : null;
+      const step = Math.max(-1.5, Math.min(1.5, this.tempoTarget - this.tempo));
+      this.tempo = pyRound(this.tempo + step, 1);
+      const beat = 60.0 / this.tempo;
+      const p = this.prev;
+      const st = this.style, e = this.energy, r = this.r;
+      const swing = 0.09 * Math.max(0.0, 1 - st / 0.55);
+      let evs = [];
+
+      const at = (b, late = 0.0, loose = 0.002) => {
+        const whole = Math.floor(b);
+        let frac = b - whole;
+        frac = frac <= 0.5 ? (frac * (0.5 + swing)) / 0.5 : 0.5 + swing + ((frac - 0.5) * (0.5 - swing)) / 0.5;
+        return Math.max(0.0, (whole + frac) * beat + late + r.gauss(0, loose) * (1 - st * 0.7));
+      };
+
+      const tones = QUALITY[quality].map((q) => root + q);
+      const voicing = this.voice(tones, root, quality).slice();
+      let fade = 1.0;
+      if (s.kind === "intro") fade = this.songsDone === 1 ? Math.min(1.0, (i + 1) / 4) : Math.min(1.0, 0.7 + 0.15 * i);
+      else if (s.kind === "outro") fade = 1.0 - 0.1 * i;
+      const full = s.kind === "groove" || s.kind === "lift";
+      if (s.comp === "pick" || s.comp === "strum") {
+        evs = evs.concat(this.guitarPart(at, beat, voicing, s.comp, full ? e : Math.min(e, 0.3), fade, root, quality));
+      } else {
+        const rhythm = full ? song.rhythm : "whole";
+        const hits = { whole: [0.0], and3: [0.0, 2.5], and2: [0.0, 1.5], 332: [0.0, 1.5, 3.0], push: this.pushed ? [2.0] : [0.0] }[rhythm];
+        const plays = hits.map((hb, k) => [hb, (k + 1 < hits.length ? hits[k + 1] : 4.0) - hb, voicing, k === 0 ? 1.0 : 0.85]);
+        this.pushed = false;
+        if (rhythm === "push" && i % 2 === 0 && !last && nxt) {
+          const lp = plays[plays.length - 1];
+          plays[plays.length - 1] = [lp[0], 3.5 - lp[0], voicing, lp[3]];
+          const ahead = this.voice(QUALITY[nxt[1]].map((q) => nxt[0] + q), nxt[0], nxt[1]).slice();
+          plays.push([3.5, 2.4, ahead, 0.9]);
+          this.pushed = true;
+        }
+        const roll = s.comp === "felt" ? 0.010 : 0.003;
+        for (const [hb, length, notes, weight] of plays) {
+          const t0 = at(hb, 0.0, 0.002);
+          notes.forEach((note, n) => {
+            evs.push(ev(t0 + n * roll, s.comp, note, length * beat * 0.98,
+              (0.5 + 0.03 * n + r.uniform(-0.03, 0.03)) * fade * weight, (n - 1.5) * 0.15));
+          });
+        }
+      }
+      if (s.ooh) {
+        [voicing[1], voicing[voicing.length - 1]].forEach((note, n) => {
+          evs.push(ev(0.05 * n, "ooh", note, 4 * beat, 0.3 * fade * (p === null || p.ooh ? 1.0 : Math.min(1.0, 0.4 + 0.3 * i)), (n - 0.5) * 0.8));
+        });
+      }
+      if (st > 0.25 || e < 0.2) {
+        (st > 0.6 ? voicing.slice(0, 4) : [voicing[0], voicing[2]]).forEach((note, n) => {
+          evs.push(ev(0.0, "pad", note, 4 * beat, 0.42 * fade * (0.5 + st * 0.7), (n - 1.5) * 0.4));
+        });
+      }
+      const kicks = song.kit.kick[i % 2];
+      if (e > 0.08 && !(s.kind === "intro" && i < 2)) evs = evs.concat(this.bassline(at, beat, s, kicks, root, nxt, tonic, full));
+      if (e > 0.12 && (s.drums || s.hats)) {
+        let kit = this.drums(at, i, s, kicks, !s.drums);
+        if (s.drums && p !== null && !p.drums && i === 0) kit = kit.map((d) => ev(d.t, d.inst, d.note, d.dur, d.vel * 0.8, d.pan));
+        evs = evs.concat(kit);
+      }
+      if (s.tune && e > 0.05 && !(s.kind === "breakdown" && last)) {
+        const newVoice = p === null || !p.melody || p.leadInst !== s.leadInst;
+        const lf = newVoice ? Math.min(1.0, 0.75 + 0.25 * i) : 1.0;
+        for (const [b, length, note, loud] of song.phrases[s.tune + (Math.floor(i / 4) % 2 ? "2" : "")][i % 4]) {
+          const t = at(b, 0.012 * (1 - st), 0.003);
+          evs.push(ev(t, s.leadInst, note, length * beat * 0.95, (loud + r.uniform(-0.02, 0.02)) * lf, 0.12));
+        }
+      }
+      if (s.arp) {
+        const af = p === null || p.arp ? 1.0 : Math.min(1.0, 0.4 + 0.3 * i);
+        evs = evs.concat(this.arp(beat, voicing, e).map((a) => ev(a.t, a.inst, a.note, a.dur, a.vel * af * fade, a.pan)));
+      }
+      const band = s.tune && e > 0.05 ? [NAMES[s.leadInst]] : [];
+      if (!band.includes(NAMES[s.comp])) band.push(NAMES[s.comp]);
+      if (s.ooh) band.push("voices");
+      if (s.arp) band.push("arpeggio");
+      if (this.rain > 0.05) band.push("rain");
+      for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
+      const label = `${styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${pyRound(this.tempo)} BPM · ` +
+        `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
+      const ms = this.moodset;
+      return { events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, label, section: s.kind,
+        texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
+          wind: get(this.air, "wind", 0.0), waves: get(this.air, "waves", 0.0), tone: ms.tone, room: ms.room } };
+    }
+
+    bassline(at, beat, s, kicks, root, nxt, tonic, full) {
+      const st = this.style, e = this.energy, song = this.song;
+      const low = (n) => 36 + (n % 12) - (36 + (n % 12) > 43 ? 12 : 0);
+      const base = low(root);
+      if (st > 0.7 && e > 0.35 && full) {
+        return range(8).map((k) => ev(at(k * 0.5, 0.0, 0.001), "bass", base + (k % 4 === 3 && e > 0.7 ? 12 : 0), beat * 0.42,
+          0.75 + 0.1 * (k % 2 === 0 ? 1 : 0)));
+      }
+      if (!full || e <= 0.3) return [ev(at(0, 0.0, 0.002), "bass", base, beat * (full ? 3.0 : 3.5), 0.75)];
+      const hits = [[0.0, base]];
+      kicks.filter((k) => k >= 1.5).slice(0, 2).forEach((k, n) => {
+        const alt = song.bass.alt[n];
+        hits.push([k, alt === 12 && base <= 38 ? base + 12 : alt === 7 ? (base + 7 <= 43 ? base + 7 : base - 5) : base]);
+      });
+      const walk = song.bass.walk && e > 0.35 && nxt !== null && low(nxt[0]) !== base && hits[hits.length - 1][0] < 3.25;
+      if (walk) {
+        const scale = new Set((s.mode === "major" ? MAJOR : MINOR).map((x) => (tonic + x) % 12));
+        const goal = low(nxt[0]);
+        const ways = song.bass.from === "below" ? [-2, -1, 2, 1] : [2, 1, -2, -1];
+        const d = ways.find((d) => scale.has(mod(goal + d, 12)));
+        hits.push([3.5, d !== undefined ? goal + d : goal - 1]);
+      }
+      return hits.map(([b, note], n) => {
+        const until = n + 1 < hits.length ? hits[n + 1][0] : 4.0;
+        const stepping = walk && n === hits.length - 1;
+        return ev(at(b, 0.0, 0.002), "bass", note, Math.min(until - b, 2.5) * beat * (stepping ? 0.85 : 0.92),
+          n === 0 ? 0.85 : stepping ? 0.55 : 0.7);
+      });
+    }
+
+    guitarPart(at, beat, voicing, how, e, fade, root, quality) {
+      const r = this.r, out = [];
+      let shapes = guitarShapes(root % 12, quality);
+      if (!shapes.length) shapes = [[0, voicing.slice().sort(numeric)]];
+      const [pos, shape] = minBy(shapes.slice(0, 5).map((ps, k) => [ps, k]), ([ps, k]) => [k * 0.6 + Math.abs(ps[0] - this.fret) * 0.5, 0])[0];
+      this.fret = pos;
+      const strings = shape.slice(1), low = shape[0];
+      if (how === "pick") {
+        const four = [low, strings[strings.length - 3], strings[strings.length - 2], strings[strings.length - 1]];
+        this.song.pick.forEach((which, k) => {
+          if (which === null || (e < 0.35 && k % 2)) return;
+          const t = at(k * 0.5, 0.0, 0.004);
+          out.push(ev(t, "guitar", four[which], beat * 1.4, (k % 4 === 0 ? 0.55 : 0.4) * fade * (0.95 + r.random() * 0.1), -0.2 + 0.1 * (k % 4)));
+        });
+      } else {
+        const hits = e > 0.45 ? [[0, 1], [1.5, -1], [2.5, 1], [3, -1]] : [[0, 1], [2, 1]];
+        for (const [b, way] of hits) {
+          const notes = way > 0 ? [low].concat(strings) : strings.slice().reverse().slice(0, 3);
+          const t0 = at(b, 0.0, 0.004);
+          notes.forEach((note, n) => {
+            out.push(ev(t0 + n * (way > 0 ? 0.011 : 0.008), "guitar", note, beat * 1.2, (way > 0 ? 0.42 : 0.28) * fade * (0.95 + r.random() * 0.1), 0.15));
+          });
+        }
+      }
+      return out;
+    }
+
+    voice(tones, root, quality) {
+      let shape = has(VOICING, quality) ? VOICING[quality] : null;
+      if ((quality === "m7" || quality === "m9") && !this.key.has((root + 2) % 12)) shape = [0, 3, 7, 10];
+      const pcs = shape ? sortedSet(shape.map((i) => (root + i) % 12)) : sortedSet(tones.map((t) => t % 12));
+      const center = this.voicing.length ? this.voicing.reduce((a, b) => a + b, 0) / this.voicing.length : 58;
+      let best = null, bestScore = 1e9;
+      for (let k = 0; k < pcs.length; k++) {
+        const order = pcs.slice(k).concat(pcs.slice(0, k));
+        for (let base = 45; base < 66; base++) {
+          if (base % 12 !== order[0]) continue;
+          const stack = [base];
+          for (const pc of order.slice(1)) {
+            let n = stack[stack.length - 1] + 1;
+            while (n % 12 !== pc) n++;
+            stack.push(n);
+          }
+          let semi = false;
+          for (let g = 1; g < stack.length; g++) if (stack[g] - stack[g - 1] === 1) semi = true;
+          if (stack[0] < 50 || stack[stack.length - 1] > 74 || semi) continue;
+          const mean = stack.reduce((a, b) => a + b, 0) / stack.length;
+          const score = Math.abs(mean - center) + Math.abs(mean - 59) * 0.35 + (stack[stack.length - 1] - stack[0]) * 0.05;
+          if (score < bestScore) { best = stack; bestScore = score; }
+        }
+      }
+      this.voicing = best || pcs.map((p) => 60 + p).sort(numeric);
+      return this.voicing;
+    }
+
+    drums(at, i, s, kicks, onlyHats = false) {
+      const r = this.r, e = this.energy, kit = this.song.kit, out = [];
+      const last = i === s.bars - 1;
+      const turn = last ? "drop" : i % 4 === 3 && (i % 8 === 7 || e > 0.6) ? kit.turn : null;
+      const hats = HATS[kit.hat].filter(([b]) => !(turn === "drop" && b >= 3));
+      if (onlyHats) {
+        if ((s.kind === "intro" && i < s.bars - 2) || (s.kind === "outro" && i >= 2)) return [];
+        return hats.filter(([b]) => !(last && b >= 3)).map(([b, v]) => ev(at(b, 0.0, 0.004), kit.hat_inst, 60, 0.25, v * 0.6 * kit.soft));
+      }
+      kicks.forEach((b, n) => {
+        if (!(turn === "drop" && b >= 2.5)) out.push(ev(at(b, 0.0, 0.0015), "kick", 60, 0.25, kit.kick_vel * (n === 0 ? 1.0 : 0.85)));
+      });
+      for (const b of [1, 3]) out.push(ev(at(b, kit.late, 0.002), kit.back, 60, 0.25, kit.back_vel));
+      for (const b of kit.ghost) if (turn === null) out.push(ev(at(b, 0.0, 0.003), "snare", 60, 0.25, 0.2));
+      if (turn === "pickup") {
+        if (!kicks.includes(3.5)) out.push(ev(at(3.5, 0.0, 0.0015), "kick", 60, 0.25, kit.kick_vel * 0.7));
+        out.push(ev(at(3.75, 0.0, 0.003), kit.back, 60, 0.25, kit.back_vel * 0.35));
+      } else if (turn === "fill") {
+        for (const [b, v] of [[3.5, 0.28], [3.75, 0.4]]) out.push(ev(at(b, 0.0, 0.003), "snare", 60, 0.25, v));
+      }
+      for (const [b, v] of hats) {
+        const t = at(b, 0.0, 0.004);
+        out.push(ev(t, kit.hat_inst, 60, 0.25, v * kit.soft * (0.95 + r.random() * 0.1)));
+      }
+      return out;
+    }
+
+    arp(beat, voicing, e) {
+      const notes = voicing.slice().sort(numeric);
+      const step = e > 0.6 ? 0.25 : 0.5;
+      const pattern = notes.concat(notes.slice(1, -1).reverse());
+      return range(Math.trunc(4 / step)).map((k) => ev(k * step * beat, "arp", pattern[k % pattern.length], step * beat * 0.8, 0.3, 0.35 * (k % 2 ? 1 : -1)));
+    }
+  }
+
+  Object.assign(D, { NOTE_NAMES, MAJOR, MINOR, QUALITY, FAMILIES, VOICING, TUNING, guitarShapes, LEADS, COMPS, WEIGHT, NAMES,
+    PRESETS, MOODS, NO_MOOD, KICKS, HATS, midiHz, familyWeights, styleName, Composer });
+})(globalThis.DUSK = globalThis.DUSK || {});

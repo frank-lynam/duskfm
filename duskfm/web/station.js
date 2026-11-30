@@ -1,0 +1,39 @@
+/* A station: a composer and its engine with the dials as live settings. The page's worker and the Node runner
+   both drive one of these, so the browser, the command line and housefm play the same thing. */
+(function (D) {
+  "use strict";
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v)));
+
+  class Station {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, rain = 0.0, boost = 0.0 } = {}) {
+      this.comp = new D.Composer({ seed, style: clamp(style, 0, 1), energy: clamp(energy, 0, 1), drift: !!drift,
+        mood: D.MOODS[mood] ? mood : null });
+      this.eng = new D.Engine(this.comp, { rain: clamp(rain, 0, 1), boost: clamp(boost, 0, 18) });
+    }
+    /* style, energy, drift, mood ("" or null for none), rain, boost, preset, next. A new mood or preset starts a new
+       song at the next bar. Returns whether what's already rendered ought to be thrown away (a new song). */
+    set(s) {
+      const c = this.comp;
+      let fresh = false;
+      if (s.mood !== undefined && (s.mood || null) !== c.mood && (s.mood in D.MOODS || !s.mood)) {
+        c.mood = s.mood || null; c.skip = true; fresh = true;
+      }
+      if (s.preset in D.PRESETS) { [c.style, c.energy] = D.PRESETS[s.preset]; c.skip = true; fresh = true; }
+      if (s.style !== undefined && s.style !== null) c.style = clamp(s.style, 0, 1);
+      if (s.energy !== undefined && s.energy !== null) c.energy = clamp(s.energy, 0, 1);
+      if (s.drift !== undefined && s.drift !== null) c.drift = !!s.drift;
+      if (s.rain !== undefined && s.rain !== null) this.eng.rain = clamp(s.rain, 0, 1);
+      if (s.boost !== undefined && s.boost !== null) this.eng.boost = clamp(s.boost, 0, 18);
+      if (s.next) { c.skip = true; fresh = true; }
+      return fresh;
+    }
+    bar() { return this.eng.renderBar(); }
+    state() {
+      const c = this.comp, e = this.eng;
+      return { seed: c.seed, style: c.style, energy: c.energy, drift: c.drift, mood: c.mood, rain: e.rain, boost: e.boost,
+        tempo: c.tempo, label: e.label, section: e.section, name: D.styleName(c.style, c.energy) };
+    }
+  }
+  D.Station = Station;
+  D.VERSION = "1.0.0";
+})(globalThis.DUSK = globalThis.DUSK || {});
