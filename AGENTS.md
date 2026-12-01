@@ -22,6 +22,9 @@
   `PyRandom`, in the order the Python composer made them (`tests/golden.json` holds the Python version's output;
   changing a call's order changes every seed, so do it only on purpose, and regenerate the fixture saying why).
   Sound noise comes from the seeded `Noise`.
+- **Sheen 0 is duskfm as it was**, bit for bit (`tests/sheen0.json`: the 1.0.0 engine's output). Everything sheen adds
+  (the air shelf, widener, sub, density, the sway, the singer) is scaled by it and skipped at 0, and the composer
+  draws no extra random numbers at 0: keep it that way, or every saved seed changes.
 - **Faster than real time, with room to spare** (a phone has to keep up): about 8-10x under Node here. A new sound
   that's slow (a sum of sines per sample, a direct convolution) belongs in a table, a recurrence or an FFT.
 - **Levels:** the engine levels itself to about -18 dBFS; `Master` does the boost (compression and a soft

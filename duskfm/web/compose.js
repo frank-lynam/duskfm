@@ -119,7 +119,7 @@
   const WEIGHT = { felt: 3.0, organ: 0.8 };
   const NAMES = {
     felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead",
-    pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio",
+    pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio", voice: "singer",
   };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
 
@@ -209,11 +209,12 @@
   const sortedKeys = (o) => Object.keys(o).sort();
 
   class Composer {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null } = {}) {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = 0.0 } = {}) {
       this.seed = seed !== null && seed !== undefined ? seed : D.freshSeed();
       this.r = new PyRandom(this.seed);
       this.style = style; this.energy = energy; this.drift = drift;
       this.mood = mood || null;
+      this.sheen = sheen;                     // 0 dusty (as it always was) .. 1 the polished, airy, wide sound
       this.tonic = this.r.randrange(12);
       this.song = null;
       this.section = null;
@@ -270,7 +271,9 @@
       };
       const pick = (d) => { const ks = sortedKeys(d); return r.choices(ks, ks.map((k) => d[k])); };
       const nonEmpty = (o, alt) => (Object.keys(o).length ? o : alt);
-      let leads = fits(LEADS);
+      const sh = this.sheen;
+      let leads = fits(sh > 0 ? { ...LEADS, voice: [0.15, 0.85] } : LEADS);
+      if (sh > 0 && leads.voice !== undefined) leads.voice *= 2.5 * sh;
       if (!Object.keys(leads).length) leads = { lead: 1.0 };
       const without = (o, x) => { const c = {}; for (const k in o) if (k !== x) c[k] = o[k]; return c; };
       const leadA = pick(nonEmpty(without(leads, this.lastLead), leads));
@@ -284,10 +287,11 @@
       if (comp === "poly") rhythm = eArr > 0.5 ? r.choice(["whole", "332"]) : "whole";
       else rhythm = eArr >= 0.35 ? r.choice(["whole", "and3", "and2", "push", "push"]) : "whole";
       const feel = st < 0.35 ? "lofi" : st < 0.7 ? "chill" : "synth";
+      const vamp = sh > 0 && r.random() < 0.7 * sh;     // with sheen, most songs sway between two chords
       const kit = this.makeKit(feel, eArr);
       const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]) };
-      const phrases = this.makePhrases(tonic, mode, prog);
-      const song = { family, mode, prog, style: st, energy: e, mood: this.mood, comp, rhythm, kit, bass,
+      const phrases = this.makePhrases(tonic, mode, vamp ? [prog[0], prog[0], prog[1], prog[1]] : prog);
+      const song = { family, mode, prog, vamp, sheen: sh, style: st, energy: e, mood: this.mood, comp, rhythm, kit, bass,
         leads: [leadA, leadB], phrases, plan: [], pick: r.choice(PICKS) };
 
       const sec = (kind, bars, { drums = false, tune = null, ooh = 0.0, arp = 0.0, hats = false } = {}) => {
@@ -325,7 +329,7 @@
       this.prev = this.section;
       let song = this.song;
       if (song !== null && !this.skip && song.plan.length && (Math.abs(this.style - song.style) > 0.15
-        || Math.abs(this.energy - song.energy) > 0.2 || this.mood !== song.mood)) {
+        || Math.abs(this.energy - song.energy) > 0.2 || this.mood !== song.mood || Math.abs(this.sheen - song.sheen) > 0.3)) {
         if (this.section.kind === "outro") song.plan = [];
         else { song.plan = song.plan.slice(-1); song.plan[0].leadsTo = null; }
       }
@@ -455,7 +459,7 @@
       const last = i === s.bars - 1;
       const chordAt = (k) => {
         if (s.leadsTo !== null && k === s.bars - 1) return [s.leadsTo + 7, "7"];
-        const [degree, quality] = s.prog[k % s.prog.length];
+        const [degree, quality] = song.vamp ? s.prog[Math.floor(k / 2) % 2] : s.prog[k % s.prog.length];
         return [tonic + degree, quality];
       };
       const [root, quality] = chordAt(i);
@@ -501,7 +505,7 @@
           const t0 = at(hb, 0.0, 0.002);
           notes.forEach((note, n) => {
             evs.push(ev(t0 + n * roll, s.comp, note, length * beat * 0.98,
-              (0.5 + 0.03 * n + r.uniform(-0.03, 0.03)) * fade * weight, (n - 1.5) * 0.15));
+              (0.5 + 0.03 * n + r.uniform(-0.03, 0.03)) * fade * weight, (n - 1.5) * (0.15 + 0.25 * this.sheen)));
           });
         }
       }
@@ -527,7 +531,8 @@
         const lf = newVoice ? Math.min(1.0, 0.75 + 0.25 * i) : 1.0;
         for (const [b, length, note, loud] of song.phrases[s.tune + (Math.floor(i / 4) % 2 ? "2" : "")][i % 4]) {
           const t = at(b, 0.012 * (1 - st), 0.003);
-          evs.push(ev(t, s.leadInst, note, length * beat * 0.95, (loud + r.uniform(-0.02, 0.02)) * lf, 0.12));
+          const up = s.leadInst === "voice" ? 12 : 0;      // she sings an octave up, where a soprano's voice floats
+          evs.push(ev(t, s.leadInst, note + up, length * beat * 0.95, (loud + r.uniform(-0.02, 0.02)) * lf, 0.12));
         }
       }
       if (s.arp) {
@@ -543,7 +548,7 @@
       const label = `${styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${pyRound(this.tempo)} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
-      return { events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, label, section: s.kind,
+      return { events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
         texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
           wind: get(this.air, "wind", 0.0), waves: get(this.air, "waves", 0.0), tone: ms.tone, room: ms.room } };
     }
@@ -556,9 +561,10 @@
         return range(8).map((k) => ev(at(k * 0.5, 0.0, 0.001), "bass", base + (k % 4 === 3 && e > 0.7 ? 12 : 0), beat * 0.42,
           0.75 + 0.1 * (k % 2 === 0 ? 1 : 0)));
       }
-      if (!full || e <= 0.3) return [ev(at(0, 0.0, 0.002), "bass", base, beat * (full ? 3.0 : 3.5), 0.75)];
+      const held = this.sheen;                                  // with sheen the bass holds on, under everything
+      if (!full || e <= 0.3) return [ev(at(0, 0.0, 0.002), "bass", base, beat * ((full ? 3.0 : 3.5) + 0.9 * held), 0.75)];
       const hits = [[0.0, base]];
-      kicks.filter((k) => k >= 1.5).slice(0, 2).forEach((k, n) => {
+      kicks.filter((k) => k >= 1.5).slice(0, held >= 0.5 ? 1 : 2).forEach((k, n) => {   // with sheen: fewer, longer notes
         const alt = song.bass.alt[n];
         hits.push([k, alt === 12 && base <= 38 ? base + 12 : alt === 7 ? (base + 7 <= 43 ? base + 7 : base - 5) : base]);
       });
@@ -573,7 +579,7 @@
       return hits.map(([b, note], n) => {
         const until = n + 1 < hits.length ? hits[n + 1][0] : 4.0;
         const stepping = walk && n === hits.length - 1;
-        return ev(at(b, 0.0, 0.002), "bass", note, Math.min(until - b, 2.5) * beat * (stepping ? 0.85 : 0.92),
+        return ev(at(b, 0.0, 0.002), "bass", note, Math.min(until - b, 2.5 + 1.5 * held) * beat * (stepping ? 0.85 : 0.92 + 0.07 * held),
           n === 0 ? 0.85 : stepping ? 0.55 : 0.7);
       });
     }

@@ -89,6 +89,8 @@
       <input type="range" id="style" min="0" max="1" step="0.01" aria-label="Style"></div>
     <div class="dial"><div class="ends"><span>ambient</span><b id="energyname"></b><span>driving</span></div>
       <input type="range" id="energy" min="0" max="1" step="0.01" aria-label="Energy"></div>
+    <div class="dial"><div class="ends"><span>dusty</span><b id="sheenname"></b><span>sheen</span></div>
+      <input type="range" id="sheen" min="0" max="1" step="0.05" aria-label="Sheen"></div>
   </section>
 
   <section class="card"><h2>Presets</h2><div class="row" id="presets"></div></section>
@@ -104,7 +106,7 @@
     <span id="seed"></span>
     <span class="row"><button id="save" hidden>Save for offline</button></span>
   </div>
-  <div class="keys">keys: ←/→ style · ↑/↓ energy · space pause · n next · m season · r rain · d drift · 1-6 presets · +/− volume</div>
+  <div class="keys">keys: ←/→ style · ↑/↓ energy · ,/. sheen · space pause · n next · m season · r rain · d drift · 1-6 presets · +/− volume</div>
 </main>
 <audio id="out" playsinline></audio>
 <!--ENGINE-->

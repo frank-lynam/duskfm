@@ -3,6 +3,7 @@
     duskfm                         lo-fi, in the terminal (the engine runs on Node.js)
     duskfm synthwave               a preset: lofi, chillhop, chillwave, synthwave, nightdrive, ambient
     duskfm --style 0.3 --energy 0.6 --drift
+    duskfm --sheen 1               polished: airy, wide, a held sub, a singer (0, the default, is dusty lo-fi)
     duskfm --boost 9 --rain 0.5    louder than the volume alone goes; a rain bed that covers voices
     duskfm --open                  the player in your browser (no Node needed)
     duskfm --page duskfm.html      the player as one file: copy it anywhere (a phone, a PC without Python) and open it
@@ -28,7 +29,7 @@ from . import __version__
 from .host import NO_NODE, SR, Station, app_files, find_node, info, page
 from .player import Player, scaled
 
-KEYS_HELP = ("keys: ←/→ style (lo-fi ↔ synthwave)  ↑/↓ energy  m mood  +/- volume  ]/[ boost  r rain  d drift  n next  "
+KEYS_HELP = ("keys: ←/→ style (lo-fi ↔ synthwave)  ↑/↓ energy  ,/. sheen  m mood  +/- volume  ]/[ boost  r rain  d drift  n next  "
              "1-6 presets  space pause  q quit")
 
 
@@ -68,6 +69,8 @@ def parse(argv):
     p.add_argument("preset", nargs="?", choices=list(presets), help="where to start (default lofi)")
     p.add_argument("--style", type=unit, help="0 lo-fi .. 0.5 chillwave .. 1 synthwave")
     p.add_argument("--energy", type=unit, help="0 ambient (no drums) .. 1 driving")
+    p.add_argument("--sheen", type=unit, default=0.0, help="0 dusty (lo-fi's dark, worn record) .. 1 polished: airy, "
+                   "wide, a held sub, denser, songs that sway between two chords, and a singer (default 0)")
     p.add_argument("--mood", choices=moods, help="a season laid over the style: " + ", ".join(moods)
                    + " (the harmony, pace, band, room and weather lean its way)")
     p.add_argument("--drift", action="store_true", help="let the style and energy wander slowly on their own")
@@ -104,6 +107,8 @@ def dial_hash(a) -> str:
         parts.append(f"mood={a.mood}")
     if a.drift:
         parts.append("drift=1")
+    if a.sheen:
+        parts.append(f"sheen={a.sheen:g}")
     if a.seed is not None:
         parts.append(f"seed={a.seed}")
     return "#" + "&".join(parts)
@@ -179,7 +184,8 @@ def socket_name() -> str:
 
 
 def station(a) -> Station:
-    return Station(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift, mood=a.mood, rain=a.rain, boost=a.boost)
+    return Station(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift, mood=a.mood, rain=a.rain, boost=a.boost,
+                   sheen=a.sheen)
 
 
 def render_file(a) -> int:
@@ -261,6 +267,10 @@ def play(a) -> int:
                 player.volume = min(1.0, player.volume + 0.05)
             elif k in ("-", "_"):
                 player.volume = max(0.0, player.volume - 0.05)
+            elif k == ".":
+                st.set(sheen=min(1.0, round(st.sheen + 0.1, 2)))
+            elif k == ",":
+                st.set(sheen=max(0.0, round(st.sheen - 0.1, 2)))
             elif k == "]":
                 st.set(boost=min(18.0, st.boost + 3))
             elif k == "[":
@@ -279,7 +289,7 @@ def play(a) -> int:
                 st.set(preset=list(presets)[int(k) - 1])
             if interactive:
                 status = (f"\r\x1b[2K{'❚❚ paused · ' if player.paused else ''}{st.label or 'tuning in…'}  "
-                          f"style {meter(st.style)}  energy {meter(st.energy)}  {st.mood or 'no mood'}  vol {round(player.volume * 100)}%"
+                          f"style {meter(st.style)}  energy {meter(st.energy)}  sheen {meter(st.sheen)}  {st.mood or 'no mood'}  vol {round(player.volume * 100)}%"
                           f"  boost +{st.boost:g} dB  rain {'off' if not st.rain else f'{st.rain:g}'}"
                           f"{'  drift' if st.drift else ''}")
                 cols = shutil.get_terminal_size((100, 24)).columns or 100
@@ -292,7 +302,7 @@ def play(a) -> int:
             keys.close()
         st.close()
     print(f"\n{'error: ' + str(player.error) if player.error else 'goodnight'} (seed {st.seed}: duskfm --seed {st.seed} "
-          f"--style {st.style:.2f} --energy {st.energy:.2f} replays it)")
+          f"--style {st.style:.2f} --energy {st.energy:.2f}{f' --sheen {st.sheen:g}' if st.sheen else ''} replays it)")
     return 1 if player.error else 0
 
 

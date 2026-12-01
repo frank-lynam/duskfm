@@ -362,8 +362,16 @@
     return out;
   }
 
-  function bass(f, dur, vel, style = 0.0) {
+  function bass(f, dur, vel, style = 0.0, sheen = 0.0) {
     let tone = ebass(f, dur, vel);
+    if (sheen > 0) {                                 // a deep sine under it, held, rounding into the next note
+      const n = tone.length, hold = int(dur * SR), out = F(n), k = 0.28 * sheen;
+      for (let i = 0; i < n; i++) {
+        const t = i / SR, a = Math.min(1, t / 0.01) * (i < hold ? 1 : Math.exp(-(i - hold) / SR * 25));
+        out[i] = tone[i] * (1 - 0.25 * sheen) + Math.sin(TAU * f * t) * a * vel * k;
+      }
+      tone = out;
+    }
     if (style > 0.6) {
       const t = tAxis(dur + 0.2).subarray(0, tone.length), n = t.length;
       const st = settle(saw(f, t), t, 1500, 650, 7);
@@ -639,10 +647,10 @@
     return out;
   }
 
-  function snare(vel, style) {
+  function snare(vel, style, sheen = 0) {
     const t = tAxis(style < 0.7 ? 0.35 : 0.8), n = t.length;
     const head = modes(t, 185, [1, 1.59, 2.14, 2.30, 2.65], [1, 0.5, 0.35, 0.25, 0.18], [25, 32, 40, 46, 55]);
-    const wires = bandpass(noise(n), 800, style < 0.7 ? 3500 : 2600), wr = style < 0.7 ? 20 : 13;
+    const wires = bandpass(noise(n), 800, (style < 0.7 ? 3500 : 2600) + sheen * (9000 - (style < 0.7 ? 3500 : 2600))), wr = style < 0.7 ? 20 : 13;
     let hit = F(n);
     for (let i = 0; i < n; i++) {
       const w = wires[i] * (0.55 * Math.exp(-t[i] * 25) + 0.45 * Math.exp(-t[i] * wr));
@@ -657,11 +665,15 @@
     return scale(hit, vel * (style < 0.4 ? 0.68 : 0.9));
   }
 
-  function hat(vel, style) {
+  function hat(vel, style, sheen = 0) {
     const t = tAxis(0.09), n = t.length;
     const metal = modes(t, 1000, [3.15, 3.73, 4.27, 4.91, 5.62], [0.5, 0.4, 0.35, 0.25, 0.2], [55, 60, 65, 70, 80]);
     const hiss = bandpass(noise(n), 2500, 6000);
     const y = lowpass(add(hiss, metal, 0.8, 0.05), 5000);
+    if (sheen > 0) {                                 // with sheen: a crisp tick up to 12 kHz, blended in
+      const crisp = highpass(lowpass(add(bandpass(noise(n), 5000, 12000), metal, 0.8, 0.05), 13000), 3000);
+      for (let i = 0; i < n; i++) y[i] = y[i] * (1 - sheen) + crisp[i] * 1.8 * sheen;
+    }
     for (let i = 0; i < n; i++) y[i] *= Math.min(t[i] / 0.004, 1) * Math.exp(-t[i] * 50) * vel * 0.52;
     return y;
   }
@@ -679,16 +691,61 @@
     return scale(bandpass(grains, 2500, 6000), vel * SHAKER);
   }
 
-  const TONAL = { felt, organ, ebass, pad, poly, arp, lead, ooh, guitar };
+  /* A solo singer, high and soft, as a lead: "pure" (a soprano's "oo": her first resonance on the note, so the
+     fundamental leads and little above the third harmonic is left; a voice's small unsteadiness, no vibrato),
+     "breathy" (more air, a scoop up into each note, vibrato that blooms on a held note), "chop" (an "ah" with a soft
+     "d" at its start, cut off short, as a chopped vocal sample is). */
+  function sing(f, dur, vel, kind = "pure") {
+    const n = int((dur + (kind === "chop" ? 0.08 : 0.5)) * SR), hold = Math.min(n, int(dur * SR)), out = F(n);
+    const jit = smoothNoise(n, 18), drift = smoothNoise(n, 2), shim = smoothNoise(n, 22);
+    const breathy = kind === "breathy", ah = kind === "chop";
+    const table = glottalTable(Math.max(1, Math.min(40, int(8000 / f))));
+    const src = F(n), open = F(n);
+    let acc = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      let cents = 9 * jit[i] + 6 * drift[i];
+      if (breathy) {
+        cents += -40 * Math.exp(-t / 0.05);                                  // the scoop into the note
+        const bloom = Math.min(1, Math.max(0, (t - 0.22) / 0.3));
+        cents += bloom * 22 * Math.sin(2 * Math.PI * 5.4 * t);                // vibrato, only once it's held
+      }
+      acc += f * Math.pow(2, cents / 1200) / SR;
+      const ph = acc - Math.floor(acc);
+      src[i] = table[Math.floor(ph * TABLE) % TABLE] * (1 + 0.05 * shim[i]);
+      open[i] = ph < 0.6 ? 1 : 0.25;
+    }
+    const air = bandpass(noise(n), 500, 6000), breath = breathy ? 0.16 : ah ? 0.06 : 0.035;
+    let v = lowpass(src, ah ? 5000 : Math.max(1400, f * 3.4), 1);        // soft phonation: the source's top rolled off
+    for (let i = 0; i < n; i++) v[i] += air[i] * open[i] * breath;
+    const forms = ah ? [Math.max(f * 1.03, 760), Math.max(1250, f * 1.95), 2650, 3500] : [Math.max(f * 1.03, 330), Math.max(950, f * 1.9), 2700, 3500];
+    forms.forEach((fc, j) => { v = resonate(v, fc, [70 + f * 0.06, 110, 160, 220][j]); });
+    // its start and end: a breath in (and a soft "d" for the chop), a gentle fall, or a cut
+    const att = ah ? 0.012 : breathy ? 0.07 : 0.045;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      let a = Math.min(1, t / att);
+      if (i >= hold) a *= ah ? Math.max(0, 1 - (i - hold) / (0.03 * SR)) : Math.exp(-(i - hold) / SR / (breathy ? 0.14 : 0.1));
+      out[i] = v[i] * a;
+    }
+    if (ah) {                                                                 // "d": the tongue's release
+      const dn = int(0.018 * SR), d = bandpass(noise(dn), 1800, 5000), pk = absMax(out, int(0.1 * SR));
+      for (let i = 0; i < dn; i++) out[i] += d[i] * Math.exp(-i / SR / 0.004) * pk * 0.6;
+    }
+    return scale(out, (1 / (absMax(out, int(0.3 * SR)) + 1e-9)) * vel * SINGER);
+  }
+  const SINGER = 0.16;                               // inside the music, as the track's voice is
+
+  const TONAL = { felt, organ, ebass, pad, poly, arp, lead, ooh, guitar, voice: (f, d, v) => sing(f, d, v, "pure") };
   const DRUMS = { kick, snare, hat, rim, shaker };
 
-  function render(inst, note, dur, vel, style) {
-    if (DRUMS[inst]) return DRUMS[inst](vel, style);
-    if (inst === "bass") return bass(midiHz(note), dur, vel, style);
+  function render(inst, note, dur, vel, style, sheen = 0) {
+    if (DRUMS[inst]) return DRUMS[inst](vel, style, sheen);
+    if (inst === "bass") return bass(midiHz(note), dur, vel, style, sheen);
     if (inst === "eguitar") return eguitar(midiHz(note), dur, vel, style);
     return TONAL[inst](midiHz(note), dur, vel);
   }
 
   D.synth = { render, seedNoise, lowpass, highpass, bandpass, waveguide, minimumPhase, convolveIR, tAxis, adsr, saw, warmth,
-    TONAL, DRUMS, lead, noise: (n) => noise(n) };
+    TONAL, DRUMS, lead, sing, noise: (n) => noise(n) };
 })(globalThis.DUSK = globalThis.DUSK || {});

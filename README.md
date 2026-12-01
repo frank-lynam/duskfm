@@ -81,6 +81,15 @@ in. The band breathes with the kick (the chords, pads and bass dip under each hi
 from. Move a dial a long way and the song wraps up early for one that fits. `--seed` replays a session you liked
 (the seed is shown when you quit).
 
+## Sheen: dusty to polished
+
+`--sheen` (0 to 1; a dial on the page) runs from duskfm's dusty lo-fi (0, the default: a worn record, dark and close)
+to a polished sound measured from a chillwave mix the household loves: air on top (crisp hats and snare), the chords
+and tune spread wide, a deep sub held under the bass, a denser master, songs that sway between two chords for bars at
+a time instead of changing every bar, and a singer, a soprano's soft "oo" floating an octave above the tune. At 0 it
+is exactly the duskfm it was: every seed plays what it always did. Move it a long way and the song wraps up for one
+that fits.
+
 ## Moods: the seasons
 
 `--mood spring|summer|fall|winter` lays a season over whatever the style is, lo-fi or synthwave alike:
@@ -100,6 +109,7 @@ A new mood wraps up the song that's playing and the next is written in it. Leave
 |---|---|
 | ← → | style: toward lo-fi, toward synthwave |
 | ↑ ↓ | energy |
+| , . | sheen: dustier, more polished |
 | m | mood: none, spring, summer, fall, winter |
 | + − | volume |
 | ] [ | boost (3 dB a press) |

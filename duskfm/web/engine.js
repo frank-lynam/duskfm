@@ -7,7 +7,7 @@
   const F = (n) => new Float64Array(n);
   const int = Math.trunc;
 
-  const BUS_OF = { felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", arp: "melo", pad: "pad", bass: "bass",
+  const BUS_OF = { voice: "melo", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", arp: "melo", pad: "pad", bass: "bass",
     guitar: "keys", eguitar: "melo", ooh: "pad", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
   const BUSES = ["keys", "pad", "melo", "drums", "bass"];
   const DUCK = { keys: 0.15, pad: 0.22, melo: 0.1, bass: 0.22 };      // how far each gives way to the kick (gently)
@@ -104,16 +104,16 @@
     renderBar() {
       const bar = this.c.nextBar();
       this.label = bar.label; this.section = bar.section;
-      const st = bar.style;
+      const st = bar.style, sh = bar.sheen || 0;
       const n = Math.round(bar.seconds * SR);
       const beat = bar.seconds / 4;
       for (const e of bar.events) {
-        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st);
+        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh);
         const bus = this.buses[BUS_OF[e.inst]];
         const at = int(e.t * SR);
         bus.add(mono, at, e.pan);
         if (e.inst === "kick") this.pump(at, e.vel);
-        if (e.inst === "lead" || e.inst === "arp") {                     // dotted-8th echoes
+        if (e.inst === "lead" || e.inst === "arp" || e.inst === "voice") {                     // dotted-8th echoes
           const dark = synth.lowpass(mono, 2000);
           for (const [k, g] of [[1, 0.32], [2, 0.15]]) bus.add(dark, at + int(k * 0.75 * beat * SR), k === 1 ? -e.pan : e.pan, g);
         }
@@ -131,13 +131,14 @@
       const both = [F(n), F(n)];
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) both[c][i] = mix.keys[c][i] + mix.pad[c][i];
       const cut = this.mud.run(both);
-      this.keytone.set(2400 + st * 5000);
+      this.keytone.set(2400 + st * 5000 + 2600 * sh);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix.keys[c][i] -= cut[c][i] * MUD;
       mix.keys = this.glue.run(this.keytone.run(mix.keys));
       const lofi = Math.max(0.0, 1 - st / 0.45);
-      this.drumTone.set(st < 0.35 ? 6500 : 8000);
+      this.drumTone.set((st < 0.35 ? 6500 : 8000) + sh * (14000 - (st < 0.35 ? 6500 : 8000)));
       mix.drums = this.crush(this.drumTone.run(mix.drums), lofi * 0.25);
       mix.pad = this.chorus.run(mix.pad, 0.3 + st * 0.5);
+      if (sh > 0) for (const k of ["keys", "melo", "pad"]) mix[k] = this.widen(k, mix[k], (k === "pad" ? 0.5 : 0.8) * sh);
       const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7, drums: 1.0 - st * 0.05, bass: 0.8 - st * 0.15 };
       const dry = stereo(n), send = stereo(n);
       for (const k of BUSES) {
@@ -151,8 +152,10 @@
       const wg = (0.32 + st * 0.35) * this.room;
       let out = stereo(n);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = dry[c][i] + wet[c][i] * wg;
-      this.warm.set(Math.max(1800.0, 4200 + Math.pow(st, 1.4) * 3800 + this.tone));
+      const dusty = Math.max(1800.0, 4200 + Math.pow(st, 1.4) * 3800 + this.tone);
+      this.warm.set(dusty + sh * (Math.max(6000, 11000 + st * 3000 + this.tone) - dusty));   // sheen opens the top
       out = this.tape.run(this.warm.run(out), 0.15 + lofi * 0.85);
+      if (sh > 0) out = this.air(out, 15 * sh);
       const drive = DRIVE * (1.0 + lofi * 0.3);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = Math.tanh(out[c][i] * drive) / DRIVE;
       // the record's dust and the weather glide with the composer; your rain is the least it gets
@@ -163,7 +166,7 @@
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] += bed[c][i] * ramp(a0, a1, i);
       };
       const dust = this.dustOverride !== null && this.dustOverride !== undefined ? this.dustOverride : 0.25 + lofi * 0.75;
-      addBed(this.dust.run(n, dust), tex.dust[0], tex.dust[1]);
+      addBed(this.dust.run(n, dust * (1 - 0.55 * sh)), tex.dust[0], tex.dust[1]);
       const r0 = Math.max(this.rain, tex.rain[0]), r1 = Math.max(this.rain, tex.rain[1]);
       if (Math.max(r0, r1) > 0.001) addBed(this.rainbed.run(n, 1.0), r0, r1);
       for (const [k, bed] of Object.entries(this.beds)) {
@@ -180,7 +183,34 @@
       const start = this.level;
       this.level = this.level + (want - this.level) * (want < this.level ? 0.5 : 0.12);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] *= ramp(start, this.level, i);
-      return this.master.run(out, this.boost);
+      return this.master.run(out, this.boost + 7 * sh);   // sheen: denser, like a finished record
+    }
+
+    /* the polished sound's width: a mono-safe widener (the side gets a decorrelated copy of the middle, which
+       cancels when the two are summed), per bus, its delay line carried from bar to bar */
+    widen(key, x, amount) {
+      this.wid = this.wid || {};
+      const d1 = Math.trunc(0.011 * SR), d2 = Math.trunc(0.017 * SR), n = x[0].length;
+      const m = new Float64Array(d2 + n);
+      if (this.wid[key]) m.set(this.wid[key]);
+      for (let i = 0; i < n; i++) m[d2 + i] = (x[0][i] + x[1][i]) / 2;
+      this.wid[key] = m.slice(n);
+      const out = [new Float64Array(n), new Float64Array(n)];
+      for (let i = 0; i < n; i++) {
+        const s = (m[d2 + i - d1] - m[i]) * amount * 0.5;
+        out[0][i] = x[0][i] + s; out[1][i] = x[1][i] - s;
+      }
+      return out;
+    }
+
+    /* the polished sound's air: a high shelf from ~5 kHz (RBJ), its state carried */
+    air(x, db) {
+      const A = Math.pow(10, db / 40), w = (2 * Math.PI * 5000) / SR, c = Math.cos(w), al = (Math.sin(w) / 2) * Math.SQRT2, q = 2 * Math.sqrt(A) * al;
+      const a0 = A + 1 - (A - 1) * c + q;
+      const b = [(A * (A + 1 + (A - 1) * c + q)) / a0, (-2 * A * (A - 1 + (A + 1) * c)) / a0, (A * (A + 1 + (A - 1) * c - q)) / a0];
+      const a = [1, (2 * (A - 1 - (A + 1) * c)) / a0, (A + 1 - (A - 1) * c - q) / a0];
+      this.shelf = this.shelf || [[0, 0], [0, 0]];
+      return [D.lfilter(b, a, x[0], this.shelf[0]), D.lfilter(b, a, x[1], this.shelf[1])];
     }
 
     pump(at, vel) {

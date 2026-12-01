@@ -543,6 +543,71 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`boost: louder (${q.toFixed(1)} -> ${l.toFixed(1)} dBFS) and still never past full scale`, l > q + 5 && maxAbs(both(loud)) <= 0.97);
 }
 {
+  // sheen: 0 is duskfm as it always was (the 1.0.0 engine's output, bar by bar); 1 is the polished sound measured from
+  // the "Time" mix: airy, wide, a held sub, denser, songs that sway, and a singer
+  const before = JSON.parse(fs.readFileSync(path.join(__dirname, "sheen0.json"), "utf8")), now = [];
+  for (const [seed, style, energy, mood] of [[3, 0.0, 0.45, null], [8, 0.5, 0.6, "fall"], [13, 0.95, 0.7, null]]) {
+    const eng = new Engine(new Composer({ seed, style, energy, mood, sheen: 0 }));
+    for (let b = 0; b < 8; b++) {
+      const [l, r] = eng.renderBar(); let s2 = 0, a = 0;
+      for (let i = 0; i < l.length; i++) { s2 += l[i] * l[i] + r[i] * r[i]; a += l[i] * (i % 7) - r[i] * (i % 5); }
+      now.push([seed, b, l.length, Math.sqrt(s2 / (2 * l.length)), a]);
+    }
+  }
+  const same = now.every((v, i) => v[2] === before[i][2] && Math.abs(v[3] - before[i][3]) < 1e-7 && Math.abs(v[4] - before[i][4]) < 1e-4);
+  check("sheen 0 is duskfm as it was: the same audio, bar by bar, as 1.0.0", same, now.find((v, i) => v[2] !== before[i][2] || Math.abs(v[3] - before[i][3]) >= 1e-7));
+  const dusty = bars(22, { seed: 21, style: 0.4, energy: 0.55 }), shiny = bars(22, { seed: 21, style: 0.4, energy: 0.55, sheen: 1 });
+  const tail = (a) => ({ L: a.L.subarray(SR * 10), R: a.R.subarray(SR * 10) });
+  const d = tail(dusty), sh = tail(shiny);
+  const side = (a) => {                            // the mids' width: side against middle, 200 Hz-2 kHz
+    const s3 = D.butter(2, [200, 2000], "band");
+    const M = D.sosfilt(s3, Float64Array.from(a.L, (v, i) => (v + a.R[i]) / 2)), S2 = D.sosfilt(s3, Float64Array.from(a.L, (v, i) => (v - a.R[i]) / 2));
+    return 10 * Math.log10(mean(Float64Array.from(S2, (v) => v * v)) / mean(Float64Array.from(M, (v) => v * v)));
+  };
+  const airD = bandShare(d.L, 6000, SR), airS = bandShare(sh.L, 6000, SR);
+  check(`sheen 1 is airy but never shrill (${(airD * 100).toFixed(3)}% -> ${(airS * 100).toFixed(3)}% of it above 6 kHz; the "Time" mix 0.11-0.34%), wide (mids ${side(d).toFixed(1)} -> ${side(sh).toFixed(1)} dB side to middle; the mix -5 to -13) and denser (${rmsDb(both(d)).toFixed(1)} -> ${rmsDb(both(sh)).toFixed(1)} dBFS)`,
+    airS > airD * 4 && airS < 0.006 && side(sh) > -10 && side(sh) > side(d) + 4 && rmsDb(both(sh)) > rmsDb(both(d)) + 2 && maxAbs(both(shiny)) <= 0.97 && both(shiny).every(Number.isFinite));
+  let sing = 0, sway = 0, songs = 0;
+  const held = { 0: [], 1: [] };
+  for (let sd = 0; sd < 12; sd++) {
+    const c = new Composer({ seed: sd, style: 0.4, energy: 0.55, sheen: 1 });
+    let last = null;
+    for (let i = 0; i < 100; i++) {
+      const b = c.nextBar();
+      if (c.song !== last) { last = c.song; songs++; sway += c.song.vamp; sing += c.song.leads.includes("voice"); }
+      if (c.song.vamp && c.section.kind === "groove") {
+        const i2 = c.barInSection - 1, deg = c.section.prog[Math.floor(i2 / 2) % 2][0];
+        const root = (c.song.mode === "major" ? c.tonic : (c.tonic + 9) % 12) + deg;
+        const first = b.events.filter((e) => e.inst === "bass").sort((x, y) => x.t - y.t)[0];
+        if (first && D.mod(first.note - root, 12) !== 0 && !(c.section.leadsTo !== null && i2 === c.section.bars - 1)) sway = -999;
+      }
+    }
+  }
+  for (const shv of [0, 1]) for (let sd = 0; sd < 12; sd++) {
+    const c = new Composer({ seed: sd, style: 0.4, energy: 0.55, sheen: shv });
+    for (let i = 0; i < 100; i++) { const b = c.nextBar(); for (const e of b.events) if (e.inst === "bass") held[shv].push(e.dur / (b.seconds / 4)); }
+  }
+  const hold0 = mean(held[0]), hold1 = mean(held[1]);
+  check(`with sheen, songs sway between two chords (${sway} of ${songs}), a singer leads in ${sing} of them, and the bass holds on (${hold0.toFixed(2)} -> ${hold1.toFixed(2)} beats a note)`,
+    sway > songs * 0.4 && sing > songs * 0.3 && hold1 > hold0 * 1.25, [sway, sing, songs, hold0, hold1]);
+  // the singer: a soprano's soft "oo", measured against the voice in Vanilla's "Time" (D5-D6; harmonics 0, -13, -38 dB;
+  // a few cents of unsteadiness; no vibrato)
+  synth.seedNoise(2);
+  const hs = [0, 0, 0], wob = [];
+  for (const m of [74, 77, 81, 84]) {
+    const f0 = D.midiHz(m), x = synth.sing(f0, 0.5, 0.6, "pure");
+    const h = harmonicPeaks(slice(x, 0.06 * SR, 0.45 * SR), f0, 3, 1 << 15), top = Math.max(...h);
+    h.forEach((v, k) => { hs[k] += db(v / top) / 4; });
+    const fi = instFreq(filtfilt(D.butter(2, [f0 * 0.8, f0 * 1.2], "band"), x)).subarray(0.08 * SR, 0.45 * SR);
+    const sm = [];
+    for (let i = 0; i + 441 <= fi.length; i += 441) sm.push(1200 * Math.log2(mean(fi.subarray(i, i + 441)) / f0));
+    const mu = mean(sm);
+    wob.push(Math.sqrt(mean(sm.map((c) => (c - mu) ** 2))));
+  }
+  check(`the singer sounds like the track's: harmonics ${hs.map((v) => v.toFixed(0)).join(", ")} dB (it: 0, -13, -38), her pitch unsteady by ${mean(wob).toFixed(1)} cents (a singer's few; it: 3-11)`,
+    Math.abs(hs[1] + 13) < 7 && hs[2] < -28 && mean(wob) > 1.5 && mean(wob) < 12, [hs, wob]);
+}
+{
   const st = new D.Station({ seed: 8, style: 0.2 });
   st.bar();
   const fresh = st.set({ mood: "fall" }), again = st.set({ mood: "fall" }), dial = st.set({ style: 0.3 });

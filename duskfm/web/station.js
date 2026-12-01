@@ -5,12 +5,12 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v)));
 
   class Station {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, rain = 0.0, boost = 0.0 } = {}) {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, rain = 0.0, boost = 0.0, sheen = 0.0 } = {}) {
       this.comp = new D.Composer({ seed, style: clamp(style, 0, 1), energy: clamp(energy, 0, 1), drift: !!drift,
-        mood: D.MOODS[mood] ? mood : null });
+        mood: D.MOODS[mood] ? mood : null, sheen: clamp(sheen, 0, 1) });
       this.eng = new D.Engine(this.comp, { rain: clamp(rain, 0, 1), boost: clamp(boost, 0, 18) });
     }
-    /* style, energy, drift, mood ("" or null for none), rain, boost, preset, next. A new mood or preset starts a new
+    /* style, energy, sheen, drift, mood ("" or null for none), rain, boost, preset, next. A new mood or preset starts a new
        song at the next bar. Returns whether what's already rendered ought to be thrown away (a new song). */
     set(s) {
       const c = this.comp;
@@ -22,6 +22,7 @@
       if (s.style !== undefined && s.style !== null) c.style = clamp(s.style, 0, 1);
       if (s.energy !== undefined && s.energy !== null) c.energy = clamp(s.energy, 0, 1);
       if (s.drift !== undefined && s.drift !== null) c.drift = !!s.drift;
+      if (s.sheen !== undefined && s.sheen !== null) c.sheen = clamp(s.sheen, 0, 1);
       if (s.rain !== undefined && s.rain !== null) this.eng.rain = clamp(s.rain, 0, 1);
       if (s.boost !== undefined && s.boost !== null) this.eng.boost = clamp(s.boost, 0, 18);
       if (s.next) { c.skip = true; fresh = true; }
@@ -30,10 +31,10 @@
     bar() { return this.eng.renderBar(); }
     state() {
       const c = this.comp, e = this.eng;
-      return { seed: c.seed, style: c.style, energy: c.energy, drift: c.drift, mood: c.mood, rain: e.rain, boost: e.boost,
+      return { seed: c.seed, style: c.style, energy: c.energy, drift: c.drift, mood: c.mood, sheen: c.sheen, rain: e.rain, boost: e.boost,
         tempo: c.tempo, label: e.label, section: e.section, name: D.styleName(c.style, c.energy) };
     }
   }
   D.Station = Station;
-  D.VERSION = "1.0.0";
+  D.VERSION = "1.1.0";
 })(globalThis.DUSK = globalThis.DUSK || {});
