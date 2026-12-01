@@ -367,11 +367,11 @@
 
   function bass(f, dur, vel, style = 0.0, sheen = 0.0) {
     let tone = ebass(f, dur, vel);
-    if (sheen > 0) {                                 // a deep sine under it, held, rounding into the next note
-      const n = tone.length, hold = int(dur * SR), out = F(n), k = 0.28 * sheen;
+    if (sheen > 0) {                                 // a little deep sine under it (only while the note sounds)
+      const n = tone.length, hold = int(dur * SR), out = F(n), k = 0.1 * sheen;
       for (let i = 0; i < n; i++) {
         const t = i / SR, a = Math.min(1, t / 0.01) * (i < hold ? 1 : Math.exp(-(i - hold) / SR * 25));
-        out[i] = tone[i] * (1 - 0.25 * sheen) + Math.sin(TAU * f * t) * a * vel * k;
+        out[i] = tone[i] + Math.sin(TAU * f * t) * a * vel * k;
       }
       tone = out;
     }
@@ -645,7 +645,7 @@
       acc += 50 + (45 + style * 25) * Math.exp(-t[i] * 70);
       const body = Math.sin((TAU * acc) / SR) * Math.exp(-t[i] * (8 - style * 2.5));
       const x = (body + shell[i] + click[i] * Math.exp(-t[i] * 300) * (0.04 + style * 0.08)) * (1.6 + style);
-      out[i] = (Math.tanh(x + 0.15) - tb) * vel * 0.85;
+      out[i] = (Math.tanh(x + 0.15) - tb) * vel * 0.6;     // the pulse, not the loudest thing (it was, once the bass came down)
     }
     return out;
   }

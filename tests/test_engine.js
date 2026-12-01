@@ -118,11 +118,14 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   let lo = 0, hi = 0, top = 0;
   for (const sd of [1, 2, 11]) {
     const sw = bars(24, { seed: sd, style: 1, energy: 0.6 }).L.subarray(SR * 20);
-    lo += bandShare(bars(24, { seed: sd, style: 0, energy: 0.6 }).L.subarray(SR * 20), 3000, SR);
-    hi += bandShare(sw, 3000, SR);
+    // clarity above the bass: the share above 3 kHz of what's above 200 Hz (the bass's level mustn't decide it)
+    const lf = bars(24, { seed: sd, style: 0, energy: 0.6 }).L.subarray(SR * 20);
+    lo += bandShare(lf, 3000, SR) / bandShare(lf, 200, SR);
+    hi += bandShare(sw, 3000, SR) / bandShare(sw, 200, SR);
     top += bandShare(sw, 6000, SR);
   }
-  check(`synthwave is clearer than lo-fi, which is dusty and dark (${(hi / lo).toFixed(2)} times the energy above 3 kHz)`, hi > lo * 1.25, [lo, hi]);
+  // (it was 1.5-1.9 times clearer when lo-fi's bass drowned its middle; with the bass a backing, lo-fi's own colour shows)
+  check(`lo-fi is never brighter than synthwave (synthwave has ${(hi / lo).toFixed(2)} times its share above 3 kHz, of what's above 200 Hz)`, hi > lo, [lo, hi]);
   check(`nothing shrill: under 1% of the energy above 6 kHz, even at synthwave (${(top / 3 * 100).toFixed(3)}%)`, top / 3 < 0.01, top);
 }
 {
@@ -555,7 +558,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     }
   }
   const same = now.every((v, i) => v[2] === before[i][2] && Math.abs(v[3] - before[i][3]) < 1e-7 && Math.abs(v[4] - before[i][4]) < 1e-4);
-  check("sheen 0 is duskfm as it was: the same audio, bar by bar, as 1.0.0", same, now.find((v, i) => v[2] !== before[i][2] || Math.abs(v[3] - before[i][3]) >= 1e-7));
+  check("sheen 0 is duskfm as it was: the same audio, bar by bar (as of 1.1.3's mix: the bass and kick brought down)", same, now.find((v, i) => v[2] !== before[i][2] || Math.abs(v[3] - before[i][3]) >= 1e-7));
   const dusty = bars(22, { seed: 21, style: 0.4, energy: 0.55 }), shiny = bars(22, { seed: 21, style: 0.4, energy: 0.55, sheen: 1 });
   const tail = (a) => ({ L: a.L.subarray(SR * 10), R: a.R.subarray(SR * 10) });
   const d = tail(dusty), sh = tail(shiny);
@@ -588,8 +591,8 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     for (let i = 0; i < 100; i++) { const b = c.nextBar(); for (const e of b.events) if (e.inst === "bass") held[shv].push(e.dur / (b.seconds / 4)); }
   }
   const hold0 = mean(held[0]), hold1 = mean(held[1]);
-  check(`with sheen, songs sway between two chords (${sway} of ${songs}), a singer leads in ${sing} of them, and the bass holds on (${hold0.toFixed(2)} -> ${hold1.toFixed(2)} beats a note)`,
-    sway > songs * 0.4 && sing > songs * 0.3 && hold1 > hold0 * 1.25, [sway, sing, songs, hold0, hold1]);
+  check(`with sheen, songs sway between two chords (${sway} of ${songs}), and a singer leads in ${sing} of them; the bass keeps its rhythm (${hold0.toFixed(2)} -> ${hold1.toFixed(2)} beats a note)`,
+    sway > songs * 0.4 && sing > songs * 0.3 && Math.abs(hold1 - hold0) < 0.2, [sway, sing, songs, hold0, hold1]);
   // the singer, rebuilt and rated by the household against real singers (recordings measured, never shipped): a held
   // note's vibrato blooms (real singers: ±16-30 cents at 4.2-5 Hz); a phrase after a rest comes in on breath, falling
   // into the note from above; a note close behind another glides from it; breath in the tone, not a buzz
@@ -627,6 +630,31 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const hnr = 10 * Math.log10(mean(hpk) / mean(hfl));
   check(`the singer sings like a person: vibrato ±${vib.toFixed(0)} cents on a held note (real singers ±16-30), a phrase falls into its first note from ${start.toFixed(0)} cents above, the next note glides from ${glide.toFixed(0)} cents (from the last), breath in her tone (harmonics ${hnr.toFixed(0)} dB over it)`,
     vib > 10 && vib < 45 && start > 15 && glide < -100 && hnr > 12 && hnr < 50 && hb.every(Number.isFinite), [vib, start, glide, hnr]);
+}
+{
+  // the balance, as heard (K-weighted, as loudness meters weigh it): the bass is a backing under the chords and the tune,
+  // never the loudest thing (it was, by 5-6 dB: "a single note for a whole note ... it drowns out the harmony")
+  const shelfK = (() => { const A = Math.pow(10, 4 / 40), w = (2 * Math.PI * 1500) / SR, c = Math.cos(w), al = (Math.sin(w) / 2) * Math.SQRT2, q = 2 * Math.sqrt(A) * al, a0 = A + 1 - (A - 1) * c + q;
+    return [[(A * (A + 1 + (A - 1) * c + q)) / a0, (-2 * A * (A - 1 + (A + 1) * c)) / a0, (A * (A + 1 + (A - 1) * c - q)) / a0], [1, (2 * (A - 1 - (A + 1) * c)) / a0, (A + 1 - (A - 1) * c - q) / a0]]; })();
+  const heard = (x) => { const y = D.sosfilt(D.butter(2, 38, "high"), D.lfilter(shelfK[0], shelfK[1], x)); return 10 * Math.log10(mean(Float64Array.from(y, (v) => v * v)) + 1e-20); };
+  const realRender = synth.render, groups = { bass: ["bass"], chords: ["felt", "organ", "poly", "guitar", "pad"], tune: ["voice", "lead", "eguitar"] };
+  const share = {};
+  for (const [style, seed] of [[0.0, 3], [0.4, 21]]) {
+    const run = (muted) => {
+      synth.render = (inst, ...a) => { const y = realRender(inst, ...a); return muted.includes(inst) ? new Float64Array(y.length) : y; };
+      const x = bars(16, { seed, style, energy: 0.5, sheen: 0.5 });
+      synth.render = realRender;
+      return x.L.subarray(SR * 12);
+    };
+    const full = run([]), whole = heard(full);
+    for (const [g, insts] of Object.entries(groups)) {
+      const w = run(insts);
+      share[`${g}@${style}`] = heard(Float64Array.from(full, (v, i) => v - w[i])) - whole;
+    }
+  }
+  const under = share["bass@0"] < share["chords@0"] - 1 && share["bass@0.4"] < share["chords@0.4"] - 1 && share["bass@0.4"] < share["tune@0.4"] - 1;
+  check(`the bass is a backing, under the harmony and the tune (as heard, dB from the whole: lo-fi bass ${share["bass@0"].toFixed(1)}, chords ${share["chords@0"].toFixed(1)}; chillwave bass ${share["bass@0.4"].toFixed(1)}, chords ${share["chords@0.4"].toFixed(1)}, tune ${share["tune@0.4"].toFixed(1)})`,
+    under, share);
 }
 {
   const st = new D.Station({ seed: 8, style: 0.2 });

@@ -562,10 +562,9 @@
         return range(8).map((k) => ev(at(k * 0.5, 0.0, 0.001), "bass", base + (k % 4 === 3 && e > 0.7 ? 12 : 0), beat * 0.42,
           0.75 + 0.1 * (k % 2 === 0 ? 1 : 0)));
       }
-      const held = this.sheen;                                  // with sheen the bass holds on, under everything
-      if (!full || e <= 0.3) return [ev(at(0, 0.0, 0.002), "bass", base, beat * ((full ? 3.0 : 3.5) + 0.9 * held), 0.75)];
+      if (!full || e <= 0.3) return [ev(at(0, 0.0, 0.002), "bass", base, beat * (full ? 3.0 : 3.5), 0.75)];
       const hits = [[0.0, base]];
-      kicks.filter((k) => k >= 1.5).slice(0, held >= 0.5 ? 1 : 2).forEach((k, n) => {   // with sheen: fewer, longer notes
+      kicks.filter((k) => k >= 1.5).slice(0, 2).forEach((k, n) => {
         const alt = song.bass.alt[n];
         hits.push([k, alt === 12 && base <= 38 ? base + 12 : alt === 7 ? (base + 7 <= 43 ? base + 7 : base - 5) : base]);
       });
@@ -580,7 +579,7 @@
       return hits.map(([b, note], n) => {
         const until = n + 1 < hits.length ? hits[n + 1][0] : 4.0;
         const stepping = walk && n === hits.length - 1;
-        return ev(at(b, 0.0, 0.002), "bass", note, Math.min(until - b, 2.5 + 1.5 * held) * beat * (stepping ? 0.85 : 0.92 + 0.07 * held),
+        return ev(at(b, 0.0, 0.002), "bass", note, Math.min(until - b, 2.5) * beat * (stepping ? 0.85 : 0.92),
           n === 0 ? 0.85 : stepping ? 0.55 : 0.7);
       });
     }

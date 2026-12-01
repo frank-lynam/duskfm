@@ -141,7 +141,7 @@
       mix.drums = this.crush(this.drumTone.run(mix.drums), lofi * 0.25);
       mix.pad = this.chorus.run(mix.pad, 0.3 + st * 0.5);
       if (sh > 0) for (const k of ["keys", "melo", "pad"]) mix[k] = this.widen(k, mix[k], (k === "pad" ? 0.5 : 0.8) * sh);
-      const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7, drums: 1.0 - st * 0.05, bass: 0.8 - st * 0.15 };
+      const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7, drums: 1.0 - st * 0.05, bass: 0.25 };   // a backing, driving: under the chords and the tune (it was the loudest thing, by 5-6 dB)
       const dry = stereo(n), send = stereo(n);
       for (const k of BUSES) {
         const g = level[k], s = g * (SENDS[k] + (k !== "bass" ? st * 0.18 : 0));

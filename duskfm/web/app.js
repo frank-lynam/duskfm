@@ -4,7 +4,8 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const PRESETS = DUSK.DIALS.presets, PRESET_NAMES = DUSK.DIALS.preset_names, MOODS = DUSK.DIALS.moods;
-  const AHEAD = 7;                                   // seconds of music kept rendered ahead
+  const AHEAD = 7;                                   // seconds of music kept rendered ahead (twice that on a slow device)
+  const PREBUFFER = 10;                              // seconds made ready before play is pressed
   const SR = 44100;
   const VERSION = "__VERSION__";
 
@@ -22,7 +23,7 @@
   const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
   let ctx = null, gain = null, analyser = null, worker = null, started = false, playing = false;
-  let nextTime = 0, pending = false, gen = 0;
+  let nextTime = 0, pending = false, gen = 0, ready = [];
   const queued = [];                                 // {src, start, end}
   let lastState = null, rate = 0;                   // how many times real time the engine renders here (smoothed)
 
@@ -66,15 +67,24 @@
     }
   }
 
+  /* The engine starts as the page loads: it has music ready before play is pressed (only the speakers wait for a
+     tap), so play starts from a full buffer instead of stuttering while a slow device catches up. */
+  function boot() {
+    worker = makeWorker();
+    worker.postMessage({ op: "start", settings: { ...settings(), seed: S.seed } });
+    setInterval(pump, 250);
+    setInterval(() => { if (rate) perf(); }, 1000);
+    pump();
+  }
+  const readySecs = () => ready.reduce((a, b) => a + b.L.length / SR, 0);
+  // how far ahead to keep: more on a device that only just keeps up
+  const ahead = () => (rate && rate < 2 ? 2 * AHEAD : AHEAD);
+
   function start() {
-    if (!started) {
+    if (!ctx) {
       started = true;
       setupAudio();
-      worker = makeWorker();
-      worker.postMessage({ op: "start", settings: { ...settings(), seed: S.seed } });
-      nextTime = ctx.currentTime + 0.15;
-      setInterval(pump, 250);
-      setInterval(() => { if (rate) perf(); }, 1000);
+      nextTime = ctx.currentTime + 0.1;
       draw();
     }
     ctx.resume();
@@ -82,6 +92,7 @@
     if (out.srcObject) out.play().catch(() => {});
     playing = true;
     ui();
+    for (const b of ready.splice(0)) schedule(b);   // what was made while the page waited
     pump();
   }
 
@@ -91,12 +102,12 @@
     ui();
   }
 
+  function request() { pending = true; worker.postMessage({ op: "bar", id: gen }); }
+
   function pump() {
-    if (!playing || pending || !ctx) return;
-    if (nextTime - ctx.currentTime < AHEAD) {
-      pending = true;
-      worker.postMessage({ op: "bar", id: gen });
-    }
+    if (pending || !worker) return;
+    if (!ctx) { if (readySecs() < PREBUFFER) request(); return; }       // not playing yet: getting ready
+    if (playing && nextTime - ctx.currentTime < ahead()) request();
   }
 
   function onWorker(m) {
@@ -110,6 +121,11 @@
       perf();
     }
     if (msg.id !== gen) { pump(); return; }         // rendered before a skip: not wanted
+    if (!ctx) ready.push(msg); else schedule(msg);
+    pump();
+  }
+
+  function schedule(msg) {
     const n = msg.L.length;
     const buf = ctx.createBuffer(2, n, SR);
     buf.copyToChannel(msg.L, 0);
@@ -125,21 +141,22 @@
     nextTime = item.end;
     const state = msg.state;
     setTimeout(() => { if (queued.includes(item) || ctx.currentTime >= item.start) showState(state); }, Math.max(0, (at - ctx.currentTime) * 1000));
-    pump();
   }
 
-  /* a new song now: what's queued past the bar that's sounding is dropped */
+  /* a new song: what's queued is dropped, except the bar that's sounding and the one after it (so there's music to
+     play while the new song is made: the change lands a bar later, without a gap) */
   function flush() {
-    if (!ctx) return;
     gen++;
+    pending = false;
+    if (!ctx) { ready = []; pump(); return; }
     const now = ctx.currentTime;
-    let keepUntil = now + 0.05;
+    let keepUntil = now + 0.05, next = false;
     for (const q of queued.slice()) {
       if (q.start <= now) keepUntil = Math.max(keepUntil, q.end);
+      else if (!next && q.start <= keepUntil + 0.01) { next = true; keepUntil = q.end; }
       else { try { q.src.stop(); } catch (e) { /* already stopped */ } queued.splice(queued.indexOf(q), 1); }
     }
     nextTime = keepUntil;
-    pending = false;
     pump();
   }
 
@@ -164,8 +181,8 @@
   }
 
   function perf() {
-    const el = $("perf"), ahead = ctx ? Math.max(0, nextTime - ctx.currentTime) : 0;
-    el.textContent = `engine ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}× real time · ${Math.round(ahead)} s ahead`;
+    const el = $("perf"), have = ctx ? Math.max(0, nextTime - ctx.currentTime) : readySecs();
+    el.textContent = `engine ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}× real time · ${Math.round(have)} s ${ctx ? "ahead" : "ready"}`;
     el.className = rate < 1.05 ? "behind" : rate < 1.5 ? "tight" : "";
     el.title = rate < 1.05 ? "This device can't make the music as fast as it plays: expect gaps. Fewer other tabs or apps may help."
       : rate < 1.5 ? "Keeping up, with little to spare." : "Comfortably ahead.";
@@ -308,7 +325,8 @@
   }
 
   build();
+  boot();
   // what's going on, for tests and the curious (read-only)
-  window.duskfm = { status: () => ({ playing, started, queued: queued.length, ahead: ctx ? nextTime - ctx.currentTime : 0,
+  window.duskfm = { status: () => ({ playing, started, queued: queued.length, ready: readySecs(), ahead: ctx ? nextTime - ctx.currentTime : 0,
     state: lastState, settings: { ...S }, rate, time: ctx ? ctx.currentTime : 0 }) };
 })();
