@@ -70,7 +70,7 @@ class Station:
     Thread-safe: one thread can render while another changes the dials."""
 
     def __init__(self, seed: int | None = None, style: float = 0.0, energy: float = 0.45, drift: bool = False,
-                 mood: str | None = None, rain: float = 0.0, boost: float = 0.0, sheen: float = 0.0, format: str = "s16",
+                 mood: str | None = None, rain: float = 0.0, boost: float = 0.0, sheen: float | None = None, format: str = "s16",
                  node: str | None = None):
         exe = node or find_node()
         if not exe:
@@ -80,6 +80,7 @@ class Station:
         self.lock = threading.Lock()
         self.proc = subprocess.Popen([exe, str(WEB / "node.js")], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         seed = random.SystemRandom().randrange(2 ** 31) if seed is None else int(seed)
+        sheen = info()["default_sheen"] if sheen is None else sheen
         self.state = {"seed": seed, "style": style, "energy": energy, "drift": drift, "mood": mood or None,
                       "rain": rain, "boost": boost, "sheen": sheen, "label": "", "section": "", "tempo": 0.0}
         self._send({"op": "start", "format": self.format, **{k: v for k, v in self.state.items() if k in

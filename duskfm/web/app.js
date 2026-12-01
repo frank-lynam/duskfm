@@ -14,16 +14,17 @@
   const S = {
     style: num(hash.get("style") ?? saved.style, 0.0), energy: num(hash.get("energy") ?? saved.energy, 0.45),
     mood: hash.get("mood") ?? saved.mood ?? null, drift: (hash.get("drift") ?? saved.drift) === true || hash.get("drift") === "1",
-    sheen: num(hash.get("sheen") ?? saved.sheen, 0), rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
+    // (a sheen saved before it had a default isn't a choice: only a dial someone moved is kept)
+    sheen: num(hash.get("sheen") ?? (saved.sheenSet ? saved.sheen : null), DUSK.DIALS.default_sheen), rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
     seed: hash.has("seed") ? Number(hash.get("seed")) : null,
   };
   if (!MOODS.includes(S.mood)) S.mood = null;
-  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
+  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
   let ctx = null, gain = null, analyser = null, worker = null, started = false, playing = false;
   let nextTime = 0, pending = false, gen = 0;
   const queued = [];                                 // {src, start, end}
-  let lastState = null;
+  let lastState = null, rate = 0;                   // how many times real time the engine renders here (smoothed)
 
   function styleName(st, e) {
     if (e < 0.12) return "ambient";
@@ -73,6 +74,7 @@
       worker.postMessage({ op: "start", settings: { ...settings(), seed: S.seed } });
       nextTime = ctx.currentTime + 0.15;
       setInterval(pump, 250);
+      setInterval(() => { if (rate) perf(); }, 1000);
       draw();
     }
     ctx.resume();
@@ -102,6 +104,11 @@
     if (msg.op === "error") { pending = false; showError("The engine hit a problem: " + msg.message); return; }
     if (msg.op !== "bar") return;
     pending = false;
+    if (msg.ms > 0) {
+      const now = msg.L.length / SR / (msg.ms / 1000);
+      rate = rate ? rate * 0.7 + now * 0.3 : now;
+      perf();
+    }
     if (msg.id !== gen) { pump(); return; }         // rendered before a skip: not wanted
     const n = msg.L.length;
     const buf = ctx.createBuffer(2, n, SR);
@@ -156,6 +163,14 @@
     }
   }
 
+  function perf() {
+    const el = $("perf"), ahead = ctx ? Math.max(0, nextTime - ctx.currentTime) : 0;
+    el.textContent = `engine ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}× real time · ${Math.round(ahead)} s ahead`;
+    el.className = rate < 1.05 ? "behind" : rate < 1.5 ? "tight" : "";
+    el.title = rate < 1.05 ? "This device can't make the music as fast as it plays: expect gaps. Fewer other tabs or apps may help."
+      : rate < 1.5 ? "Keeping up, with little to spare." : "Comfortably ahead.";
+  }
+
   // ---- controls
   function dials() {
     $("style").value = S.style; $("energy").value = S.energy;
@@ -182,7 +197,7 @@
 
   function setStyle(v) { S.style = Math.min(1, Math.max(0, v)); send({ style: S.style }); dials(); }
   function setEnergy(v) { S.energy = Math.min(1, Math.max(0, v)); send({ energy: S.energy }); dials(); }
-  function setSheen(v) { S.sheen = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100; send({ sheen: S.sheen }); dials(); }
+  function setSheen(v) { S.sheenSet = true; S.sheen = Math.round(Math.min(1, Math.max(0, v)) * 100) / 100; send({ sheen: S.sheen }); dials(); }
   function setVolume(v) {
     S.volume = Math.min(1, Math.max(0, v));
     if (gain) gain.gain.setTargetAtTime(S.volume * S.volume, ctx.currentTime, 0.03);
@@ -295,5 +310,5 @@
   build();
   // what's going on, for tests and the curious (read-only)
   window.duskfm = { status: () => ({ playing, started, queued: queued.length, ahead: ctx ? nextTime - ctx.currentTime : 0,
-    state: lastState, settings: { ...S }, time: ctx ? ctx.currentTime : 0 }) };
+    state: lastState, settings: { ...S }, rate, time: ctx ? ctx.currentTime : 0 }) };
 })();

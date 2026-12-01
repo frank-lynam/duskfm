@@ -68,7 +68,9 @@ check(f"the dials answer: a season, a preset ({st.label})", "· winter ·" in st
 sh = Station(seed=5, style=0.3, energy=0.5, sheen=1)
 sh_bar = sh.bar()
 sh.set(sheen=0.4)
-check("sheen: polished from the start, and a dial like the others", sh_bar != first[0] and sh.sheen == 0.4 and 'id="sheen"' in html)
+check("sheen: polished from the start, and a dial like the others; it starts halfway unless told",
+      sh_bar != first[0] and sh.sheen == 0.4 and 'id="sheen"' in html and st.sheen == 0.5 == info()["default_sheen"])
+check("the page shows how fast it renders (times real time, and how far ahead)", 'id="perf"' in html and "real time" in html)
 sh.close()
 f32 = Station(seed=5, style=0.3, energy=0.5, format="f32")
 fb = f32.bar()

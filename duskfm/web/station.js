@@ -5,9 +5,9 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v)));
 
   class Station {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, rain = 0.0, boost = 0.0, sheen = 0.0 } = {}) {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, rain = 0.0, boost = 0.0, sheen = D.DIALS.default_sheen } = {}) {
       this.comp = new D.Composer({ seed, style: clamp(style, 0, 1), energy: clamp(energy, 0, 1), drift: !!drift,
-        mood: D.MOODS[mood] ? mood : null, sheen: clamp(sheen, 0, 1) });
+        mood: D.MOODS[mood] ? mood : null, sheen: clamp(sheen ?? D.DIALS.default_sheen, 0, 1) });
       this.eng = new D.Engine(this.comp, { rain: clamp(rain, 0, 1), boost: clamp(boost, 0, 18) });
     }
     /* style, energy, sheen, drift, mood ("" or null for none), rain, boost, preset, next. A new mood or preset starts a new
@@ -36,5 +36,5 @@
     }
   }
   D.Station = Station;
-  D.VERSION = "1.1.0";
+  D.VERSION = "1.1.1";
 })(globalThis.DUSK = globalThis.DUSK || {});

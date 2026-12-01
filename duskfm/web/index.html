@@ -57,6 +57,7 @@
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
   .foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; color: var(--dim); font-size: 13px; flex-wrap: wrap; }
   .foot button, .foot a { color: var(--dim); background: none; border: 1px solid var(--line); border-radius: 99px; padding: 6px 12px; font: inherit; cursor: pointer; text-decoration: none; }
+  #perf.tight { color: #ffd38a; } #perf.behind { color: #ffb4b4; }
   #err { color: #ffb4b4; font-size: 14px; display: none; }
   .keys { color: var(--dim); font-size: 12px; }
   @media (max-width: 420px) { .two { grid-template-columns: 1fr; } #play { width: 72px; height: 72px; } }
@@ -103,7 +104,7 @@
   </section>
 
   <div class="foot">
-    <span id="seed"></span>
+    <span id="seed"></span><span id="perf" title="How fast this device makes the music (it needs more than 1x to keep playing), and how much is ready ahead"></span>
     <span class="row"><button id="save" hidden>Save for offline</button></span>
   </div>
   <div class="keys">keys: ←/→ style · ↑/↓ energy · ,/. sheen · space pause · n next · m season · r rain · d drift · 1-6 presets · +/− volume</div>

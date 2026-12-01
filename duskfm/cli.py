@@ -3,7 +3,7 @@
     duskfm                         lo-fi, in the terminal (the engine runs on Node.js)
     duskfm synthwave               a preset: lofi, chillhop, chillwave, synthwave, nightdrive, ambient
     duskfm --style 0.3 --energy 0.6 --drift
-    duskfm --sheen 1               polished: airy, wide, a held sub, a singer (0, the default, is dusty lo-fi)
+    duskfm --sheen 1               polished: airy, wide, a held sub, a singer (0 is dusty lo-fi; the default is between)
     duskfm --boost 9 --rain 0.5    louder than the volume alone goes; a rain bed that covers voices
     duskfm --open                  the player in your browser (no Node needed)
     duskfm --page duskfm.html      the player as one file: copy it anywhere (a phone, a PC without Python) and open it
@@ -69,8 +69,8 @@ def parse(argv):
     p.add_argument("preset", nargs="?", choices=list(presets), help="where to start (default lofi)")
     p.add_argument("--style", type=unit, help="0 lo-fi .. 0.5 chillwave .. 1 synthwave")
     p.add_argument("--energy", type=unit, help="0 ambient (no drums) .. 1 driving")
-    p.add_argument("--sheen", type=unit, default=0.0, help="0 dusty (lo-fi's dark, worn record) .. 1 polished: airy, "
-                   "wide, a held sub, denser, songs that sway between two chords, and a singer (default 0)")
+    p.add_argument("--sheen", type=unit, default=info()["default_sheen"], help="0 dusty (lo-fi's dark, worn record) .. 1 "
+                   f"polished: airy, wide, a held sub, denser, songs that sway between two chords, and a singer (default {info()['default_sheen']:g})")
     p.add_argument("--mood", choices=moods, help="a season laid over the style: " + ", ".join(moods)
                    + " (the harmony, pace, band, room and weather lean its way)")
     p.add_argument("--drift", action="store_true", help="let the style and energy wander slowly on their own")
@@ -107,7 +107,7 @@ def dial_hash(a) -> str:
         parts.append(f"mood={a.mood}")
     if a.drift:
         parts.append("drift=1")
-    if a.sheen:
+    if a.sheen != info()["default_sheen"]:
         parts.append(f"sheen={a.sheen:g}")
     if a.seed is not None:
         parts.append(f"seed={a.seed}")
@@ -302,7 +302,7 @@ def play(a) -> int:
             keys.close()
         st.close()
     print(f"\n{'error: ' + str(player.error) if player.error else 'goodnight'} (seed {st.seed}: duskfm --seed {st.seed} "
-          f"--style {st.style:.2f} --energy {st.energy:.2f}{f' --sheen {st.sheen:g}' if st.sheen else ''} replays it)")
+          f"--style {st.style:.2f} --energy {st.energy:.2f}{f' --sheen {st.sheen:g}' if st.sheen != info()['default_sheen'] else ''} replays it)")
     return 1 if player.error else 0
 
 

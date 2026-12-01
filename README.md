@@ -87,7 +87,7 @@ from. Move a dial a long way and the song wraps up early for one that fits. `--s
 to a polished sound measured from a chillwave mix the household loves: air on top (crisp hats and snare), the chords
 and tune spread wide, a deep sub held under the bass, a denser master, songs that sway between two chords for bars at
 a time instead of changing every bar, and a singer, a soprano's soft "oo" floating an octave above the tune. At 0 it
-is exactly the duskfm it was: every seed plays what it always did. Move it a long way and the song wraps up for one
+is exactly the duskfm it was: every seed plays what it always did. It starts halfway (`--sheen 0` for the old sound). Move it a long way and the song wraps up for one
 that fits.
 
 ## Moods: the seasons
