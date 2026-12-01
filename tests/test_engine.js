@@ -590,22 +590,43 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const hold0 = mean(held[0]), hold1 = mean(held[1]);
   check(`with sheen, songs sway between two chords (${sway} of ${songs}), a singer leads in ${sing} of them, and the bass holds on (${hold0.toFixed(2)} -> ${hold1.toFixed(2)} beats a note)`,
     sway > songs * 0.4 && sing > songs * 0.3 && hold1 > hold0 * 1.25, [sway, sing, songs, hold0, hold1]);
-  // the singer: a soprano's soft "oo", measured against the voice in Vanilla's "Time" (D5-D6; harmonics 0, -13, -38 dB;
-  // a few cents of unsteadiness; no vibrato)
+  // the singer, rebuilt and rated by the household against real singers (recordings measured, never shipped): a held
+  // note's vibrato blooms (real singers: ±16-30 cents at 4.2-5 Hz); a phrase after a rest comes in on breath, falling
+  // into the note from above; a note close behind another glides from it; breath in the tone, not a buzz
   synth.seedNoise(2);
-  const hs = [0, 0, 0], wob = [];
-  for (const m of [74, 77, 81, 84]) {
-    const f0 = D.midiHz(m), x = synth.sing(f0, 0.5, 0.6, "pure");
-    const h = harmonicPeaks(slice(x, 0.06 * SR, 0.45 * SR), f0, 3, 1 << 15), top = Math.max(...h);
-    h.forEach((v, k) => { hs[k] += db(v / top) / 4; });
-    const fi = instFreq(filtfilt(D.butter(2, [f0 * 0.8, f0 * 1.2], "band"), x)).subarray(0.08 * SR, 0.45 * SR);
-    const sm = [];
-    for (let i = 0; i + 441 <= fi.length; i += 441) sm.push(1200 * Math.log2(mean(fi.subarray(i, i + 441)) / f0));
-    const mu = mean(sm);
-    wob.push(Math.sqrt(mean(sm.map((c) => (c - mu) ** 2))));
+  const pitchAt = (x, f0, a, b, lo = 0.8, hi = 1.25) => {   // cents from f0 every 10 ms: autocorrelation, refined between lags
+    const out = [], W = Math.trunc(0.025 * SR);
+    for (let t = a; t < b; t += 0.01) {
+      const s0 = Math.trunc(t * SR), cs = [];
+      const l0 = Math.trunc(SR / (f0 * hi)), l1 = Math.ceil(SR / (f0 * lo));
+      for (let lag = l0 - 1; lag <= l1 + 1; lag++) {
+        let c = 0, e1 = 0, e2 = 0;
+        for (let i = 0; i < W; i++) { c += x[s0 + i] * x[s0 + i + lag]; e1 += x[s0 + i] ** 2; e2 += x[s0 + i + lag] ** 2; }
+        cs.push(c / (Math.sqrt(e1 * e2) + 1e-12));
+      }
+      let k = 1;
+      for (let j = 1; j < cs.length - 1; j++) if (cs[j] > cs[k]) k = j;
+      if (cs[k] < 0.5) continue;
+      const d = (0.5 * (cs[k - 1] - cs[k + 1])) / (cs[k - 1] - 2 * cs[k] + cs[k + 1]);
+      out.push(1200 * Math.log2(SR / (l0 - 1 + k + d) / f0));
+    }
+    return out;
+  };
+  const f5 = D.midiHz(74), sung = synth.sing(f5, 1.6, 0.6, 0);                    // after a rest
+  const body = pitchAt(sung, f5, 0.6, 1.5), mu = mean(body), vib = Math.sqrt(2) * Math.sqrt(mean(body.map((c) => (c - mu) ** 2)));
+  const start = mean(pitchAt(sung, f5, 0.06, 0.12));
+  const g6 = D.midiHz(79), next = synth.sing(g6, 0.6, 0.6, 1.62);                 // right behind it: legato, from D5
+  const glide = mean(pitchAt(next, g6, 0.0, 0.04, 0.6, 1.1));
+  const hb = harmonicPeaks(slice(sung, 0.6 * SR, 1.4 * SR), f5, 6, 1 << 16), hpk = [], hfl = [];
+  const { P: hp, f: hf } = power(windowed(slice(sung, 0.6 * SR, 1.4 * SR)), 1 << 16);
+  for (let q = 2; q <= 6 && f5 * q < 5000; q++) {
+    let pk = 0; const fl = [];
+    for (let j = 0; j < hp.length; j++) { if (hf[j] > f5 * q * 0.98 && hf[j] < f5 * q * 1.02) pk = Math.max(pk, hp[j]); if (hf[j] > f5 * (q + 0.3) && hf[j] < f5 * (q + 0.45)) fl.push(hp[j]); }
+    hpk.push(pk); hfl.push(median(fl));
   }
-  check(`the singer sounds like the track's: harmonics ${hs.map((v) => v.toFixed(0)).join(", ")} dB (it: 0, -13, -38), her pitch unsteady by ${mean(wob).toFixed(1)} cents (a singer's few; it: 3-11)`,
-    Math.abs(hs[1] + 13) < 7 && hs[2] < -28 && mean(wob) > 1.5 && mean(wob) < 12, [hs, wob]);
+  const hnr = 10 * Math.log10(mean(hpk) / mean(hfl));
+  check(`the singer sings like a person: vibrato ±${vib.toFixed(0)} cents on a held note (real singers ±16-30), a phrase falls into its first note from ${start.toFixed(0)} cents above, the next note glides from ${glide.toFixed(0)} cents (from the last), breath in her tone (harmonics ${hnr.toFixed(0)} dB over it)`,
+    vib > 10 && vib < 45 && start > 15 && glide < -100 && hnr > 12 && hnr < 50 && hb.every(Number.isFinite), [vib, start, glide, hnr]);
 }
 {
   const st = new D.Station({ seed: 8, style: 0.2 });

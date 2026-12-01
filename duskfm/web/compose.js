@@ -290,7 +290,8 @@
       const vamp = sh > 0 && r.random() < 0.7 * sh;     // with sheen, most songs sway between two chords
       const kit = this.makeKit(feel, eArr);
       const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]) };
-      const phrases = this.makePhrases(tonic, mode, vamp ? [prog[0], prog[0], prog[1], prog[1]] : prog);
+      const low = leadA === "voice" || leadB === "voice" ? 2 : 0;   // her songs' tunes sit a little lower (she sings them an octave up)
+      const phrases = this.makePhrases(tonic, mode, vamp ? [prog[0], prog[0], prog[1], prog[1]] : prog, low);
       const song = { family, mode, prog, vamp, sheen: sh, style: st, energy: e, mood: this.mood, comp, rhythm, kit, bass,
         leads: [leadA, leadB], phrases, plan: [], pick: r.choice(PICKS) };
 
@@ -383,11 +384,11 @@
       return kit;
     }
 
-    makePhrases(tonic, mode, prog) {
+    makePhrases(tonic, mode, prog, low = 0) {
       const r = this.r, st = this.style, e = this.energy;
       const steps = st < 0.7 ? (mode === "major" ? [0, 2, 4, 7, 9] : [0, 3, 5, 7, 10]) : mode === "major" ? MAJOR : MINOR;
       const scale = new Set(steps.map((x) => (tonic + x) % 12));
-      const lo = 59, hi = 72;
+      const lo = 59 - low, hi = 72 - low;
 
       const bar = (cell, moves, chord, anchor) => {
         const root = tonic + chord[0], quality = chord[1];
@@ -443,7 +444,7 @@
         return [[b1, b2, b3, b4], [b1, b2, b3, b4b]];
       };
       const sparse = e < 0.3;
-      const home = r.randint(63, 68);
+      const home = r.randint(63, 68) - low;
       const [a, a2] = phrase(home, sparse);
       const [b, b2] = phrase(home + r.choice([-4, -3, 3, 4]), sparse);
       return { A: a, A2: a2, B: b, B2: b2 };

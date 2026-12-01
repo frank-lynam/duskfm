@@ -86,7 +86,9 @@ from. Move a dial a long way and the song wraps up early for one that fits. `--s
 `--sheen` (0 to 1; a dial on the page) runs from duskfm's dusty lo-fi (0, the default: a worn record, dark and close)
 to a polished sound measured from a chillwave mix the household loves: air on top (crisp hats and snare), the chords
 and tune spread wide, a deep sub held under the bass, a denser master, songs that sway between two chords for bars at
-a time instead of changing every bar, and a singer, a soprano's soft "oo" floating an octave above the tune. At 0 it
+a time instead of changing every bar, and a singer: a woman's voice built the way voices are (a vocal-fold pulse, breath, a vocal tract), rated against
+real singers until she sounded like a person, gliding between notes, coming into a phrase on a breath, her vibrato
+blooming on held notes. At 0 it
 is exactly the duskfm it was: every seed plays what it always did. It starts halfway (`--sheen 0` for the old sound). Move it a long way and the song wraps up for one
 that fits.
 

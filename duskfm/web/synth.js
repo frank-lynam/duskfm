@@ -297,7 +297,10 @@
   }
   let WANDER = new Wander();
 
-  function seedNoise(seed) { RNG = new Noise((Number(seed) ^ 0x5bd1e995) >>> 0); WANDER = new Wander(); }
+  function seedNoise(seed) {
+    RNG = new Noise((Number(seed) ^ 0x5bd1e995) >>> 0); WANDER = new Wander();
+    VOX = new Noise((Number(seed) ^ 0x2545f491) >>> 0); lastSung = null; lastEnd = -1;   // the singer's own
+  }
 
   function lead(f, dur, vel, settings) {
     const w = settings || WANDER.step();
@@ -691,58 +694,138 @@
     return scale(bandpass(grains, 2500, 6000), vel * SHAKER);
   }
 
-  /* A solo singer, high and soft, as a lead: "pure" (a soprano's "oo": her first resonance on the note, so the
-     fundamental leads and little above the third harmonic is left; a voice's small unsteadiness, no vibrato),
-     "breathy" (more air, a scoop up into each note, vibrato that blooms on a held note), "chop" (an "ah" with a soft
-     "d" at its start, cut off short, as a chopped vocal sample is). */
-  function sing(f, dur, vel, kind = "pure") {
-    const n = int((dur + (kind === "chop" ? 0.08 : 0.5)) * SR), hold = Math.min(n, int(dur * SR)), out = F(n);
-    const jit = smoothNoise(n, 18), drift = smoothNoise(n, 2), shim = smoothNoise(n, 22);
-    const breathy = kind === "breathy", ah = kind === "chop";
-    const table = glottalTable(Math.max(1, Math.min(40, int(8000 / f))));
-    const src = F(n), open = F(n);
-    let acc = 0;
-    for (let i = 0; i < n; i++) {
-      const t = i / SR;
-      let cents = 9 * jit[i] + 6 * drift[i];
-      if (breathy) {
-        cents += -40 * Math.exp(-t / 0.05);                                  // the scoop into the note
-        const bloom = Math.min(1, Math.max(0, (t - 0.22) / 0.3));
-        cents += bloom * 22 * Math.sin(2 * Math.PI * 5.4 * t);                // vibrato, only once it's held
+  /* The singer: a woman's voice built the way voices are, and rated by the household against real singers round by
+     round: a Liljencrants-Fant vocal-fold pulse (its shape from one number, Rd: low is pressed, high soft and breathy),
+     each cycle a little irregular in length and loudness, breath riding on each opening, through a cascade of five
+     vocal-tract resonances (Klatt's; a woman's shorter tract, so all a little higher than a man's) on "ah". She sings:
+     notes close behind another glide from it (legato); a phrase after a rest comes in on breath, the voice blooming in
+     under it and falling into the note from above; vibrato blooms on a held note; a slow drift; a sag as she lets go.
+     She has her own seeded randomness (so a seed replays her, and nothing else changes). */
+  const LF_TABLE = 2048;
+  const lfTables = new Map();
+  function lfTable(Rd, harmonics) {                  // one cycle of the pulse for this Rd, band-limited (cached)
+    const key = Rd.toFixed(2) + "/" + harmonics;
+    if (lfTables.has(key)) return lfTables.get(key);
+    const Ra = (-1 + 4.8 * Rd) / 100, Rk = (22.4 + 11.8 * Rd) / 100;
+    const Rg = Rk / (4 * ((0.11 * Rd) / (0.5 + 1.2 * Rk) - Ra));
+    const tp = 1 / (2 * Rg), te = tp * (1 + Rk), ta = Math.max(Ra, 0.002), tc = 1;
+    let eps = 1 / ta;
+    for (let i = 0; i < 40; i++) eps = (1 - Math.exp(-eps * (tc - te))) / ta;
+    const wg = Math.PI / tp;
+    const shape = (alpha) => {
+      const g = F(LF_TABLE), Ee = -Math.exp(alpha * te) * Math.sin(wg * te);
+      for (let i = 0; i < LF_TABLE; i++) {
+        const t = i / LF_TABLE;
+        g[i] = t < te ? Math.exp(alpha * t) * Math.sin(wg * t) : (Ee / (eps * ta)) * (Math.exp(-eps * (t - te)) - Math.exp(-eps * (tc - te)));
       }
-      acc += f * Math.pow(2, cents / 1200) / SR;
-      const ph = acc - Math.floor(acc);
-      src[i] = table[Math.floor(ph * TABLE) % TABLE] * (1 + 0.05 * shim[i]);
-      open[i] = ph < 0.6 ? 1 : 0.25;
+      return g;
+    };
+    let lo = -50, hi = 50;                           // alpha: the flow returns to where it started over a cycle
+    for (let i = 0; i < 60; i++) { const mid = (lo + hi) / 2; if (shape(mid).reduce((p, q) => p + q, 0) > 0) hi = mid; else lo = mid; }
+    const g = shape((lo + hi) / 2), re = Float64Array.from(g), im = F(LF_TABLE);
+    fft(re, im, false);
+    for (let k = harmonics + 1; k <= LF_TABLE - harmonics - 1; k++) { re[k] = 0; im[k] = 0; }
+    re[0] = 0; im[0] = 0;
+    fft(re, im, true);
+    scale(re, 1 / absMax(re));
+    const flow = F(LF_TABLE);                        // the flow itself, for the breath to ride on
+    let acc = 0;
+    for (let i = 0; i < LF_TABLE; i++) { acc += g[i]; flow[i] = acc; }
+    let fmin = Infinity, fmax = 0;
+    for (const v of flow) fmin = Math.min(fmin, v);
+    for (let i = 0; i < LF_TABLE; i++) { flow[i] -= fmin; fmax = Math.max(fmax, flow[i]); }
+    for (let i = 0; i < LF_TABLE; i++) flow[i] /= fmax || 1;
+    const out = { d: re, flow };
+    lfTables.set(key, out);
+    return out;
+  }
+  function klattCascade(x, forms) {                  // Klatt's resonators: unity gain at 0 Hz, in series as a tract is
+    let y = x;
+    for (const [fc, bw] of forms) {
+      const C = -Math.exp((-2 * Math.PI * bw) / SR), B = 2 * Math.exp((-Math.PI * bw) / SR) * Math.cos((TAU * fc) / SR), A = 1 - B - C;
+      const out = F(y.length);
+      let y1 = 0, y2 = 0;
+      for (let i = 0; i < y.length; i++) { const v = A * y[i] + B * y1 + C * y2; out[i] = v; y2 = y1; y1 = v; }
+      y = out;
     }
-    const air = bandpass(noise(n), 500, 6000), breath = breathy ? 0.16 : ah ? 0.06 : 0.035;
-    let v = lowpass(src, ah ? 5000 : Math.max(1400, f * 3.4), 1);        // soft phonation: the source's top rolled off
-    for (let i = 0; i < n; i++) v[i] += air[i] * open[i] * breath;
-    const forms = ah ? [Math.max(f * 1.03, 760), Math.max(1250, f * 1.95), 2650, 3500] : [Math.max(f * 1.03, 330), Math.max(950, f * 1.9), 2700, 3500];
-    forms.forEach((fc, j) => { v = resonate(v, fc, [70 + f * 0.06, 110, 160, 220][j]); });
-    // its start and end: a breath in (and a soft "d" for the chop), a gentle fall, or a cut
-    const att = ah ? 0.012 : breathy ? 0.07 : 0.045;
+    return y;
+  }
+  const AH = [[800, 80], [1200, 100], [2800, 160], [3600, 220], [4600, 260]];
+  let VOX = new Noise(77), lastSung = null, lastEnd = -1;   // her randomness; the last note sung, and when it ended (s)
+  const vsmooth = (n, rate) => {
+    const k = Math.max(2, int((n / SR) * rate) + 2), p = VOX.normals(k), out = F(n), st = n / (k - 1);
+    for (let i = 0; i < n; i++) { const pos = i / st, j = Math.min(k - 2, Math.floor(pos)), fr = pos - j; out[i] = p[j] + (p[j + 1] - p[j]) * fr; }
+    return out;
+  };
+  const SINGER = 0.41;                               // forward in the mix, as the track's voice is (8 dB up on her first take)
+  const FEM = 1.1, HUSK = 0.4, FRY = 0.1;            // a woman's tract; a little breath; a trace of roughness
+
+  function sing(f, dur, vel, at = 0) {
+    const breath = 0.35 + 0.9 * HUSK, tail = 0.35, n = int((dur + tail) * SR), hold = Math.min(n, int(dur * SR));
+    const legato = lastSung && Math.abs(Math.log2(lastSung / f)) < 1 && at - lastEnd < 0.15;
+    const fresh = !legato;                           // after a rest: in on breath, falling into the note
+    const glideFrom = legato ? 1200 * Math.log2(lastSung / f) : 70 + 80 * VOX.random();
+    const glideT = fresh ? 0.09 + 0.06 * VOX.random() : 0.05 + 0.05 * VOX.random();
+    const sighT = fresh ? 0.1 + 0.06 * VOX.random() : 0;
+    const vRate = 4.6 + 0.6 * VOX.random(), vDepth = dur > 0.35 ? 18 + 18 * VOX.random() : 7, vDelay = 0.12 + 0.15 * VOX.random();
+    const drift = vsmooth(n, 1.5), wob = vsmooth(n, 3), amp = vsmooth(n, 4);
+    lastSung = f; lastEnd = at + dur;
+    const hcount = Math.max(1, Math.min(60, int(9000 / f)));
+    const src = F(n), breathy = F(n), air = bandpass(VOX.normals(n), 300, 9000);
+    let ph = 0, cycJ = 1, cycA = 1, Rd = 1.0, alt = 1, tab = lfTable(Rd, hcount);
+    const fryT = 0.05 + 0.04 * VOX.random();
     for (let i = 0; i < n; i++) {
       const t = i / SR;
-      let a = Math.min(1, t / att);
-      if (i >= hold) a *= ah ? Math.max(0, 1 - (i - hold) / (0.03 * SR)) : Math.exp(-(i - hold) / SR / (breathy ? 0.14 : 0.1));
-      out[i] = v[i] * a;
+      let cents = glideFrom * Math.exp(-t / glideT) + 6 * drift[i];
+      cents += vDepth * Math.min(1, Math.max(0, (t - vDelay) / 0.25)) * Math.sin(TAU * vRate * t + 0.3 * wob[i]);
+      if (i > hold) cents -= Math.min(30, ((i - hold) / SR) * 120);
+      ph += (f * Math.pow(2, cents / 1200) * cycJ) / SR;
+      if (ph >= 1) {                                 // a new cycle: its own length and strength
+        ph -= 1;
+        cycJ = 1 + 0.005 * VOX.normal(); cycA = 1 + 0.04 * VOX.normal();
+        alt = -alt;
+        const creak = FRY * Math.max(0, 1 - t / fryT);
+        if (creak > 0.05) { cycJ *= 1 - 0.45 * creak * (0.6 + 0.8 * VOX.random()); cycA *= 1 - 0.5 * creak * VOX.random(); }
+        cycA *= 1 + alt * (0.12 * FRY + 0.35 * creak);
+        const env = i < hold ? Math.min(1, t / 0.08) : Math.exp(-(i - hold) / SR / 0.1);
+        const rd = 1.3 + 0.6 * HUSK + 0.9 * (1 - env);              // soft at the edges, fuller in the body
+        if (Math.abs(rd - Rd) > 0.05) { Rd = Math.round(rd * 20) / 20; tab = lfTable(Rd, hcount); }
+      }
+      const k = Math.floor(ph * LF_TABLE) % LF_TABLE;
+      src[i] = tab.d[k] * cycA * (1 + 0.03 * amp[i]);
+      breathy[i] = air[i] * (0.25 + tab.flow[k]);
     }
-    if (ah) {                                                                 // "d": the tongue's release
-      const dn = int(0.018 * SR), d = bandpass(noise(dn), 1800, 5000), pk = absMax(out, int(0.1 * SR));
-      for (let i = 0; i < dn; i++) out[i] += d[i] * Math.exp(-i / SR / 0.004) * pk * 0.6;
+    // the tract: "ah", her first resonance lifted to the note when the note is above it (as a soprano does)
+    const forms = AH.map(([fc, bw], j) => [j === 0 ? Math.max(fc * FEM, f * 1.05) : j === 1 && f * 2 > fc * FEM ? Math.max(fc * FEM, f * 1.9) : fc * FEM,
+      bw + (j < 2 ? f * 0.04 : 0) + 30 * HUSK]);
+    const x = F(n), hhh = sighT ? bandpass(VOX.normals(n), 400, 7000) : null;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      if (!sighT) { x[i] = src[i] + breathy[i] * breath * 0.25; continue; }
+      const voiced = Math.min(1, Math.max(0, (t - 0.03) / sighT)) ** 2;
+      const lead = Math.min(1, t / 0.03) * (0.25 + 0.75 * Math.exp(-Math.max(0, t - 0.04) / (sighT * 0.9)));
+      x[i] = src[i] * voiced + breathy[i] * breath * 0.25 + hhh[i] * lead * 0.06;
     }
-    return scale(out, (1 / (absMax(out, int(0.3 * SR)) + 1e-9)) * vel * SINGER);
+    const y = klattCascade(x, forms);
+    let peak = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      y[i] *= Math.min(1, t / (sighT ? 0.02 : 0.07)) ** 1.5 * (i < hold ? 1 : Math.exp(-(i - hold) / SR / 0.12));
+      if (i < 0.4 * SR) peak = Math.max(peak, Math.abs(y[i]));
+    }
+    const pre = int(0.03 * SR);
+    for (let i = 0; i < pre && i < n; i++) y[i] += air[i] * 0.02 * breath * (i / pre) * peak;
+    return scale(y, (vel * SINGER) / (peak + 1e-9));
   }
-  const SINGER = 0.16;                               // inside the music, as the track's voice is
 
-  const TONAL = { felt, organ, ebass, pad, poly, arp, lead, ooh, guitar, voice: (f, d, v) => sing(f, d, v, "pure") };
+  const TONAL = { felt, organ, ebass, pad, poly, arp, lead, ooh, guitar, voice: sing };
   const DRUMS = { kick, snare, hat, rim, shaker };
 
-  function render(inst, note, dur, vel, style, sheen = 0) {
+  function render(inst, note, dur, vel, style, sheen = 0, at = 0) {
     if (DRUMS[inst]) return DRUMS[inst](vel, style, sheen);
     if (inst === "bass") return bass(midiHz(note), dur, vel, style, sheen);
     if (inst === "eguitar") return eguitar(midiHz(note), dur, vel, style);
+    if (inst === "voice") return sing(midiHz(note), dur, vel, at);
     return TONAL[inst](midiHz(note), dur, vel);
   }
 

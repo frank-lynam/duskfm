@@ -97,6 +97,7 @@
       this.glue = new Glue();
       this.label = ""; this.section = "";
       this.level = 1.0;
+      this.clock = 0;                      // samples rendered so far
       this.tex = { rain: 0.0, dust: 1.0, wind: 0.0, waves: 0.0 };
       this.tone = 0.0; this.room = 1.0;
     }
@@ -108,7 +109,7 @@
       const n = Math.round(bar.seconds * SR);
       const beat = bar.seconds / 4;
       for (const e of bar.events) {
-        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh);
+        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh, this.clock / SR + e.t);   // (the singer needs to know when)
         const bus = this.buses[BUS_OF[e.inst]];
         const at = int(e.t * SR);
         bus.add(mono, at, e.pan);
@@ -118,6 +119,7 @@
           for (const [k, g] of [[1, 0.32], [2, 0.15]]) bus.add(dark, at + int(k * 0.75 * beat * SR), k === 1 ? -e.pan : e.pan, g);
         }
       }
+      this.clock += n;
       const mix = {};
       for (const k of BUSES) mix[k] = this.buses[k].take(n);
       // the band breathes with the kick: room for the drum, and a pulse
