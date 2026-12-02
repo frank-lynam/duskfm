@@ -1,5 +1,7 @@
 # duskfm
 
+*Signals from another universe.*
+
 Endless music from lo-fi to synthwave, made on the spot: one song after another, never the same one twice, all day long.
 
 Every sound is synthesized as it plays, built the way the real instrument makes its sound (no tremolos, no sweeps

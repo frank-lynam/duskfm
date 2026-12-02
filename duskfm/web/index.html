@@ -27,6 +27,7 @@
   h1 { margin: 0; font-size: 26px; letter-spacing: 0.02em; font-weight: 650;
     background: linear-gradient(90deg, var(--glow), var(--glow2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .ver { color: var(--dim); font-size: 13px; }
+  .sub { color: var(--dim); font-size: 13px; letter-spacing: 0.06em; margin-top: 2px; }
   .card { background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
   .now { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
   #play {
@@ -66,14 +67,14 @@
 </head>
 <body>
 <main>
-  <header><h1>duskfm</h1><span class="ver" id="ver"></span></header>
+  <header><div><h1>duskfm</h1><div class="sub">signals from another universe</div></div><span class="ver" id="ver"></span></header>
 
   <section class="card" aria-label="Now playing">
     <div class="now">
       <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playicon" d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg></button>
       <div>
         <div class="label" id="label">press play</div>
-        <div class="band" id="band">endless music, made on the spot</div>
+        <div class="band" id="band">endless music from a station that isn't on this side</div>
         <div class="meta"><span class="pill" id="section">—</span><span class="pill" id="tempo">—</span></div>
       </div>
     </div>
@@ -94,8 +95,8 @@
       <input type="range" id="sheen" min="0" max="1" step="0.05" aria-label="Sheen"></div>
     <div class="dial"><div class="ends"><span>no breath</span><b id="breathname"></b><span>expressive</span></div>
       <input type="range" id="breath" min="0" max="1" step="0.05" aria-label="Breath: breaths, gasps and moans around the tune"></div>
-    <div class="dial"><div class="ends"><span>the band</span><b id="bandname"></b><span>the odd ensemble</span></div>
-      <input type="range" id="band" min="0" max="1" step="0.05" aria-label="Band: fractal beds, a Julia-set harp, a Lorenz reed, glass and sound objects join the band"></div>
+    <div class="dial"><div class="ends"><span>just the band</span><b id="ensemblename"></b><span>everyone</span></div>
+      <input type="range" id="ensemble" min="0" max="1" step="0.05" aria-label="Band: fractal beds, a Julia-set harp, a Lorenz reed, glass and sound objects join the band"></div>
   </section>
 
   <section class="card"><h2>Presets</h2><div class="row" id="presets"></div></section>
@@ -108,7 +109,7 @@
   </section>
 
   <div class="foot">
-    <span id="seed"></span><span id="perf" title="How fast this device makes the music (it needs more than 1x to keep playing), and how much is ready ahead"></span>
+    <span id="seed" title="The seed: #seed= and this number in the address tunes the same station again"></span><span id="perf" title="How fast this device makes the music (it needs more than 1x to keep playing), and how much of it has come in ahead of time"></span>
     <span class="row"><button id="save" hidden>Save for offline</button></span>
   </div>
   <div class="keys">keys: ←/→ style · ↑/↓ energy · ,/. sheen · space pause · n next · m season · r rain · d drift · 1-6 presets · +/− volume</div>

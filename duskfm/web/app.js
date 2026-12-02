@@ -5,7 +5,11 @@
   const $ = (id) => document.getElementById(id);
   const PRESETS = DUSK.DIALS.presets, PRESET_NAMES = DUSK.DIALS.preset_names, MOODS = DUSK.DIALS.moods;
   const AHEAD = 7;                                   // seconds of music kept rendered ahead (twice that on a slow device)
-  const PREBUFFER = 10;                              // seconds made ready before play is pressed
+  const PREBUFFER = 16;                              // seconds made ready before play is pressed
+  const START = 8;                                   // play waits for at least this much (twice it on a slow device)
+  const TUNING = ["tuning across the dial…", "a carrier, faint, from somewhere else", "phase-locking to the other side",
+    "decoding a station that never broadcast here", "signal strength: improbable", "filtering out our universe's static",
+    "the dial drifts between worlds", "someone over there is still up, playing records"];
   const SR = 44100;
   const VERSION = "__VERSION__";
 
@@ -24,7 +28,7 @@
   const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, band: S.band, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
   let ctx = null, gain = null, analyser = null, worker = null, started = false, playing = false;
-  let nextTime = 0, pending = false, gen = 0, ready = [];
+  let nextTime = 0, pending = false, gen = 0, ready = [], holding = false, restUntil = 0, tuneMsg = 0;
   const queued = [];                                 // {src, start, end}
   let lastState = null, rate = 0;                   // how many times real time the engine renders here (smoothed)
 
@@ -81,20 +85,35 @@
   // how far ahead to keep: more on a device that only just keeps up
   const ahead = () => (rate && rate < 2 ? 2 * AHEAD : AHEAD);
 
+  /* Play starts from a real buffer: tapped before enough has come in, it waits (tuning in) until there is, so a phone
+     isn't playing from a few seconds' margin while its engine races to catch up. */
+  const startNeed = () => (rate && rate < 1.6 ? 2 * START : START);
   function start() {
     if (!ctx) {
       started = true;
       setupAudio();
-      nextTime = ctx.currentTime + 0.1;
       draw();
+      holding = true;
     }
     ctx.resume();
     const out = $("out");
     if (out.srcObject) out.play().catch(() => {});
     playing = true;
     ui();
-    for (const b of ready.splice(0)) schedule(b);   // what was made while the page waited
+    release();
     pump();
+  }
+  function release() {                               // enough has come in: on air
+    if (!holding) return;
+    if (readySecs() < startNeed()) { tuning(); return; }
+    holding = false;
+    nextTime = ctx.currentTime + 0.1;
+    for (const b of ready.splice(0)) schedule(b);   // what was made while the page waited
+  }
+  function tuning() {
+    const pct = Math.min(99, Math.round((100 * readySecs()) / startNeed()));
+    $("label").textContent = `receiving… ${pct}%`;
+    $("band").textContent = TUNING[Math.floor(tuneMsg++ / 6) % TUNING.length];
   }
 
   function pause() {
@@ -108,7 +127,10 @@
   function pump() {
     if (pending || !worker) return;
     if (!ctx) { if (readySecs() < PREBUFFER) request(); return; }       // not playing yet: getting ready
-    if (playing && nextTime - ctx.currentTime < ahead()) request();
+    if (holding) { request(); return; }                                 // tapped: filling up before it sounds
+    const have = nextTime - ctx.currentTime;
+    if (have > 4 && performance.now() < restUntil) return;              // comfortably ahead: give the device a breather
+    if (playing && have < ahead()) request();
   }
 
   function onWorker(m) {
@@ -122,7 +144,10 @@
       perf();
     }
     if (msg.id !== gen) { pump(); return; }         // rendered before a skip: not wanted
-    if (!ctx) ready.push(msg); else schedule(msg);
+    if (!ctx || holding) ready.push(msg); else schedule(msg);
+    if (holding && playing) release();
+    // comfortably ahead, the engine rests between bars (half as long as a bar took), so the device isn't flat out
+    if (ctx && !holding) restUntil = performance.now() + msg.ms * 0.5;
     pump();
   }
 
@@ -149,7 +174,8 @@
   function flush() {
     gen++;
     pending = false;
-    if (!ctx) { ready = []; pump(); return; }
+    if (!ctx || holding) { ready = []; pump(); return; }
+    $("band").textContent = "retuning…";
     const now = ctx.currentTime;
     let keepUntil = now + 0.05, next = false;
     for (const q of queued.slice()) {
@@ -174,16 +200,16 @@
     $("band").textContent = band;
     $("section").textContent = st.section || "—";
     $("tempo").textContent = Math.round(st.tempo) + " BPM";
-    $("seed").textContent = "seed " + st.seed;
+    $("seed").textContent = "universe " + st.seed;
     if (st.drift) { S.style = st.style; S.energy = st.energy; dials(); }
     if ("mediaSession" in navigator && window.MediaMetadata) {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: head + (st.mood ? " · " + st.mood : ""), artist: "duskfm", album: band });
+      navigator.mediaSession.metadata = new MediaMetadata({ title: head + (st.mood ? " · " + st.mood : ""), artist: "duskfm · signals from another universe", album: band });
     }
   }
 
   function perf() {
-    const el = $("perf"), have = ctx ? Math.max(0, nextTime - ctx.currentTime) : readySecs();
-    el.textContent = `engine ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}× real time · ${Math.round(have)} s ${ctx ? "ahead" : "ready"}`;
+    const el = $("perf"), have = ctx && !holding ? Math.max(0, nextTime - ctx.currentTime) : readySecs();
+    el.textContent = `engine ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}× real time · ${Math.round(have)} s ${ctx && !holding ? "ahead" : "received"}`;
     el.className = rate < 1.05 ? "behind" : rate < 1.5 ? "tight" : "";
     el.title = rate < 1.05 ? "This device can't make the music as fast as it plays: expect gaps. Fewer other tabs or apps may help."
       : rate < 1.5 ? "Keeping up, with little to spare." : "Comfortably ahead.";
@@ -198,8 +224,8 @@
     $("sheenname").textContent = S.sheen < 0.05 ? "dusty" : S.sheen < 0.7 ? "a little sheen" : "polished";
     $("breath").value = S.breath;
     $("breathname").textContent = S.breath < 0.03 ? "none" : S.breath < 0.45 ? "breathy" : S.breath < 0.8 ? "breaths and sighs" : "expressive";
-    $("band").value = S.band;
-    $("bandname").textContent = S.band < 0.03 ? "none" : S.band < 0.4 ? "a few strangers" : S.band < 0.75 ? "the odd ensemble" : "everything";
+    $("ensemble").value = S.band;
+    $("ensemblename").textContent = S.band < 0.03 ? "none" : S.band < 0.4 ? "a few strangers" : S.band < 0.75 ? "the odd ensemble" : "everything";
     $("volume").value = S.volume; $("volv").textContent = Math.round(S.volume * 100) + "%";
     $("rain").value = S.rain; $("rainv").textContent = S.rain ? Math.round(S.rain * 100) + "%" : "off";
     $("boost").value = S.boost; $("boostv").textContent = S.boost ? "+" + S.boost + " dB" : "off";
@@ -250,7 +276,7 @@
     $("energy").oninput = (e) => setEnergy(Number(e.target.value));
     $("sheen").oninput = (e) => setSheen(Number(e.target.value));
     $("breath").oninput = (e) => { S.breath = Number(e.target.value); send({ breath: S.breath }); dials(); };
-    $("band").oninput = (e) => { S.band = Number(e.target.value); send({ band: S.band }); dials(); };
+    $("ensemble").oninput = (e) => { S.band = Number(e.target.value); send({ band: S.band }); dials(); };
     $("volume").oninput = (e) => setVolume(Number(e.target.value));
     $("rain").oninput = (e) => { S.rain = Number(e.target.value); send({ rain: S.rain }); dials(); };
     $("boost").oninput = (e) => { S.boost = Number(e.target.value); send({ boost: S.boost }); dials(); };
@@ -334,6 +360,6 @@
   build();
   boot();
   // what's going on, for tests and the curious (read-only)
-  window.duskfm = { status: () => ({ playing, started, queued: queued.length, ready: readySecs(), ahead: ctx ? nextTime - ctx.currentTime : 0,
+  window.duskfm = { status: () => ({ playing, started, queued: queued.length, ready: readySecs(), ahead: ctx && !holding ? nextTime - ctx.currentTime : 0, holding,
     state: lastState, settings: { ...S }, rate, time: ctx ? ctx.currentTime : 0 }) };
 })();
