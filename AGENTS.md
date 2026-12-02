@@ -1,7 +1,9 @@
 # Working on duskfm
 
 - **Every sound is synthesized.** No samples, recordings, binaries or encoded data in the package, ever: only
-  source. Recordings may be measured to tune an instrument, never shipped.
+  source. Recordings may be measured to tune an instrument, never shipped. Measured *averages* may ship, like the
+  nylon guitar's `NYLON_BODY`, or `gestures.js`'s breath, gasp and moan recipes (each the median of 10+ recordings'
+  spectra at 12 moments; families under 10 were dropped): no single recording can be rebuilt from them.
 - **The engine is JavaScript, in `duskfm/web/`**, with nothing to install: `dials.js` (the presets and seasons, as
   JSON the Python side reads too), `core.js` (Python's `random.Random`, bit for bit; Python's rounding; seeded noise;
   Butterworth filters designed as scipy designs them; FFT and convolution), `compose.js` decides what to play (two
@@ -24,7 +26,8 @@
   Sound noise comes from the seeded `Noise`.
 - **Sheen 0 is duskfm as it was**, bit for bit (`tests/sheen0.json`: the 1.0.0 engine's output). Everything sheen adds
   (the air shelf, widener, sub, density, the sway, the singer) is scaled by it and skipped at 0, and the composer
-  draws no extra random numbers at 0: keep it that way, or every saved seed changes. The singer (`sing` in synth.js)
+  draws no extra random numbers at 0: keep it that way, or every saved seed changes. The breath dial (`gestures.js`:
+  breaths, gasps, moans before the tune's phrases) has its own randomness (`grng`) and never changes the music. The singer (`sing` in synth.js)
   has her own seeded `Noise`, and needs each note's start time (the engine passes it) to know legato from a fresh phrase.
 - **Faster than real time, with room to spare** (a phone has to keep up): about 8-10x under Node here. A new sound
   that's slow (a sum of sines per sample, a direct convolution) belongs in a table, a recurrence or an FFT.

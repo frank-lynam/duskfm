@@ -71,6 +71,8 @@ def parse(argv):
     p.add_argument("--energy", type=unit, help="0 ambient (no drums) .. 1 driving")
     p.add_argument("--sheen", type=unit, default=info()["default_sheen"], help="0 dusty (lo-fi's dark, worn record) .. 1 "
                    f"polished: airy, wide, a held sub, denser, songs that sway between two chords, and a singer (default {info()['default_sheen']:g})")
+    p.add_argument("--breath", type=unit, default=info()["default_breath"], help="breaths, gasps and moans around the tune: "
+                   f"0 none .. 1 expressive (default {info()['default_breath']:g})")
     p.add_argument("--mood", choices=moods, help="a season laid over the style: " + ", ".join(moods)
                    + " (the harmony, pace, band, room and weather lean its way)")
     p.add_argument("--drift", action="store_true", help="let the style and energy wander slowly on their own")
@@ -185,7 +187,7 @@ def socket_name() -> str:
 
 def station(a) -> Station:
     return Station(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift, mood=a.mood, rain=a.rain, boost=a.boost,
-                   sheen=a.sheen)
+                   sheen=a.sheen, breath=a.breath)
 
 
 def render_file(a) -> int:

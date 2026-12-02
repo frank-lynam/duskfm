@@ -92,6 +92,15 @@ blooming on held notes. At 0 it
 is exactly the duskfm it was: every seed plays what it always did. It starts halfway (`--sheen 0` for the old sound). Move it a long way and the song wraps up for one
 that fits.
 
+## Breath
+
+`--breath` (0 to 1; a dial on the page, starting at 0.35) brings a person's sounds around the tune: a breath before
+a phrase, now and then a soft gasp, at the expressive end a moan, sung on the tune's own note so it's in key. Each
+song draws its own character near the dial (breathier, darker and steadier to the left; more gasps and moans to the
+right). They're made from measurements of real breaths, gasps and moans, averaged across many (each recipe the median
+of ten to forty-seven of them): no recording is in duskfm, and none can be rebuilt from it. At 0 there are none, and
+the dial never changes the music itself: a seed composes the same songs with them or without.
+
 ## Moods: the seasons
 
 `--mood spring|summer|fall|winter` lays a season over whatever the style is, lo-fi or synthwave alike:

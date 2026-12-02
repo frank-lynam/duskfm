@@ -7,7 +7,7 @@
   const F = (n) => new Float64Array(n);
   const int = Math.trunc;
 
-  const BUS_OF = { voice: "melo", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", arp: "melo", pad: "pad", bass: "bass",
+  const BUS_OF = { breath: "melo", gasp: "melo", moan: "melo", voice: "melo", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", arp: "melo", pad: "pad", bass: "bass",
     guitar: "keys", eguitar: "melo", ooh: "pad", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
   const BUSES = ["keys", "pad", "melo", "drums", "bass"];
   const DUCK = { keys: 0.15, pad: 0.22, melo: 0.1, bass: 0.22 };      // how far each gives way to the kick (gently)
@@ -109,7 +109,7 @@
       const n = Math.round(bar.seconds * SR);
       const beat = bar.seconds / 4;
       for (const e of bar.events) {
-        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh, this.clock / SR + e.t);   // (the singer needs to know when)
+        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh, this.clock / SR + e.t, e.opt);   // (the singer needs to know when)
         const bus = this.buses[BUS_OF[e.inst]];
         const at = int(e.t * SR);
         bus.add(mono, at, e.pan);

@@ -9,7 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const WEB = path.join(__dirname, "..", "duskfm", "web");
-for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "fx.js", "engine.js", "station.js"]) require(path.join(WEB, f));
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "fx.js", "engine.js", "station.js"]) require(path.join(WEB, f));
 const D = globalThis.DUSK;
 const { SR, synth, fx, Composer, Engine, Noise } = D;
 
@@ -655,6 +655,37 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const under = share["bass@0"] < share["chords@0"] - 1 && share["bass@0.4"] < share["chords@0.4"] - 1 && share["bass@0.4"] < share["tune@0.4"] - 1;
   check(`the bass is a backing, under the harmony and the tune (as heard, dB from the whole: lo-fi bass ${share["bass@0"].toFixed(1)}, chords ${share["chords@0"].toFixed(1)}; chillwave bass ${share["bass@0.4"].toFixed(1)}, chords ${share["chords@0.4"].toFixed(1)}, tune ${share["tune@0.4"].toFixed(1)})`,
     under, share);
+}
+{
+  // breaths, gasps and moans: their own layer, from measured averages (never a recording); the breath dial changes
+  // nothing else (every seed composes the same music), and at 0 there are none
+  const G = ["breath", "gasp", "moan"];
+  let same = true, none = true;
+  const counts = { breath: 0, gasp: 0, moan: 0 }, leads = [];
+  for (const sd of [21, 3]) {
+    const a = new Composer({ seed: sd, style: 0.4, energy: 0.55, sheen: 0.5, breath: 0 }), b = new Composer({ seed: sd, style: 0.4, energy: 0.55, sheen: 0.5, breath: 0.6 });
+    let clock = 0;
+    for (let i = 0; i < 60; i++) {
+      const x = a.nextBar(), y = b.nextBar();
+      if (x.events.some((e) => G.includes(e.inst))) none = false;
+      if (JSON.stringify(x.events) !== JSON.stringify(y.events.filter((e) => !G.includes(e.inst)))) same = false;
+      const tune = y.events.filter((e) => e.pan === 0.12 && !G.includes(e.inst)).map((e) => clock + e.t);
+      for (const e of y.events) if (G.includes(e.inst)) { counts[e.inst]++; leads.push([clock + e.t, e.dur]); }
+      clock += y.seconds;
+    }
+  }
+  const data = D.gestures.DATA, fams = [...data.breath.families, ...data.moan.families].map((f) => f.count);
+  const real = synth.render, rmsOn = (insts) => {
+    synth.render = (inst, ...a) => { const y = real(inst, ...a); return insts.includes(inst) ? y : new Float64Array(y.length); };
+    const x = bars(14, { seed: 21, style: 0.4, energy: 0.55, sheen: 1, breath: 0.35 }).L.subarray(SR * 6);
+    synth.render = real;
+    const act = x.filter((v) => Math.abs(v) > 2e-4);
+    return rmsDb(act);
+  };
+  const her = rmsOn(["voice"]), them = rmsOn(G);
+  const y = D.gestures.render("moan", 69, 1.1, 1, { seed: 3 });
+  check(`breaths, gasps and moans: none at 0, the music unchanged with them (${counts.breath} breaths, ${counts.gasp} gasps, ${counts.moan} moans in 120 bars), ${(her - them).toFixed(1)} dB under the singer, made from averages of ${Math.min(...fams)} or more recordings`,
+    none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
 }
 {
   const st = new D.Station({ seed: 8, style: 0.2 });

@@ -209,11 +209,14 @@
   const sortedKeys = (o) => Object.keys(o).sort();
 
   class Composer {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = 0.0 } = {}) {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = 0.0, breath = 0.0 } = {}) {
       this.seed = seed !== null && seed !== undefined ? seed : D.freshSeed();
       this.r = new PyRandom(this.seed);
       this.style = style; this.energy = energy; this.drift = drift;
       this.mood = mood || null;
+      this.breath = breath;                   // 0 none .. 1 expressive: breaths, gasps and moans around the tune
+      this.grng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // their own randomness: the music's draws never change
+      this.gestureSong = null; this.lastTuneEnd = -9; this.clockS = 0; this.gestureNext = false;
       this.sheen = sheen;                     // 0 dusty (as it always was) .. 1 the polished, airy, wide sound
       this.tonic = this.r.randrange(12);
       this.song = null;
@@ -527,11 +530,13 @@
         if (s.drums && p !== null && !p.drums && i === 0) kit = kit.map((d) => ev(d.t, d.inst, d.note, d.dur, d.vel * 0.8, d.pan));
         evs = evs.concat(kit);
       }
+      const tuneNotes = [];
       if (s.tune && e > 0.05 && !(s.kind === "breakdown" && last)) {
         const newVoice = p === null || !p.melody || p.leadInst !== s.leadInst;
         const lf = newVoice ? Math.min(1.0, 0.75 + 0.25 * i) : 1.0;
         for (const [b, length, note, loud] of song.phrases[s.tune + (Math.floor(i / 4) % 2 ? "2" : "")][i % 4]) {
           const t = at(b, 0.012 * (1 - st), 0.003);
+          tuneNotes.push([t, length * beat * 0.95, note]);
           const up = s.leadInst === "voice" ? 12 : 0;      // she sings an octave up, where a soprano's voice floats
           evs.push(ev(t, s.leadInst, note + up, length * beat * 0.95, (loud + r.uniform(-0.02, 0.02)) * lf, 0.12));
         }
@@ -549,9 +554,55 @@
       const label = `${styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${pyRound(this.tempo)} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
+      if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes));
+      this.clockS += 4 * beat;
       return { events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
         texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
           wind: get(this.air, "wind", 0.0), waves: get(this.air, "waves", 0.0), tone: ms.tone, room: ms.room } };
+    }
+
+    /* breaths, gasps and moans (gestures.js): before a phrase of the tune starts, now and then, as a person would; what
+       kind, and their colour, from the song's character (near the breath dial). Their own randomness (grng): the music's
+       draws are untouched, so a seed composes the same music with them or without. */
+    gestures(s, i, last, song, beat, tuneNotes) {
+      const g = this.grng, out = [];
+      if (!this.gestureSong || this.gestureSong.song !== song) {
+        const c = Math.min(0.7, Math.max(0, 0.7 * this.breath + 0.12 * g.normal()));
+        this.gestureSong = { song, c, dark: 5 * (1 - c / 0.7) * (0.6 + 0.4 * g.random()), flicker: 0.4 + 0.6 * (c / 0.7) };
+      }
+      const S = this.gestureSong, bar0 = this.clockS;
+      const pick = (note) => {                          // what comes before this phrase (null: nothing, this time)
+        const x = g.random(), c = S.c;
+        if (x < 0.3) return null;
+        const seed = Math.trunc(g.random() * 1e9), base = { seed, dark: S.dark, flicker: S.flicker };
+        if (x < 0.3 + 0.45 * c * c) { const dur = 0.9 + 0.35 * g.random(); return { kind: "moan", lead: dur * 0.95, dur, note, opt: { ...base, glide: -(150 + 200 * g.random()) } }; }
+        if (x < 0.3 + 0.45 * c * c + 0.1 + 0.35 * c) return { kind: "gasp", lead: 0.3, dur: 0.8, note, opt: { ...base, strength: 0.3 + 0.4 * g.random() } };
+        const dur = 0.5 + 0.3 * g.random();
+        return { kind: "breath", lead: dur * 0.85, dur, note, opt: base };
+      };
+      const place = (gest, tAbsNote) => {
+        if (!gest) return;
+        const t = tAbsNote - gest.lead - bar0;
+        if (t < 0) return;                              // too early for this bar (the bar before had its chance)
+        const e2 = ev(t, gest.kind, gest.note, gest.dur, 1.0, 0.12 * (g.random() * 2 - 1));
+        e2.opt = gest.opt;
+        out.push(e2);
+      };
+      for (const [t, len, note] of tuneNotes) {
+        const abs = bar0 + t;
+        if (abs - this.lastTuneEnd > 0.3 && !(this.gestureNext && t < 0.6 * beat)) place(pick(note), abs);
+        this.lastTuneEnd = abs + len;
+      }
+      this.gestureNext = false;
+      // the next bar's first phrase, if it starts too soon for its gesture to fit there: its gesture comes now
+      if (!last && s.tune) {
+        const k = i + 1, cell = song.phrases[s.tune + (Math.floor(k / 4) % 2 ? "2" : "")][k % 4];
+        if (cell.length && !(s.kind === "breakdown" && k === s.bars - 1)) {
+          const t1 = this.clockS + 4 * beat + cell[0][0] * beat;
+          if (t1 - this.lastTuneEnd > 0.3 && cell[0][0] * beat < 1.1) { place(pick(cell[0][2]), t1); this.gestureNext = true; }
+        }
+      }
+      return out;
     }
 
     bassline(at, beat, s, kicks, root, nxt, tonic, full) {

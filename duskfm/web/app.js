@@ -16,11 +16,12 @@
     style: num(hash.get("style") ?? saved.style, 0.0), energy: num(hash.get("energy") ?? saved.energy, 0.45),
     mood: hash.get("mood") ?? saved.mood ?? null, drift: (hash.get("drift") ?? saved.drift) === true || hash.get("drift") === "1",
     // (a sheen saved before it had a default isn't a choice: only a dial someone moved is kept)
-    sheen: num(hash.get("sheen") ?? (saved.sheenSet ? saved.sheen : null), DUSK.DIALS.default_sheen), rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
+    sheen: num(hash.get("sheen") ?? (saved.sheenSet ? saved.sheen : null), DUSK.DIALS.default_sheen),
+    breath: num(hash.get("breath") ?? saved.breath, DUSK.DIALS.default_breath), rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
     seed: hash.has("seed") ? Number(hash.get("seed")) : null,
   };
   if (!MOODS.includes(S.mood)) S.mood = null;
-  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
+  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
   let ctx = null, gain = null, analyser = null, worker = null, started = false, playing = false;
   let nextTime = 0, pending = false, gen = 0, ready = [];
@@ -45,7 +46,7 @@
     return w;
   }
 
-  function settings() { return { style: S.style, energy: S.energy, sheen: S.sheen, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost }; }
+  function settings() { return { style: S.style, energy: S.energy, sheen: S.sheen, breath: S.breath, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost }; }
 
   function setupAudio() {
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
@@ -195,6 +196,8 @@
     $("energyname").textContent = S.energy < 0.12 ? "no drums" : Math.round(S.energy * 100) + "%";
     $("sheen").value = S.sheen;
     $("sheenname").textContent = S.sheen < 0.05 ? "dusty" : S.sheen < 0.7 ? "a little sheen" : "polished";
+    $("breath").value = S.breath;
+    $("breathname").textContent = S.breath < 0.03 ? "none" : S.breath < 0.45 ? "breathy" : S.breath < 0.8 ? "breaths and sighs" : "expressive";
     $("volume").value = S.volume; $("volv").textContent = Math.round(S.volume * 100) + "%";
     $("rain").value = S.rain; $("rainv").textContent = S.rain ? Math.round(S.rain * 100) + "%" : "off";
     $("boost").value = S.boost; $("boostv").textContent = S.boost ? "+" + S.boost + " dB" : "off";
@@ -244,6 +247,7 @@
     $("style").oninput = (e) => setStyle(Number(e.target.value));
     $("energy").oninput = (e) => setEnergy(Number(e.target.value));
     $("sheen").oninput = (e) => setSheen(Number(e.target.value));
+    $("breath").oninput = (e) => { S.breath = Number(e.target.value); send({ breath: S.breath }); dials(); };
     $("volume").oninput = (e) => setVolume(Number(e.target.value));
     $("rain").oninput = (e) => { S.rain = Number(e.target.value); send({ rain: S.rain }); dials(); };
     $("boost").oninput = (e) => { S.boost = Number(e.target.value); send({ boost: S.boost }); dials(); };

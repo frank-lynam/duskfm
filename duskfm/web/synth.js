@@ -827,7 +827,8 @@
   const TONAL = { felt, organ, ebass, pad, poly, arp, lead, ooh, guitar, voice: sing };
   const DRUMS = { kick, snare, hat, rim, shaker };
 
-  function render(inst, note, dur, vel, style, sheen = 0, at = 0) {
+  function render(inst, note, dur, vel, style, sheen = 0, at = 0, opt = null) {
+    if (inst === "breath" || inst === "gasp" || inst === "moan") return D.gestures.render(inst, note, dur, vel, opt || {});
     if (DRUMS[inst]) return DRUMS[inst](vel, style, sheen);
     if (inst === "bass") return bass(midiHz(note), dur, vel, style, sheen);
     if (inst === "eguitar") return eguitar(midiHz(note), dur, vel, style);

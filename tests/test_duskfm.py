@@ -71,6 +71,7 @@ sh.set(sheen=0.4)
 check("sheen: polished from the start, and a dial like the others; it starts halfway unless told",
       sh_bar != first[0] and sh.sheen == 0.4 and 'id="sheen"' in html and st.sheen == 0.5 == info()["default_sheen"])
 check("the page shows how fast it renders (times real time, and how far ahead)", 'id="perf"' in html and "real time" in html)
+check("the breath dial: on the page, and the station starts at its default", 'id="breath"' in html and st.breath == info()["default_breath"] == 0.35)
 sh.close()
 f32 = Station(seed=5, style=0.3, energy=0.5, format="f32")
 fb = f32.bar()

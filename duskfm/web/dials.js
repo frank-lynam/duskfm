@@ -7,6 +7,7 @@
   "preset_names": {"lofi": "lo-fi", "chillhop": "chillhop", "chillwave": "chillwave", "synthwave": "synthwave",
                    "nightdrive": "night drive", "ambient": "ambient"},
   "moods": ["spring", "summer", "fall", "winter"],
-  "default_sheen": 0.5
+  "default_sheen": 0.5,
+  "default_breath": 0.35
 }
 ;
