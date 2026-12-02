@@ -89,7 +89,7 @@
     return out;
   }
 
-  const PAD = 0.68, POLY = 0.27, ARP = 0.48, LEAD = 0.354, OOH = 0.1, SHAKER = 1.43, ORGAN = 0.324;
+  const PAD = 0.68, POLY = 0.19, ARP = 0.48, LEAD = 0.354, OOH = 0.1, SHAKER = 1.43, ORGAN = 0.324;
   const FELT_LEVEL = 0.708, GTR_LEVEL = 0.225, EGTR_CLEAN = 0.239, EGTR_CRUNCH = 0.154;
   const RING = 4.5;
 
