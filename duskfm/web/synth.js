@@ -89,7 +89,7 @@
     return out;
   }
 
-  const PAD = 0.68, POLY = 0.43, ARP = 0.48, LEAD = 0.354, OOH = 0.252, SHAKER = 1.43, ORGAN = 0.324;
+  const PAD = 0.68, POLY = 0.27, ARP = 0.48, LEAD = 0.354, OOH = 0.1, SHAKER = 1.43, ORGAN = 0.324;
   const FELT_LEVEL = 0.708, GTR_LEVEL = 0.225, EGTR_CLEAN = 0.239, EGTR_CRUNCH = 0.154;
   const RING = 4.5;
 
@@ -242,9 +242,9 @@
   function poly(f, dur, vel) {
     const t = tAxis(dur + 0.9), n = t.length;
     const a = saw(f, t), b = saw(f * 1.0015, t, 1.0), raw = F(n);
-    for (let i = 0; i < n; i++) raw[i] = (a[i] + b[i]) * 0.5 + 0.3 * Math.sin(Math.PI * f * t[i]);
+    for (let i = 0; i < n; i++) raw[i] = (a[i] + b[i]) * 0.5 + 0.08 * Math.sin(Math.PI * f * t[i]);   // a trace of sub (it was a held drone)
     const tone = warmth(settle(raw, t, 2400 + 2 * f, 1500 + 2 * f, 4), 1.3, 0.12);
-    const env = adsr(n, 0.02, 0.4, 0.75, 0.6, int(dur * SR));
+    const env = adsr(n, 0.02, 1.2, 0.4, 0.6, int(dur * SR));     // eases down across the bar, not held flat
     for (let i = 0; i < n; i++) tone[i] *= env[i] * vel * POLY;
     return tone;
   }
@@ -629,7 +629,13 @@
       const g = w / (Math.sqrt(ms / Math.max(1, b - a)) + 1e-12);
       for (let i = 0; i < n; i++) out[i] += voice[i] * g * Math.min(1, Math.max(0, (t[i] - late) / 0.6));
     }
-    const env = adsr(n, 0.3, 0.6, 0.85, 1.0, hold);
+    // a backing that breathes: each chord swells in over the first part of the bar and eases down toward the next, so the
+    // choir isn't one held note after another (it was: "a single note for a whole note ... drowns out the harmony")
+    const env = F(n), up = Math.max(0.2, 0.4 * dur);
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      env[i] = t < up ? Math.sin((Math.PI / 2) * (t / up)) ** 2 : t < dur ? 1 - 0.65 * ((t - up) / Math.max(0.05, dur - up)) : 0.35 * Math.exp(-(t - dur) / 0.35);
+    }
     for (let i = 0; i < n; i++) out[i] *= env[i] * vel * OOH;
     return out;
   }
