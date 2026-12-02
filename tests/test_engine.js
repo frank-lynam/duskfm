@@ -9,7 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const WEB = path.join(__dirname, "..", "duskfm", "web");
-for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "fx.js", "engine.js", "station.js"]) require(path.join(WEB, f));
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "station.js"]) require(path.join(WEB, f));
 const D = globalThis.DUSK;
 const { SR, synth, fx, Composer, Engine, Noise } = D;
 
@@ -686,6 +686,22 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const y = D.gestures.render("moan", 69, 1.1, 1, { seed: 3 });
   check(`breaths, gasps and moans: none at 0, the music unchanged with them (${counts.breath} breaths, ${counts.gasp} gasps, ${counts.moan} moans in 120 bars), ${(her - them).toFixed(1)} dB under the singer, made from averages of ${Math.min(...fams)} or more recordings`,
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
+}
+{
+  // the band dial: at 0 nothing joins; up, each song draws a line-up from weird.js, by section, and the music the
+  // composer writes is the same note for note (the ensemble has its own randomness)
+  const W = new Set(D.weird.KINDS), plan = (band) => { const c = new Composer({ seed: 5, style: 0.3, energy: 0.6, band }), out = [], used = new Set(); let stut = 0;
+    for (let i = 0; i < 160; i++) { const b = c.nextBar(); stut += b.stutter ? 1 : 0; for (const e of b.events) { if (W.has(e.inst)) used.add(e.inst); else out.push([e.inst, e.note, e.t.toFixed(6), e.vel.toFixed(6)].join()); } }
+    return { out: out.join("|"), used, stut }; };
+  const off = plan(0), on = plan(1);
+  const kinds = new Set();
+  for (let seed = 1; seed <= 6; seed++) { const c = new Composer({ seed, style: seed / 6, energy: 0.6, band: 1 }); for (let i = 0; i < 120; i++) for (const e of c.nextBar().events) if (W.has(e.inst)) kinds.add(e.inst); }
+  const t0 = Date.now(); let ok = true, secs = 0;
+  const st = new D.Station({ seed: 13, style: 0.9, energy: 0.65, band: 1 });
+  for (let i = 0; i < 16; i++) { const [l, r] = st.bar(); secs += l.length / SR; ok = ok && l.every(Number.isFinite) && maxAbs(l) <= 0.97 && maxAbs(r) <= 0.97; }
+  const x = secs / ((Date.now() - t0) / 1000);
+  check(`the band: none at 0, the music unchanged with it, ${kinds.size} of ${W.size} sounds heard in six songs, clean, ${x.toFixed(1)} times real time with all of it`,
+    off.used.size === 0 && off.stut === 0 && on.used.size >= 4 && off.out === on.out && kinds.size >= 14 && ok && x > 2.5, [off.used.size, on.used.size, kinds.size, off.out === on.out, ok, x]);
 }
 {
   const st = new D.Station({ seed: 8, style: 0.2 });

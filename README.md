@@ -17,7 +17,8 @@ on every note):
   between twin saws and a fat pulse through a resonant filter;
 - a soft choir "ooh" of three people: real voices' unevenness, breath and vocal tracts;
 - a soft drum kit built from the partials a drum head, a wood block or a cymbal rings with;
-- tape wobble, vinyl dust, and rain made of drops: a patter, a few plinks, gusts.
+- tape wobble, vinyl dust, and rain made of drops: a patter, a few plinks, gusts;
+- and with the band dial, an ensemble of fractals, automata, chaos and sound objects (see below).
 
 The piano and guitars were built against real single-note recordings and rated by ear until they sounded like the
 real thing; nothing recorded is in the package. It stays low and warm: tunes sit below C5, highs fade first, nothing glassy or shrill, and every hit has a soft edge
@@ -100,6 +101,26 @@ song draws its own character near the dial (breathier, darker and steadier to th
 right). They're made from measurements of real breaths, gasps and moans, averaged across many (each recipe the median
 of ten to forty-seven of them): no recording is in duskfm, and none can be rebuilt from it. At 0 there are none, and
 the dial never changes the music itself: a seed composes the same songs with them or without.
+
+## Band: the odd ensemble
+
+`--band` (0 to 1; a dial on the page, starting at 0.5) brings in players that aren't instruments, built from ideas:
+
+- beds that hold the harmony: an organ whose harmonics follow the breaths' spectra; a shimmer whose overtones are
+  Mandelbrot escape counts; organs played by Rule 110, Pascal's triangle mod 2 (a Sierpinski organ), Conway's Life,
+  Collatz stopping times; a cluster on a Farey sequence; partials splitting down the logistic map's road to chaos;
+  and air alone, shaped by the Mandelbrot set;
+- a harp: a string plucked into the outline of a Julia set, in arpeggios;
+- counter-lines in the tune's gaps: a reed made of the Lorenz attractor, a bell whose overtones are powers of the
+  golden ratio;
+- glass rain, its pings chosen by the logistic map at the edge of chaos;
+- sound objects over the drums: a heartbeat on the kick, crumpling on the backbeat, tuned bubbles for hats, clockwork
+  and a sequencer of chopped breaths driving the bar, a bouncing ball for a fill, a chord flying past, and a stutter
+  into the next section.
+
+Each song draws its line-up near the dial (a few of them at the left, nearly all at the right), and they come and go
+by section: a sparse intro, the harp and a driver in the grooves, the bed and the glass in a breakdown, everyone in
+the lift. At 0 there are none, and like breath the dial never changes the music itself.
 
 ## Moods: the seasons
 

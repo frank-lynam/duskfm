@@ -3,14 +3,14 @@
    One JSON command a line on stdin; replies on stdout, each a JSON line, and for audio that line is followed by its
    frames of interleaved stereo PCM ("s16": 16-bit little-endian, "f32": 32-bit float).
      {"op": "start", "seed": 1, "style": 0, "energy": 0.45, "drift": false, "mood": null, "rain": 0, "boost": 0, "format": "s16"}
-     {"op": "set", "style": 0.5, ...}         (also mood, preset, next, drift, rain, boost; no reply)
+     {"op": "set", "style": 0.5, ...}         (also sheen, breath, band, mood, preset, next, drift, rain, boost; no reply)
      {"op": "bar"}                            -> {"frames": n, "state": {...}} + n frames
      {"op": "note", "inst": "felt", "note": 60, "dur": 1, "vel": 0.6, "style": 0} -> {"frames": n} + n frames (one note)
      {"op": "info"}                           -> {"version", "presets", "moods", "instruments"} */
 "use strict";
 const path = require("path");
 const readline = require("readline");
-for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "fx.js", "engine.js", "station.js"]) require(path.join(__dirname, f));
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "station.js"]) require(path.join(__dirname, f));
 const D = globalThis.DUSK;
 
 function pcm(l, r, format) {
@@ -54,12 +54,13 @@ async function main() {
         const [l, r] = station.bar();
         await send({ frames: l.length, state: station.state() }, pcm(l, r, format));
       } else if (cmd.op === "note") {
-        if (!D.synth.TONAL[cmd.inst] && !D.synth.DRUMS[cmd.inst] && cmd.inst !== "bass" && cmd.inst !== "eguitar") throw new Error("no such instrument: " + cmd.inst);
-        const x = D.synth.render(cmd.inst, Number(cmd.note ?? 60), Number(cmd.dur ?? 1), Number(cmd.vel ?? 0.6), Number(cmd.style ?? 0));
-        await send({ frames: x.length }, pcm(x, x, cmd.format === "f32" ? "f32" : format));
+        if (!D.synth.TONAL[cmd.inst] && !D.synth.DRUMS[cmd.inst] && cmd.inst !== "bass" && cmd.inst !== "eguitar" && D.weird.LEVEL[cmd.inst] === undefined) throw new Error("no such instrument: " + cmd.inst);
+        const x = D.synth.render(cmd.inst, Number(cmd.note ?? 60), Number(cmd.dur ?? 1), Number(cmd.vel ?? 0.6), Number(cmd.style ?? 0), 0, 0, { chord: cmd.chord, beat: cmd.beat, seed: cmd.seed });
+        const [l, r] = Array.isArray(x) ? x : [x, x];
+        await send({ frames: l.length }, pcm(l, r, cmd.format === "f32" ? "f32" : format));
       } else if (cmd.op === "info") {
         await send({ version: D.VERSION, presets: D.PRESETS, moods: Object.keys(D.MOODS),
-          instruments: [...Object.keys(D.synth.TONAL), "bass", "eguitar", ...Object.keys(D.synth.DRUMS)] });
+          instruments: [...Object.keys(D.synth.TONAL), "bass", "eguitar", ...Object.keys(D.synth.DRUMS), ...D.weird.KINDS] });
       } else {
         await send({ error: "unknown op: " + cmd.op });
       }

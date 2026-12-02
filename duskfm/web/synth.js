@@ -829,6 +829,7 @@
 
   function render(inst, note, dur, vel, style, sheen = 0, at = 0, opt = null) {
     if (inst === "breath" || inst === "gasp" || inst === "moan") return D.gestures.render(inst, note, dur, vel, opt || {});
+    if (D.weird && D.weird.LEVEL[inst] !== undefined) return D.weird.render(inst, note, dur, vel, opt || {});   // [left, right]
     if (DRUMS[inst]) return DRUMS[inst](vel, style, sheen);
     if (inst === "bass") return bass(midiHz(note), dur, vel, style, sheen);
     if (inst === "eguitar") return eguitar(midiHz(note), dur, vel, style);

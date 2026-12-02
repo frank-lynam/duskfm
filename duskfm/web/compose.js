@@ -209,13 +209,16 @@
   const sortedKeys = (o) => Object.keys(o).sort();
 
   class Composer {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = 0.0, breath = 0.0 } = {}) {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = 0.0, breath = 0.0, band = 0.0 } = {}) {
       this.seed = seed !== null && seed !== undefined ? seed : D.freshSeed();
       this.r = new PyRandom(this.seed);
       this.style = style; this.energy = energy; this.drift = drift;
       this.mood = mood || null;
       this.breath = breath;                   // 0 none .. 1 expressive: breaths, gasps and moans around the tune
       this.grng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // their own randomness: the music's draws never change
+      this.band = band;                       // 0 the band as it was .. 1 the whole weird ensemble (weird.js) joins it
+      this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // theirs, likewise
+      this.lineup = null;
       this.gestureSong = null; this.lastTuneEnd = -9; this.clockS = 0; this.gestureNext = false;
       this.sheen = sheen;                     // 0 dusty (as it always was) .. 1 the polished, airy, wide sound
       this.tonic = this.r.randrange(12);
@@ -551,14 +554,82 @@
       if (s.arp) band.push("arpeggio");
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
+      if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);
       const label = `${styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${pyRound(this.tempo)} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
       if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes));
+      let stutter = false;
+      if (this.band > 0) { const b = this.ensemble(s, i, last, song, beat, swing, voicing, kicks, tuneNotes, fade); evs = evs.concat(b.events); stutter = b.stutter; }
       this.clockS += 4 * beat;
-      return { events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
+      return { stutter, events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
         texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
           wind: get(this.air, "wind", 0.0), waves: get(this.air, "waves", 0.0), tone: ms.tone, room: ms.room } };
+    }
+
+    /* the ensemble beyond instruments (weird.js): each song draws a line-up near the band dial (a bed, the Julia harp, a
+       counter-line, glass, an object kit over the drums, a driver, ear candy), and the parts come and go by section:
+       a sparse intro, the harp and the driver in the grooves, the bed and the glass in a breakdown, everyone in the lift.
+       Their own randomness (brng): the music's draws are untouched, so a seed composes the same music with them. */
+    ensemble(s, i, last, song, beat, swing, voicing, kicks, tuneNotes, fade) {
+      const g = this.brng, out = [], B = this.band;
+      const T = (b) => { const w = Math.floor(b); let f = b - w; f = f <= 0.5 ? (f * (0.5 + swing)) / 0.5 : 0.5 + swing + ((f - 0.5) * (0.5 - swing)) / 0.5; return (w + f) * beat; };
+      const put = (t, inst, note, dur, vel, pan, opt = {}) => { const x = ev(Math.max(0, t), inst, note, dur, vel, pan); x.opt = { seed: Math.trunc(g.random() * 1e6), ...opt }; out.push(x); };
+      if (!this.lineup || this.lineup.song !== song) {
+        const want = (p) => g.random() < Math.min(1, p * B * 1.6);
+        const one = (list) => list[Math.floor(g.random() * list.length)];
+        const L = { song, names: [], roles: {}, entry: {} };
+        const BEDS = ["breathorgan", "breathorgan", "mandelbrot", "mandelbrot", "whisper", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation"];
+        if (want(0.9)) L.roles.bed = one(BEDS);
+        if (want(0.7)) L.roles.harp = { pattern: one(["up", "updown", "skip", "chaos"]), oct: one([0, 12, 12]) };
+        if (want(0.6)) L.roles.counter = one(["reed", "reed", "bell"]);
+        if (want(0.5)) L.roles.glass = true;
+        if (want(0.6)) L.roles.kit = ["heart", "crumple", "bubble"].filter(() => g.random() < 0.65);
+        if (want(0.45)) L.roles.driver = one(["clockwork", "breathseq"]);
+        if (want(0.5)) L.roles.candy = ["bounce", "doppler", "stutter"].filter(() => g.random() < 0.6);
+        const NICE = { breathorgan: "breath organ", mandelbrot: "Mandelbrot shimmer", whisper: "Mandelbrot whisper", rule110: "Rule 110 organ", sierpinski: "Sierpinski organ",
+          life: "Life choir", collatz: "Collatz glitter", farey: "Farey cluster", bifurcation: "bifurcation organ", reed: "Lorenz reed", bell: "golden bell", clockwork: "clockwork", breathseq: "breath sequencer" };
+        const R = L.roles;
+        if (R.bed) L.names.push(NICE[R.bed]);
+        if (R.harp) L.names.push("Julia harp");
+        if (R.counter) L.names.push(NICE[R.counter]);
+        if (R.glass) L.names.push("chaos glass");
+        if (R.kit && R.kit.length) L.names.push("objects");
+        if (R.driver) L.names.push(NICE[R.driver]);
+        for (const k of Object.keys(R)) L.entry[k] = g.random() < 0.5 ? 0 : 2;     // a part joins a section at its start or two bars in
+        this.lineup = L;
+      }
+      const L = this.lineup, R = L.roles, k = s.kind, full = k === "groove" || k === "lift";
+      const on = (role, kinds) => R[role] && kinds.includes(k) && (k === "lift" || i >= Math.min(L.entry[role], s.bars - 1));
+      const chord = voicing.slice();
+      if (on("bed", ["intro", "groove", "breakdown", "lift", "outro"])) put(0, R.bed, chord[0], 4 * beat, 0.9 * fade, 0, { chord });
+      if (on("glass", ["intro", "breakdown", "lift", "outro"]) && (k !== "intro" || i >= 2) && i % 2 === 0) put(T(0.5), "glass", chord[0], 8 * beat, 0.8 * fade, 0, { chord: chord.map((n) => n + 12) });
+      if (on("harp", ["groove", "lift"])) {
+        const h = R.harp, up = chord.map((n) => n + h.oct), seq = h.pattern === "updown" ? up.concat(up.slice(1, -1).reverse()) : up;
+        for (let q = 0; q < 8; q++) {
+          const idx = h.pattern === "skip" ? (q * 2) % up.length : h.pattern === "chaos" ? Math.floor(g.random() * up.length) : q % seq.length;
+          const note = h.pattern === "skip" ? up[idx] : h.pattern === "chaos" ? up[idx] : seq[idx];
+          put(T(q * 0.5), "harp", note, beat * 0.9, (q % 2 ? 0.6 : 0.85) * (0.9 + 0.2 * g.random()), Math.sin(q * 0.8) * 0.5);
+        }
+      }
+      if (on("counter", ["groove", "breakdown", "lift"]) && !tuneNotes.length) {    // answers in the tune's gaps
+        const steps = g.random() < 0.5 ? [[0, 2], [2, 2]] : [[0, 1.5], [1.5, 0.5], [2, 2]], tones = chord.slice(1);
+        let w = Math.floor(g.random() * tones.length);
+        for (const [b, len] of steps) { const n = tones[w % tones.length] + (R.counter === "bell" ? 12 : 0); put(T(b), R.counter, n, len * beat * 0.95, 0.8, -0.3 + 0.6 * g.random()); w += 1 + Math.floor(g.random() * 2); }
+      }
+      if (on("driver", ["groove", "lift"])) put(0, R.driver, chord[0], 4 * beat, 0.85, 0, { chord, beat });
+      if (R.kit && full && s.drums) {
+        if (R.kit.includes("heart")) for (const kb of kicks) put(T(kb), "heart", 40, 0.4, 0.8, 0);
+        if (R.kit.includes("crumple")) for (const b of [1, 3]) put(T(b) + 0.004, "crumple", 60, 0.25, 0.7 + 0.3 * g.random(), 0);
+        if (R.kit.includes("bubble")) for (let q = 0; q < 16; q++) if (g.random() < 0.35) put(T(q / 4), "bubble", chord[Math.floor(g.random() * chord.length)] + 24 + (g.random() < 0.3 ? 12 : 0), 0.12, 0.5 + 0.5 * g.random(), 0);
+      }
+      let stutter = false;
+      if (R.candy) {
+        if (R.candy.includes("bounce") && last && (k === "groove" || k === "breakdown") && g.random() < 0.7) put(T(2), "bounce", 60, 1.6, 0.8, 0);
+        if (R.candy.includes("doppler") && i === 0 && (k === "groove" || k === "lift") && g.random() < 0.6) put(0, "doppler", chord[0], 3, 0.8, 0, { chord: chord.map((n) => n + 12) });
+        if (R.candy.includes("stutter") && last && full && g.random() < 0.7) stutter = true;
+      }
+      return { events: out, stutter };
     }
 
     /* breaths, gasps and moans (gestures.js): before a phrase of the tune starts, now and then, as a person would; what

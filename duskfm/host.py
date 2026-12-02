@@ -18,7 +18,7 @@ from pathlib import Path
 from . import __version__
 
 WEB = Path(__file__).resolve().parent / "web"
-ENGINE = ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "fx.js", "engine.js", "station.js"]
+ENGINE = ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "station.js"]
 SR = 44100
 
 
@@ -70,7 +70,7 @@ class Station:
     Thread-safe: one thread can render while another changes the dials."""
 
     def __init__(self, seed: int | None = None, style: float = 0.0, energy: float = 0.45, drift: bool = False,
-                 mood: str | None = None, rain: float = 0.0, boost: float = 0.0, sheen: float | None = None, breath: float | None = None, format: str = "s16",
+                 mood: str | None = None, rain: float = 0.0, boost: float = 0.0, sheen: float | None = None, breath: float | None = None, band: float | None = None, format: str = "s16",
                  node: str | None = None):
         exe = node or find_node()
         if not exe:
@@ -82,10 +82,11 @@ class Station:
         seed = random.SystemRandom().randrange(2 ** 31) if seed is None else int(seed)
         sheen = info()["default_sheen"] if sheen is None else sheen
         breath = info()["default_breath"] if breath is None else breath
+        band = info()["default_band"] if band is None else band
         self.state = {"seed": seed, "style": style, "energy": energy, "drift": drift, "mood": mood or None,
-                      "rain": rain, "boost": boost, "sheen": sheen, "breath": breath, "label": "", "section": "", "tempo": 0.0}
+                      "rain": rain, "boost": boost, "sheen": sheen, "breath": breath, "band": band, "label": "", "section": "", "tempo": 0.0}
         self._send({"op": "start", "format": self.format, **{k: v for k, v in self.state.items() if k in
-                    ("seed", "style", "energy", "drift", "mood", "rain", "boost", "sheen", "breath")}})
+                    ("seed", "style", "energy", "drift", "mood", "rain", "boost", "sheen", "breath", "band")}})
 
     def _send(self, cmd: dict):
         try:
@@ -124,14 +125,14 @@ class Station:
             return self._reply()[1]
 
     def set(self, **kw):
-        """Turn the dials: style, energy, sheen (0..1), mood (a season, or "" for none), drift, rain (0..1), boost (dB, 0..18),
+        """Turn the dials: style, energy, sheen, breath, band (0..1), mood (a season, or "" for none), drift, rain (0..1), boost (dB, 0..18),
         preset (a name: the dials jump there and a new song starts), next (a new song)."""
         with self.lock:
             self._send({"op": "set", **kw})
         presets = info()["presets"]
         if kw.get("preset") in presets:
             self.state["style"], self.state["energy"] = presets[kw["preset"]]
-        for k in ("style", "energy", "sheen", "breath", "drift", "rain", "boost"):
+        for k in ("style", "energy", "sheen", "breath", "band", "drift", "rain", "boost"):
             if kw.get(k) is not None:
                 v = kw[k]
                 self.state[k] = bool(v) if k == "drift" else max(0.0, min(18.0 if k == "boost" else 1.0, float(v)))

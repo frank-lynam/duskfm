@@ -27,7 +27,9 @@
 - **Sheen 0 is duskfm as it was**, bit for bit (`tests/sheen0.json`: the 1.0.0 engine's output). Everything sheen adds
   (the air shelf, widener, sub, density, the sway, the singer) is scaled by it and skipped at 0, and the composer
   draws no extra random numbers at 0: keep it that way, or every saved seed changes. The breath dial (`gestures.js`:
-  breaths, gasps, moans before the tune's phrases) has its own randomness (`grng`) and never changes the music. The singer (`sing` in synth.js)
+  breaths, gasps, moans before the tune's phrases) has its own randomness (`grng`) and never changes the music; so
+  does the band dial (`weird.js`, the ensemble from fractals, automata, chaos and sound objects; `Composer.ensemble`,
+  its own `brng`; those sounds return [left, right] and the engine adds them with `Bus.add2`). The singer (`sing` in synth.js)
   has her own seeded `Noise`, and needs each note's start time (the engine passes it) to know legato from a fresh phrase.
 - **Faster than real time, with room to spare** (a phone has to keep up): about 8-10x under Node here. A new sound
   that's slow (a sum of sines per sample, a direct convolution) belongs in a table, a recurrence or an FFT.

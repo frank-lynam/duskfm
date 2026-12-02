@@ -112,5 +112,6 @@
   }
   // made ahead (the page does this while it buffers), so the first breath doesn't stall the music
   function warm() { const NB = DATA.breath.families[0].bands[0].length; airBank(NB, Array.from({ length: NB + 1 }, (_, i) => 80 * Math.pow(12000 / 80, i / NB))); }
-  D.gestures = { make, render, warm, DATA };
+  const NB0 = DATA.breath.families[0].bands[0].length, EDGES = Array.from({ length: NB0 + 1 }, (_, i) => 80 * Math.pow(12000 / 80, i / NB0));
+  D.gestures = { make, render, warm, DATA, EDGES, airBank: () => airBank(NB0, EDGES) };
 })(globalThis.DUSK = globalThis.DUSK || {});

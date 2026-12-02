@@ -8,7 +8,9 @@
   const int = Math.trunc;
 
   const BUS_OF = { breath: "melo", gasp: "melo", moan: "melo", voice: "melo", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", arp: "melo", pad: "pad", bass: "bass",
-    guitar: "keys", eguitar: "melo", ooh: "pad", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
+    guitar: "keys", eguitar: "melo", ooh: "pad",
+    breathorgan: "pad", mandelbrot: "pad", rule110: "pad", sierpinski: "pad", life: "pad", collatz: "pad", farey: "pad", bifurcation: "pad", whisper: "pad",
+    harp: "melo", bell: "melo", reed: "melo", glass: "melo", doppler: "melo", bubble: "drums", crumple: "drums", bounce: "drums", heart: "drums", clockwork: "drums", breathseq: "drums", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
   const BUSES = ["keys", "pad", "melo", "drums", "bass"];
   const DUCK = { keys: 0.15, pad: 0.22, melo: 0.1, bass: 0.22 };      // how far each gives way to the kick (gently)
   const DRIVE = 0.55;                                                // into the tape: hot enough to warm, not to squash
@@ -32,6 +34,13 @@
       const ang = ((Math.min(1, Math.max(-1, pan)) + 1) * Math.PI) / 4, gl = Math.cos(ang) * gain, gr = Math.sin(ang) * gain;
       const L = this.buf[0], R = this.buf[1];
       for (let i = 0; i < mono.length; i++) { L[at + i] += mono[i] * gl; R[at + i] += mono[i] * gr; }
+      if (end > this.len) this.len = end;
+    }
+    add2([l, r], at, gain = 1.0) {                    // already stereo (the ensemble's sounds place themselves)
+      const end = at + l.length;
+      this.grow(end);
+      const L = this.buf[0], R = this.buf[1];
+      for (let i = 0; i < l.length; i++) { L[at + i] += l[i] * gain; R[at + i] += r[i] * gain; }
       if (end > this.len) this.len = end;
     }
     take(n) {
@@ -112,6 +121,7 @@
         const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh, this.clock / SR + e.t, e.opt);   // (the singer needs to know when)
         const bus = this.buses[BUS_OF[e.inst]];
         const at = int(e.t * SR);
+        if (Array.isArray(mono)) { bus.add2(mono, at); continue; }
         bus.add(mono, at, e.pan);
         if (e.inst === "kick") this.pump(at, e.vel);
         if (e.inst === "lead" || e.inst === "arp" || e.inst === "voice") {                     // dotted-8th echoes
@@ -147,6 +157,7 @@
         const g = level[k], s = g * (SENDS[k] + (k !== "bass" ? st * 0.18 : 0));
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) { dry[c][i] += mix[k][c][i] * g; send[c][i] += mix[k][c][i] * s; }
       }
+      if (bar.stutter) this.stutter(dry, beat);
       const wet = this.reverb.run(send);
       const tx = bar.texture;
       this.room += ((tx.room ?? 1.0) - this.room) * 0.2;
@@ -186,6 +197,22 @@
       this.level = this.level + (want - this.level) * (want < this.level ? 0.5 : 0.12);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] *= ramp(start, this.level, i);
       return this.master.run(out, this.boost + 7 * sh);   // sheen: denser, like a finished record
+    }
+
+    /* a section's last half-bar caught and repeated, faster and faster (16ths, then 32nds), into the next */
+    stutter(x, beat) {
+      const n = x[0].length, from = n - int(2 * beat * SR);
+      if (from <= 0) return;
+      let i = from, len = int((beat / 4) * SR);
+      const src = from - len;
+      for (let rep = 0; i < n; rep++) {
+        if (rep === 4 || rep === 10) len = Math.max(int(0.02 * SR), int(len / 2));
+        for (let c = 0; c < 2; c++) for (let k = 0; k < len && i + k < n; k++) {
+          const fade = Math.min(1, k / 64, (len - k) / 64);
+          x[c][i + k] = x[c][src + k] * fade;
+        }
+        i += len;
+      }
     }
 
     /* the polished sound's width: a mono-safe widener (the side gets a decorrelated copy of the middle, which
