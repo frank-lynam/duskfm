@@ -11,6 +11,7 @@
       this.eng = new D.Engine(this.comp, { rain: clamp(rain, 0, 1), boost: clamp(boost, 0, 18) });
       if (D.gestures) D.gestures.warm();          // breaths' air, made before the music starts
       if (D.weird) D.weird.warm();
+      if (D.synth.warm) D.synth.warm();      // every instrument once, so the first bars play as fast as the rest
     }
     /* style, energy, sheen, drift, mood ("" or null for none), rain, boost, preset, next. A new mood or preset starts a new
        song at the next bar. Returns whether what's already rendered ought to be thrown away (a new song). */
@@ -40,5 +41,5 @@
     }
   }
   D.Station = Station;
-  D.VERSION = "1.5.0";
+  D.VERSION = "1.5.1";
 })(globalThis.DUSK = globalThis.DUSK || {});

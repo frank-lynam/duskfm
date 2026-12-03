@@ -4,9 +4,9 @@
   "use strict";
   const $ = (id) => document.getElementById(id);
   const PRESETS = DUSK.DIALS.presets, PRESET_NAMES = DUSK.DIALS.preset_names, MOODS = DUSK.DIALS.moods;
-  const AHEAD = 7;                                   // seconds of music kept rendered ahead (twice that on a slow device)
-  const PREBUFFER = 16;                              // seconds made ready before play is pressed
-  const START = 8;                                   // play waits for at least this much (twice it on a slow device)
+  const AHEAD = 7;                                   // seconds of music kept rendered ahead (20 on a slower device)
+  const PREBUFFER = 20;                              // seconds made ready before play is pressed
+  const START = 8;                                   // play waits for at least this much (15 on a slower device)
   const TUNING = ["tuning across the dial…", "a carrier, faint, from somewhere else", "phase-locking to the other side",
     "decoding a station that never broadcast here", "signal strength: improbable", "filtering out our universe's static",
     "the dial drifts between worlds", "someone over there is still up, playing records"];
@@ -30,7 +30,7 @@
   const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, band: S.band, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
   let ctx = null, gain = null, analyser = null, worker = null, started = false, playing = false;
-  let nextTime = 0, pending = false, gen = 0, ready = [], holding = false, restUntil = 0, tuneMsg = 0;
+  let nextTime = 0, pending = false, gen = 0, ready = [], holding = false, restUntil = 0, tuneMsg = 0, dropouts = 0;
   const queued = [];                                 // {src, start, end}
   let lastState = null, rate = 0;                   // how many times real time the engine renders here (smoothed)
 
@@ -78,18 +78,18 @@
      tap), so play starts from a full buffer instead of stuttering while a slow device catches up. */
   function boot() {
     worker = makeWorker();
-    worker.postMessage({ op: "start", settings: { ...settings(), seed: S.seed } });
+    worker.postMessage({ op: "start", settings: { ...settings(), seed: S.seed, slow: num(hash.get("slow"), 1) } });
     setInterval(pump, 250);
     setInterval(() => { if (rate) perf(); }, 1000);
     pump();
   }
   const readySecs = () => ready.reduce((a, b) => a + b.L.length / SR, 0);
   // how far ahead to keep: more on a device that only just keeps up
-  const ahead = () => (rate && rate < 2 ? 2 * AHEAD : AHEAD);
+  const ahead = () => (rate && rate < 2 ? 20 : AHEAD);
 
   /* Play starts from a real buffer: tapped before enough has come in, it waits (tuning in) until there is, so a phone
      isn't playing from a few seconds' margin while its engine races to catch up. */
-  const startNeed = () => (rate && rate < 1.6 ? 2 * START : START);
+  const startNeed = () => (rate && rate < 2 ? 15 : START);   // a slower device: more in hand before it sounds
   function start() {
     if (!ctx) {
       started = true;
@@ -161,6 +161,7 @@
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(gain);
+    if (playing && nextTime > 0 && nextTime < ctx.currentTime - 0.01) dropouts++;   // it ran dry: a gap was heard
     const at = Math.max(nextTime, ctx.currentTime + 0.05);
     src.start(at);
     const item = { src, start: at, end: at + n / SR };
@@ -212,7 +213,7 @@
 
   function perf() {
     const el = $("perf"), have = ctx && !holding ? Math.max(0, nextTime - ctx.currentTime) : readySecs();
-    el.textContent = `engine ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}× real time · ${Math.round(have)} s ${ctx && !holding ? "ahead" : "received"}`;
+    el.textContent = `engine ${rate >= 10 ? Math.round(rate) : rate.toFixed(1)}× real time · ${Math.round(have)} s ${ctx && !holding ? "ahead" : "received"}${dropouts ? ` · ${dropouts} dropout${dropouts > 1 ? "s" : ""}` : ""}`;
     el.className = rate < 1.05 ? "behind" : rate < 1.5 ? "tight" : "";
     el.title = rate < 1.05 ? "This device can't make the music as fast as it plays: expect gaps. Fewer other tabs or apps may help."
       : rate < 1.5 ? "Keeping up, with little to spare." : "Comfortably ahead.";
@@ -373,6 +374,6 @@
   build();
   boot();
   // what's going on, for tests and the curious (read-only)
-  window.duskfm = { status: () => ({ playing, started, queued: queued.length, ready: readySecs(), ahead: ctx && !holding ? nextTime - ctx.currentTime : 0, holding,
+  window.duskfm = { status: () => ({ playing, started, queued: queued.length, ready: readySecs(), ahead: ctx && !holding ? nextTime - ctx.currentTime : 0, holding, dropouts, rate,
     state: lastState, settings: { ...S }, rate, time: ctx ? ctx.currentTime : 0 }) };
 })();

@@ -76,7 +76,9 @@
 
   /* Convolution with a generated room: decaying noise, darker as it fades, different on each side. */
   class Reverb {
-    constructor(rng, seconds = 2.8, decay = 2.2) {
+    // 2.5 s: past it the tail is 68 dB down, and a bar plus the tail then always fits one 2^18 FFT (2.8 s needed
+    // twice that at slow tempos)
+    constructor(rng, seconds = 2.5, decay = 2.2) {
       const n = int(seconds * SR);
       const ir = stereo(n);
       for (let i = 0; i < n; i++) {

@@ -872,6 +872,15 @@
     return TONAL[inst](midiHz(note), dur, vel);
   }
 
-  D.synth = { render, seedNoise, lowpass, highpass, bandpass, waveguide, minimumPhase, convolveIR, tAxis, adsr, saw, warmth,
+  /* Every instrument once, briefly, thrown away: the browser compiles each one's code and its tables are made before
+     the music starts, rather than in the first half-minute of play, which a slower phone heard as stutter */
+  function warm() {
+    const t = (inst, note, opt) => { try { render(inst, note, 0.25, 0.5, 0.5, 0.5, 0, opt); } catch (e) { /* warming is best effort */ } };
+    for (const inst of Object.keys(TONAL).concat(Object.keys(DRUMS), ["bass", "eguitar"])) t(inst, 60);
+    if (D.weird) for (const k of D.weird.KINDS) t(k, 60, { chord: [57, 60, 64, 67], beat: 0.7, seed: 1 });
+    if (D.gestures) for (const k of ["breath", "gasp", "moan"]) t(k, 64, { seed: 1 });
+  }
+
+  D.synth = { warm, render, seedNoise, lowpass, highpass, bandpass, waveguide, minimumPhase, convolveIR, tAxis, adsr, saw, warmth,
     TONAL, DRUMS, lead, sing, noise: (n) => noise(n) };
 })(globalThis.DUSK = globalThis.DUSK || {});

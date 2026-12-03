@@ -38,9 +38,11 @@
 
   // your breaths' averaged spectrum (the 47 family), as a weight at a frequency and a moment
   let BG = null;
+  const BAND = new Map();                           // a frequency's band, found once
   const breathW = (u, fr) => {
     if (!BG) { const G = D.gestures.DATA.breath.families.find((x) => x.count === 47), NB = G.bands[0].length; BG = { G, NB, E: Array.from({ length: NB + 1 }, (_, i) => 80 * Math.pow(12000 / 80, i / NB)) }; }
-    const { G, NB, E } = BG; let b = 0; while (b < NB - 1 && E[b + 1] < fr) b++;
+    const { G, NB, E } = BG; let b = BAND.get(fr);
+    if (b === undefined) { b = 0; while (b < NB - 1 && E[b + 1] < fr) b++; BAND.set(fr, b); }
     const x = Math.min(11, Math.max(0, u * 11)), i = Math.floor(x), w = x - i;
     return Math.pow(10, (G.bands[i][b] * (1 - w) + G.bands[Math.min(11, i + 1)][b] * w) / 40);
   };
@@ -55,6 +57,8 @@
     }
     return (WB = { bank: out, centre });
   };
+  const STOPS = new Map();                          // Collatz stopping times, worked out once each
+  const collatzStop = (x0) => { let n = STOPS.get(x0); if (n !== undefined) return n; let x = x0, s = 0; while (x !== 1 && s < 300) { x = x % 2 ? 3 * x + 1 : x / 2; s++; } if (STOPS.size > 50000) STOPS.clear(); STOPS.set(x0, s); return s; };
   const esc = (cr, ci, max = 160) => { let x = 0, y = 0, k = 0; for (; k < max && x * x + y * y < 4; k++) { const t = x * x - y * y + cr; y = 2 * x * y + ci; x = t; } return k; };
 
   // ---- beds: a chord, a bar or more
@@ -81,7 +85,7 @@
           const gen = Math.floor(t * 12); while (last < gen) { last++; g = g.map((row, y) => row.map((c, x) => { let s = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) if (dy || dx) s += g[(y + dy + 16) % 16][(x + dx + H) % H]; return s === 3 || (c && s === 2) ? 1 : 0; })); }
           for (let k = 1; k <= H; k++) { let a = 0, b = 0; for (let y = 0; y < 16; y++) (y < 8 ? (a += g[y][k - 1]) : (b += g[y][k - 1])); on[k] = a / 8; on2[k] = b / 8; }
         }
-        if (kind === "collatz") { const base = 27 + seed * 13 + Math.floor(t * 20), stop = (x) => { let s = 0; while (x !== 1 && s < 300) { x = x % 2 ? 3 * x + 1 : x / 2; s++; } return s; }; for (let k = 1; k <= H; k++) { on[k] = Math.pow(stop(base * k) / 120, 2); on2[k] = Math.pow(stop(base + k) / 120, 2); } }
+        if (kind === "collatz") { const base = 27 + seed * 13 + Math.floor(t * 20), stop = collatzStop; for (let k = 1; k <= H; k++) { on[k] = Math.pow(stop(base * k) / 120, 2); on2[k] = Math.pow(stop(base + k) / 120, 2); } }
         on[1] = Math.max(on[1], 0.8); on2[1] = Math.max(on2[1], 0.8);
         const a = Float64Array.from(fr, (f, p) => on[who[p][1]] / Math.sqrt(who[p][1])), b = Float64Array.from(fr, (f, p) => on2[who[p][1]] / Math.sqrt(who[p][1]));
         return [a, b];
