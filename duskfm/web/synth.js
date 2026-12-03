@@ -89,8 +89,8 @@
     return out;
   }
 
-  const PAD = 0.68, POLY = 0.19, ARP = 0.48, LEAD = 0.354, OOH = 0.1, SHAKER = 1.43, ORGAN = 0.324;
-  const FELT_LEVEL = 0.708, GTR_LEVEL = 0.225, EGTR_CLEAN = 0.239, EGTR_CRUNCH = 0.154;
+  const PAD = 0.68, POLY = 0.15, ARP = 0.48, LEAD = 0.3, OOH = 0.1, SHAKER = 1.43, ORGAN = 0.2;   // organ, poly, lead: down (they dominated)
+  const FELT_LEVEL = 0.708, GTR_LEVEL = 0.225, EGTR_CLEAN = 0.2, EGTR_CRUNCH = 0.13;
   const RING = 4.5;
 
   /* A struck or plucked string, summed from its partials (each a little sharp, on several strings a cent or so
@@ -192,8 +192,6 @@
     return scale(tone, (1 / (absMax(tone, int(0.3 * SR)) + 1e-9)) * vel * FELT_LEVEL);
   }
 
-  const ORGAN_STOPS = [[0.5, 0.3], [1, 1.0], [2, 0.55], [3, 0.28], [4, 0.22], [6, 0.08], [8, 0.05]];
-
   function smoothNoise(n, rate) {
     const k = Math.max(2, int((n / SR) * rate) + 2), pts = noise(k), out = F(n), stepx = n / (k - 1);
     for (let i = 0; i < n; i++) {
@@ -203,25 +201,60 @@
     return out;
   }
 
+  // read x through a delay that moves (in samples, fractional): a chorus's sweep, a rotating speaker's Doppler
+  function moving(x, delay) {
+    const y = F(x.length);
+    for (let i = 0; i < x.length; i++) {
+      const p = i - delay[i], j = Math.floor(p), fr = p - j;
+      y[i] = j >= 0 && j + 1 < x.length ? x[j] * (1 - fr) + x[j + 1] * fr : 0;
+    }
+    return y;
+  }
+
+  /* A tonewheel organ as it's heard (chosen by the household over the old seven held sines, and over a pipe organ):
+     drawbars 16' 8' 5 1/3' 4' and a whisper of 2 2/3', each wheel a slightly rounded-off sine a cent or so off;
+     percussion (the third harmonic, ringing off fast) and key click on each note; the scanner chorus (a delay swept
+     seven times a second, mixed with the dry); then the speaker: below 800 Hz the drum, above it the horn, each
+     turning at chorale speed, the horn's Doppler and level swirling; then the preamp's valve drive. It eases off
+     after the attack, as a player backs off the swell pedal, so a held chord sits under the music. */
+  const ORGAN_BARS = [[0.5, 0.55], [1, 1.0], [1.5, 0.5], [2, 0.6], [3, 0.12]];
   function organ(f, dur, vel) {
-    const t = tAxis(dur + 0.4), n = t.length, hold = int(dur * SR);
-    let tone = F(n);
-    const jitter = noise(ORGAN_STOPS.length);
-    ORGAN_STOPS.forEach(([h, level], i) => {
-      if (f * h > 5000) return;
-      const speak = 0.004 * i + 0.015 + 0.01 * Math.sqrt(h), g = level * (1 + 0.08 * jitter[i]), w = TAU * f * h;
-      for (let j = 0; j < n; j++) {
-        const e = Math.min(1, Math.max(0, (t[j] - 0.003 * i) / speak));
-        tone[j] += g * Math.sin(w * t[j] + i) * Math.pow(e, 1.5);
+    const n = int((dur + 0.5) * SR), hold = int(dur * SR), tone = F(n);
+    for (const [h, g] of ORGAN_BARS) {
+      const fh = f * h * Math.pow(2, (RNG.random() - 0.5) * 2 / 1200), w = (TAU * fh) / SR;
+      if (fh > 6000) continue;
+      const ph = RNG.random() * TAU, cw = Math.cos(w), sw = Math.sin(w);
+      let c = Math.cos(ph), sn = Math.sin(ph);           // a rotating phasor: sin and its 3rd from one rotation
+      for (let i = 0; i < n; i++) {
+        const x = c * cw - sn * sw; sn = c * sw + sn * cw; c = x;
+        if ((i & 1023) === 0) { const m = Math.hypot(c, sn); c /= m; sn /= m; }
+        tone[i] += g * (sn * (1.12 - 0.16 * sn * sn));   // sin + 0.04 sin 3x, as 3 sin - 4 sin^3
       }
-    });
-    const air = bandpass(noise(n), 1.5 * f, 6 * f);
-    const lp = lowpass(tone, 3200);
-    for (let j = 0; j < n; j++) lp[j] += air[j] * (0.05 * Math.exp(-t[j] * 25) + 0.012);
-    tone = warmth(lp, 1.3, 0.12);
-    const env = adsr(n, 0.02, 0.2, 0.9, 0.18, hold);
-    for (let j = 0; j < n; j++) tone[j] *= env[j] * vel * ORGAN;
-    return tone;
+    }
+    { const w = (TAU * f * 3) / SR, cw = Math.cos(w), sw = Math.sin(w), dk = Math.exp(-1 / SR / 0.22);   // percussion
+      let c = 1, sn = 0, e = 0.55;
+      for (let i = 0; i < n && e > 1e-5; i++) { tone[i] += e * sn; const x = c * cw - sn * sw; sn = c * sw + sn * cw; c = x; e *= dk; } }
+    const click = bandpass(noise(int(0.006 * SR)), 900, 7000);
+    for (let i = 0; i < click.length && i < n; i++) tone[i] += 0.35 * click[i] * Math.exp(-i / (0.0015 * SR));
+    for (let i = 0; i < n; i++) tone[i] *= Math.min(1, i / (0.003 * SR)) * (i < hold ? 1 : Math.exp(-(i - hold) / SR / 0.06));
+    const sweep = F(n);                                  // the scanner chorus
+    for (let i = 0; i < n; i++) sweep[i] = (0.55 + 0.5 * Math.sin((TAU * 6.9 * i) / SR)) * 0.001 * SR;   // (the LFOs: cheap enough as they are)
+    const wet = moving(tone, sweep), ch = F(n);
+    for (let i = 0; i < n; i++) ch[i] = 0.55 * (tone[i] + wet[i]);
+    const drum = lowpass(ch, 800), horn = F(n), a0 = RNG.random() * TAU, b0 = RNG.random() * TAU, hd = F(n);
+    for (let i = 0; i < n; i++) horn[i] = ch[i] - drum[i];   // the horn: all the drum doesn't take (no hole at the crossover)
+    for (let i = 0; i < n; i++) hd[i] = (1 + Math.sin((TAU * 0.83 * i) / SR + a0)) * 0.00035 * SR;
+    const hornD = moving(horn, hd), out = F(n);
+    let pk = 0;
+    for (let i = 0; i < n; i++) {
+      out[i] = drum[i] * (1 + 0.07 * Math.sin((TAU * 0.71 * i) / SR + b0)) + hornD[i] * (0.9 + 0.22 * Math.sin((TAU * 0.83 * i) / SR + a0 + 0.6));
+      pk = Math.max(pk, Math.abs(out[i]));
+    }
+    const k = 1.6 / (pk || 1);
+    for (let i = 0; i < n; i++) out[i] = Math.tanh(out[i] * k) * (0.6 + 0.4 * Math.exp(-i / SR / 1.4));   // valve drive
+    const y = lowpass(out, 5500);
+    for (let i = 0; i < n; i++) y[i] *= vel * ORGAN;
+    return y;
   }
 
   function pad(f, dur, vel) {
@@ -239,10 +272,12 @@
     return tone;
   }
 
+  /* Two saws a hair apart, and a third an exact octave up (more voice without more beating: detuned saws spread
+     wider made the chord's level wobble, which the household rates against), and a trace of sub */
   function poly(f, dur, vel) {
     const t = tAxis(dur + 0.9), n = t.length;
-    const a = saw(f, t), b = saw(f * 1.0015, t, 1.0), raw = F(n);
-    for (let i = 0; i < n; i++) raw[i] = (a[i] + b[i]) * 0.5 + 0.08 * Math.sin(Math.PI * f * t[i]);   // a trace of sub (it was a held drone)
+    const a = saw(f, t), b = saw(f * 1.0015, t, 1.0), c = saw(2 * f, t, 2.3), raw = F(n);
+    for (let i = 0; i < n; i++) raw[i] = (a[i] + b[i]) * 0.45 + c[i] * 0.1 + 0.08 * Math.sin(Math.PI * f * t[i]);
     const tone = warmth(settle(raw, t, 2400 + 2 * f, 1500 + 2 * f, 4), 1.3, 0.12);
     const env = adsr(n, 0.02, 1.2, 0.4, 0.6, int(dur * SR));     // eases down across the bar, not held flat
     for (let i = 0; i < n; i++) tone[i] *= env[i] * vel * POLY;

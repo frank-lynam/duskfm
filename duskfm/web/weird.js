@@ -226,7 +226,7 @@
   }
 
   // peaks, set by ear against the band (none of them the loudest thing)
-  const LEVEL = { breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.12, collatz: 0.1, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
+  const LEVEL = { breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
     harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16 };
   const BEDS = ["breathorgan", "mandelbrot", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "whisper"];
   function render(kind, note, dur, vel, opt = {}) {

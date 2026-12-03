@@ -116,7 +116,7 @@
   // The band: who can play what, by where the style dial is [lo, hi]
   const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0] };
   const COMPS = { felt: [0.0, 0.62], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
-  const WEIGHT = { felt: 3.0, organ: 0.8 };
+  const WEIGHT = { felt: 3.0, organ: 0.4 };       // the organ: now and then, not every other song
   const NAMES = {
     felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead",
     pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio", voice: "singer",

@@ -28,6 +28,8 @@
   randomness (`grng`) so moving it mid-song doesn't reshuffle the song; so does the band dial (`weird.js`, the ensemble from fractals, automata, chaos and sound objects; `Composer.ensemble`,
   its own `brng`; those sounds return [left, right] and the engine adds them with `Bus.add2`). The singer (`sing` in synth.js)
   has her own seeded `Noise`, and needs each note's start time (the engine passes it) to know legato from a fresh phrase.
+- **Station codes** (`codes.js`, loaded by the engine and by the page): the seed and the dials in one string; the
+  Python command line reads and writes the same format (`cli.py`: `seed_or_code`, `code_of`). Change one, change both.
 - **Faster than real time, with room to spare** (a phone has to keep up): about 8-10x under Node here. A new sound
   that's slow (a sum of sines per sample, a direct convolution) belongs in a table, a recurrence or an FFT.
 - **Levels:** the engine levels itself to about -18 dBFS; `Master` does the boost (compression and a soft

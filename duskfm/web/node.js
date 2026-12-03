@@ -10,7 +10,7 @@
 "use strict";
 const path = require("path");
 const readline = require("readline");
-for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "station.js"]) require(path.join(__dirname, f));
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(__dirname, f));
 const D = globalThis.DUSK;
 
 function pcm(l, r, format) {

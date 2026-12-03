@@ -24,6 +24,8 @@
     breath: num(hash.get("breath") ?? saved.breath, DUSK.DIALS.default_breath), band: num(hash.get("band") ?? saved.band, DUSK.DIALS.default_band), rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
     seed: hash.has("seed") ? Number(hash.get("seed")) : null,
   };
+  const tuned = DUSK.readCode(hash.get("u"));          // a station code (#u=...): its seed and its dials
+  if (tuned) { Object.assign(S, tuned); S.sheenSet = true; }
   if (!MOODS.includes(S.mood)) S.mood = null;
   const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, band: S.band, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
@@ -200,7 +202,8 @@
     $("band").textContent = band;
     $("section").textContent = st.section || "—";
     $("tempo").textContent = Math.round(st.tempo) + " BPM";
-    $("seed").textContent = "universe " + st.seed;
+    $("seed").textContent = "universe " + st.code;
+    $("seed").dataset.code = st.code;
     if (st.drift) { S.style = st.style; S.energy = st.energy; dials(); }
     if ("mediaSession" in navigator && window.MediaMetadata) {
       navigator.mediaSession.metadata = new MediaMetadata({ title: head + (st.mood ? " · " + st.mood : ""), artist: "duskfm · signals from another universe", album: band });
@@ -255,7 +258,17 @@
   function mood(m) { if ((m || null) === S.mood) return; S.mood = m || null; send({ mood: S.mood || "" }); flush(); dials(); }
   function next() { send({ next: true }); flush(); }
 
+  async function shareCode() {                        // the footer's universe: a link that tunes this station again
+    const code = $("seed").dataset.code;
+    if (!code) return;
+    const link = location.href.split("#")[0] + "#u=" + code, was = $("seed").textContent;
+    try { await navigator.clipboard.writeText(link); $("seed").textContent = "link copied"; }
+    catch (e) { $("seed").textContent = code; }
+    setTimeout(() => { $("seed").textContent = was; }, 1500);
+  }
+
   function build() {
+    $("seed").onclick = shareCode;
     $("ver").textContent = "v" + VERSION;
     for (const [k] of Object.entries(PRESETS)) {
       const b = document.createElement("button");

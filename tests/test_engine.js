@@ -9,7 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const WEB = path.join(__dirname, "..", "duskfm", "web");
-for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "station.js"]) require(path.join(WEB, f));
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(WEB, f));
 const D = globalThis.DUSK;
 const { SR, synth, fx, Engine, Noise } = D;
 // most checks are of the base band: sheen, breath and band off unless a check turns them on
@@ -215,7 +215,9 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   for (const i of ["felt", "organ", "pad", "poly", "arp", "lead", "guitar", "eguitar", "ooh"]) {
     w[i] = Math.round(wobble(render(i, 60, 3.5, 0.65, 0.3), ...(i === "pad" || i === "ooh" ? [1.5, 3.0] : [0.6, 1.4])) * 10) / 10;
   }
-  check("no instrument trills (volume wobbling over 3%: the old piano's 7% and pad's 28% did)", Object.values(w).every((v) => v < 3), w);
+  // (the organ's level swirls on purpose: its rotating speaker, the Hammond the household chose; checked below)
+  check("no instrument trills (volume wobbling over 3%: the old piano's 7% and pad's 28% did)", Object.entries(w).every(([k, v]) => k === "organ" || v < 3), w);
+  globalThis.ORGAN_SWIRL = w.organ;
 }
 {
   const used = new Set();
@@ -430,15 +432,18 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     nh.every((v, k) => Math.abs(v - real[k]) < 10) && fall > 8 && fall < 26 && differ(plucks[0], plucks[1]) && differ(leads[0], leads[1]) && bend < 3, [nh, fall, bend]);
 }
 {
-  const organHarmonics = () => {
-    const h = harmonicPeaks(slice(render("organ", 60, 1.5, 0.6, 0.0), 0.4 * SR, 1.2 * SR), 261.6, 11, 1 << 16), top = Math.max(...h);
+  const organHarmonics = () => {                  // its drawbars' partials (16', 8', 5 1/3', 4', 2 2/3', 2') within 30 dB
+    const x = slice(render("organ", 60, 1.5, 0.6, 0.0), 0.4 * SR, 1.2 * SR);
+    const at = (f) => { let re = 0, im = 0; for (let i = 0; i < x.length; i++) { const w = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / x.length), a = (2 * Math.PI * f * i) / SR; re += x[i] * w * Math.cos(a); im += x[i] * w * Math.sin(a); } return Math.hypot(re, im); };
+    const h = [0.5, 1, 1.5, 2, 3, 4].map((k) => at(261.6 * k)), top = Math.max(...h);
     return h.filter((v) => db(v / top) > -30).length;
   };
   const stops = Math.min(...[0, 1, 2, 3].map(organHarmonics));
   const o1 = render("organ", 60, 1.0, 0.6, 0.0), o2 = render("organ", 60, 1.0, 0.6, 0.0);
   const v1 = render("ooh", 64, 1.5, 0.5, 0.5), v2 = render("ooh", 64, 1.5, 0.5, 0.5);
   const differ = (a, b) => a.subarray(0, 20000).some((v, i) => Math.abs(v - b[i]) > 1e-6);
-  check(`the organ is alive (at least ${stops} harmonics within 30 dB, plus a sub-octave) and the voices human; neither repeats itself exactly`, stops >= 5 && differ(o1, o2) && differ(v1, v2));
+  check(`the organ is a Hammond, alive (${stops} of its drawbars' partials within 30 dB, its rotating speaker swirling the level ${globalThis.ORGAN_SWIRL}%) and the voices human; neither repeats itself exactly`,
+    stops >= 4 && globalThis.ORGAN_SWIRL > 3 && globalThis.ORGAN_SWIRL < 40 && differ(o1, o2) && differ(v1, v2), [stops, globalThis.ORGAN_SWIRL]);
 }
 {
   // the keys sit in the music: the glue rounds a strike's jab
@@ -690,5 +695,11 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`faster than real time, with room to spare (${x.toFixed(1)} times here)`, x > 3, x);
 }
 
+{
+  const st = new D.Station({ seed: 7, style: 0.5, energy: 0.6, sheen: 0.2, breath: 0, band: 1, mood: "winter" });
+  const code = st.state().code, back = D.readCode(code);
+  check(`a station code holds the seed and the dials (${code}), and reads back`, code === "00000007-80993300ff4"
+    && back.seed === 7 && back.style === 0.5 && back.energy === 0.6 && back.band === 1 && back.mood === "winter" && D.readCode("1234") === null, [code, back]);
+}
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);

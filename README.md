@@ -14,7 +14,8 @@ on every note):
 - an electric guitar: a steel string, a humbucker, a valve amp and a speaker cabinet, clean in the middle of the
   dial and crunchy toward synthwave;
 - a fingered electric bass, heard through its pickup;
-- an organ of pipes and tonewheels: its stops speak in turn, with a breath of air;
+- a tonewheel organ as it's heard: drawbars, percussion and key click, the scanner chorus, a rotating speaker
+  (its horn's Doppler swirl over the drum) and valve drive;
 - pads, a polysynth and arpeggios that start bright and settle warm, and a synth lead that wanders, note by note,
   between twin saws and a fat pulse through a resonant filter;
 - a soft choir "ooh" of three people: real voices' unevenness, breath and vocal tracts;
@@ -81,8 +82,12 @@ loop with a small turn at the end of each phrase, and the tune is a four-bar phr
 statement again, an ending) that returns with a different ending, so there is something to recognize. Between songs
 it changes gently: chords voiced smoothly from one to the next, tempo gliding rather than jumping, newcomers fading
 in. The band breathes with the kick (the chords, pads and bass dip under each hit), which is where the pulse comes
-from. Move a dial a long way and the song wraps up early for one that fits. `--seed` replays a session you liked
-(the seed is shown when you quit).
+from. Move a dial a long way and the song wraps up early for one that fits. `--seed` replays a session you liked.
+
+**Station codes.** Every station has a code that holds its seed and its dials, like `5ff809c2-00738059cc3`
+(eight hex digits of seed, then a byte each for style, energy, sheen, breath and band, then the season). It's
+shown when you quit and in the page's footer (tap it to copy a link, `#u=CODE`, that tunes the same station);
+`duskfm --seed CODE` plays it, any dial you give as well winning. Like a seed, it holds within one version.
 
 ## Sheen: dusty to polished
 

@@ -60,6 +60,33 @@ def unit(text: str) -> float:
     return v
 
 
+CODE_RE = re.compile(r"([0-9a-f]{8})-?([0-9a-f]{11})", re.I)
+
+
+def seed_or_code(v: str):
+    """--seed: a number, or a station code (the page's and duskfm's own: the seed in 8 hex digits, then a byte each for
+    style, energy, sheen, breath and band, then the season, 0 for none). A code gives a dict."""
+    if v.strip().isdigit():
+        return int(v)
+    m = CODE_RE.fullmatch(v.strip())
+    if not m:
+        raise argparse.ArgumentTypeError(f"{v!r} is neither a seed nor a station code (like 5f3a09c2-0073801acc0)")
+    h = (m.group(1) + m.group(2)).lower()
+    out = {"seed": int(h[:8], 16)}
+    for i, k in enumerate(("style", "energy", "sheen", "breath", "band")):
+        out[k] = round(int(h[8 + 2 * i:10 + 2 * i], 16) / 255, 2)
+    moods = info()["moods"]
+    out["mood"] = moods[int(h[18], 16) - 1] if 0 < int(h[18], 16) <= len(moods) else None
+    return out
+
+
+def code_of(st) -> str:
+    """The station's code, as the engine and the page write it (seed, then the dials a byte each, then the season)."""
+    moods = info()["moods"]
+    dials = "".join(f"{round(max(0.0, min(1.0, float(getattr(st, k)))) * 255):02x}" for k in ("style", "energy", "sheen", "breath", "band"))
+    return f"{int(st.seed) & 0xffffffff:08x}-{dials}{moods.index(st.mood) + 1 if st.mood in moods else 0:x}"
+
+
 def parse(argv):
     presets, moods = info()["presets"], info()["moods"]
     p = argparse.ArgumentParser(prog="duskfm", description=__doc__.split("\n")[0],
@@ -69,11 +96,11 @@ def parse(argv):
     p.add_argument("preset", nargs="?", choices=list(presets), help="where to start (default lofi)")
     p.add_argument("--style", type=unit, help="0 lo-fi .. 0.5 chillwave .. 1 synthwave")
     p.add_argument("--energy", type=unit, help="0 ambient (no drums) .. 1 driving")
-    p.add_argument("--sheen", type=unit, default=info()["default_sheen"], help="0 dusty (lo-fi's dark, worn record) .. 1 "
+    p.add_argument("--sheen", type=unit, default=None, help="0 dusty (lo-fi's dark, worn record) .. 1 "
                    f"polished: airy, wide, a held sub, denser, songs that sway between two chords, and a singer (default {info()['default_sheen']:g})")
-    p.add_argument("--breath", type=unit, default=info()["default_breath"], help="breaths, gasps and moans around the tune: "
+    p.add_argument("--breath", type=unit, default=None, help="breaths, gasps and moans around the tune: "
                    f"0 none .. 1 expressive (default {info()['default_breath']:g})")
-    p.add_argument("--band", type=unit, default=info()["default_band"], help="the ensemble beyond instruments: beds from fractals "
+    p.add_argument("--band", type=unit, default=None, help="the ensemble beyond instruments: beds from fractals "
                    "and automata, a Julia-set harp, a Lorenz reed, glass, sound objects over the drums: "
                    f"0 none (the band as it was) .. 1 all of them (default {info()['default_band']:g})")
     p.add_argument("--mood", choices=moods, help="a season laid over the style: " + ", ".join(moods)
@@ -83,7 +110,8 @@ def parse(argv):
     p.add_argument("--boost", type=float, default=0, help="dB of extra loudness, 0-18: compressed and limited, "
                    "so it gets louder without clipping (default 0)")
     p.add_argument("--rain", type=unit, default=0, help="a rain bed shaped to cover voices, 0-1 (default 0)")
-    p.add_argument("--seed", type=int, help="replay a session (it's shown when you quit)")
+    p.add_argument("--seed", type=seed_or_code, help="replay a session: its number, or its station code "
+                   "(5f3a09c2-0073801acc0: the seed and the dials; shown when you quit, and on the page)")
     p.add_argument("--minutes", type=duration, metavar="LENGTH", help="play this long, then fade out (e.g. 90m, 2h)")
     p.add_argument("--backend", help="paplay, pw-cat or aplay (default: the first that's here)")
     p.add_argument("--render", type=duration, metavar="LENGTH", help="write LENGTH of music to a WAV file instead")
@@ -97,6 +125,16 @@ def parse(argv):
                    help="serve the player on this machine's network (default port 8040)")
     p.add_argument("--version", action="version", version=f"duskfm {__version__}")
     a = p.parse_args(argv)
+    code = a.seed if isinstance(a.seed, dict) else {}
+    if code:                                     # a station code: its seed, and its dials where you gave none
+        a.seed = code["seed"]
+        for k in ("style", "energy", "sheen", "breath", "band"):
+            if getattr(a, k) is None:
+                setattr(a, k, code[k])
+        a.mood = a.mood or code["mood"]
+    for k in ("sheen", "breath", "band"):
+        if getattr(a, k) is None:
+            setattr(a, k, info()[f"default_{k}"])
     s, e = presets[a.preset or "lofi"]
     a.style = s if a.style is None else a.style
     a.energy = e if a.energy is None else a.energy
@@ -211,7 +249,7 @@ def render_file(a) -> int:
                 print(f"\r{a.output}: {done / SR / 60:5.1f} of {total / SR / 60:.1f} min  {st.label}   ", end="", flush=True)
     finally:
         st.close()
-    print(f"\ndone (seed {st.seed})")
+    print(f"\ndone (universe {code_of(st)}: duskfm --seed {code_of(st)} replays it)")
     return 0
 
 
@@ -306,8 +344,7 @@ def play(a) -> int:
         if keys:
             keys.close()
         st.close()
-    print(f"\n{'error: ' + str(player.error) if player.error else 'goodnight'} (seed {st.seed}: duskfm --seed {st.seed} "
-          f"--style {st.style:.2f} --energy {st.energy:.2f}{f' --sheen {st.sheen:g}' if st.sheen != info()['default_sheen'] else ''} replays it)")
+    print(f"\n{'error: ' + str(player.error) if player.error else 'goodnight'} (universe {code_of(st)}: duskfm --seed {code_of(st)} replays it)")
     return 1 if player.error else 0
 
 

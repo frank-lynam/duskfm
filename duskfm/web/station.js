@@ -36,9 +36,9 @@
     state() {
       const c = this.comp, e = this.eng;
       return { seed: c.seed, style: c.style, energy: c.energy, drift: c.drift, mood: c.mood, sheen: c.sheen, breath: c.breath, band: c.band, rain: e.rain, boost: e.boost,
-        tempo: c.tempo, label: e.label, section: e.section, name: D.styleName(c.style, c.energy) };
+        tempo: c.tempo, label: e.label, section: e.section, name: D.styleName(c.style, c.energy), code: D.stationCode(c) };
     }
   }
   D.Station = Station;
-  D.VERSION = "1.4.0";
+  D.VERSION = "1.5.0";
 })(globalThis.DUSK = globalThis.DUSK || {});

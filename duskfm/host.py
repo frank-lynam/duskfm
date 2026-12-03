@@ -2,7 +2,7 @@
 Node.js for programs that aren't a browser (the duskfm command, housefm).
 
 The engine lives in duskfm/web/ as plain JavaScript source: core.js (seeded randomness and the DSP),
-compose.js, synth.js, fx.js, engine.js, station.js; worker.js wraps it for the page, node.js for Node.
+compose.js, synth.js, fx.js, engine.js, codes.js, station.js; worker.js wraps it for the page, node.js for Node.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from pathlib import Path
 from . import __version__
 
 WEB = Path(__file__).resolve().parent / "web"
-ENGINE = ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "station.js"]
+ENGINE = ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]
 SR = 44100
 
 
@@ -35,7 +35,7 @@ def page(installable: bool = False) -> str:
                 '<link rel="apple-touch-icon" href="icon-192.png">\n<meta name="duskfm-offline" content="sw.js">'
                 if installable else "")
     engine = "\n".join(_read(n) for n in ENGINE + ["worker.js"])
-    app = _read("dials.js") + "\n" + _read("app.js").replace("__VERSION__", __version__)
+    app = _read("dials.js") + "\n" + _read("codes.js") + "\n" + _read("app.js").replace("__VERSION__", __version__)
     for name, src in (("engine", engine), ("app", app)):
         if "</script" in src.lower():
             raise ValueError(f"the {name} source can't be inlined: it contains '</script'")

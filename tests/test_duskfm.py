@@ -150,6 +150,13 @@ finally:
 if os.environ.get("DUSKFM_SKIP_ENGINE"):
     print("FAILED" if failed else "ALL PASSED (engine checks skipped)")
     sys.exit(1 if failed else 0)
+from duskfm.cli import parse, code_of  # noqa: E402
+a = parse(["--seed", "5ff809c2-00738059cc3", "--energy", "0.9"])
+st = Station(seed=7, style=0.5, energy=0.6, sheen=0.2, breath=0.0, band=1.0, mood="winter")
+check("a station code: --seed takes one (its seed and dials, a dial you give winning), and quitting shows one the page reads alike",
+      (a.seed, a.style, a.energy, a.sheen, a.breath, a.band, a.mood) == (1610090946, 0.0, 0.9, 0.5, 0.35, 0.8, "fall")
+      and code_of(st) == "00000007-80993300ff4", (vars(a), code_of(st)))
+st.close()
 print("-- the engine (node tests/test_engine.js)", flush=True)
 r = subprocess.run([find_node(), os.path.join(HERE, "test_engine.js")], cwd=ROOT)
 check("the engine's checks", r.returncode == 0)
