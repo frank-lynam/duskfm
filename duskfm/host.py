@@ -1,7 +1,7 @@
 """Hosting the JavaScript engine: the player page (one self-contained HTML file), and `Station`, the engine run under
 Node.js for programs that aren't a browser (the duskfm command, housefm).
 
-The engine lives in duskfm/web/ as plain JavaScript source: core.js (Python's random, exactly, and the DSP),
+The engine lives in duskfm/web/ as plain JavaScript source: core.js (seeded randomness and the DSP),
 compose.js, synth.js, fx.js, engine.js, station.js; worker.js wraps it for the page, node.js for Node.
 """
 from __future__ import annotations

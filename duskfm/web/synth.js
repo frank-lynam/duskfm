@@ -8,7 +8,7 @@
    nothing high or sharp lingers. No samples anywhere: the recordings were only measured. */
 (function (D) {
   "use strict";
-  const { SR, butter, sosfilt, lfilter, fft, pow2, fftconvolve, Noise, midiHz, pyRound } = D;
+  const { SR, butter, sosfilt, lfilter, fft, pow2, fftconvolve, Noise, midiHz } = D;
   const TAU = 2 * Math.PI;
   const F = (n) => new Float64Array(n);
   const int = Math.trunc;
@@ -358,8 +358,8 @@
   }
 
   function ebass(f, dur, vel) {
-    const v = Math.min(1.0, Math.max(0.125, pyRound(vel * 8) / 8));
-    const ring = ebassRing(pyRound(f, 3), v);
+    const v = Math.min(1.0, Math.max(0.125, Math.round(vel * 8) / 8));
+    const ring = ebassRing(Math.round(f * 1000) / 1000, v);
     const n = Math.min(ring.length, int((dur + 0.2) * SR)), hold = Math.min(int(dur * SR), n), out = F(n), g = (vel / v) * 0.2;
     for (let i = 0; i < n; i++) out[i] = ring[i] * g * (i >= hold ? Math.exp((-(i - hold) / SR) * 30) : 1);
     return out;

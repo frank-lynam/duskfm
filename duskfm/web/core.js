@@ -1,7 +1,6 @@
 /* duskfm core: the random numbers and the signal processing everything else stands on.
 
-   PyRandom is Python's random.Random, bit for bit (the Mersenne Twister and the same methods on top of it), so a
-   seed plans the same music it always did. Noise is a fast seeded generator for the sound itself. The rest is the
+   Noise is a fast seeded generator (sfc32), for the composer's choices and the sound itself. The rest is the
    little DSP the instruments and effects need: Butterworth filters as second-order sections (designed the way
    scipy designs them), filtering with state carried between blocks, a radix-2 FFT and convolution by it. */
 (function (D) {
@@ -9,138 +8,12 @@
   const SR = 44100;
   D.SR = SR;
 
-  // ---------------------------------------------------------------- Python's random.Random
-  class PyRandom {
-    constructor(seed) {
-      this.mt = new Uint32Array(624);
-      this.mti = 625;
-      this.gaussNext = null;
-      this.seed(seed);
-    }
-    initGenrand(s) {
-      const mt = this.mt;
-      mt[0] = s >>> 0;
-      for (let i = 1; i < 624; i++) {
-        const p = mt[i - 1] ^ (mt[i - 1] >>> 30);
-        mt[i] = (Math.imul(1812433253, p) + i) >>> 0;
-      }
-      this.mti = 624;
-    }
-    seed(n) {                                   // an integer, as Python seeds with one: its 32-bit words, low first
-      n = Math.abs(Math.trunc(n));
-      const key = [];
-      if (n === 0) key.push(0);
-      while (n > 0) { key.push(n % 4294967296 >>> 0); n = Math.floor(n / 4294967296); }
-      this.initGenrand(19650218);
-      const mt = this.mt, len = key.length;
-      let i = 1, j = 0;
-      for (let k = Math.max(624, len); k; k--) {
-        const p = mt[i - 1] ^ (mt[i - 1] >>> 30);
-        mt[i] = ((mt[i] ^ Math.imul(p, 1664525)) + key[j] + j) >>> 0;
-        i++; j++;
-        if (i >= 624) { mt[0] = mt[623]; i = 1; }
-        if (j >= len) j = 0;
-      }
-      for (let k = 623; k; k--) {
-        const p = mt[i - 1] ^ (mt[i - 1] >>> 30);
-        mt[i] = ((mt[i] ^ Math.imul(p, 1566083941)) - i) >>> 0;
-        i++;
-        if (i >= 624) { mt[0] = mt[623]; i = 1; }
-      }
-      mt[0] = 0x80000000;
-      this.gaussNext = null;
-    }
-    u32() {
-      const mt = this.mt;
-      if (this.mti >= 624) {
-        let kk = 0, y;
-        for (; kk < 624 - 397; kk++) {
-          y = (mt[kk] & 0x80000000) | (mt[kk + 1] & 0x7fffffff);
-          mt[kk] = mt[kk + 397] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
-        }
-        for (; kk < 623; kk++) {
-          y = (mt[kk] & 0x80000000) | (mt[kk + 1] & 0x7fffffff);
-          mt[kk] = mt[kk + (397 - 624)] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
-        }
-        y = (mt[623] & 0x80000000) | (mt[0] & 0x7fffffff);
-        mt[623] = mt[396] ^ (y >>> 1) ^ (y & 1 ? 0x9908b0df : 0);
-        this.mti = 0;
-      }
-      let y = mt[this.mti++];
-      y ^= y >>> 11;
-      y ^= (y << 7) & 0x9d2c5680;
-      y ^= (y << 15) & 0xefc60000;
-      y ^= y >>> 18;
-      return y >>> 0;
-    }
-    random() {
-      const a = this.u32() >>> 5, b = this.u32() >>> 6;
-      return (a * 67108864 + b) / 9007199254740992;
-    }
-    getrandbits(k) { return k === 0 ? 0 : this.u32() >>> (32 - k); }
-    randbelow(n) {
-      const k = 32 - Math.clz32(n);
-      let r = this.getrandbits(k);
-      while (r >= n) r = this.getrandbits(k);
-      return r;
-    }
-    randrange(a, b) { return b === undefined ? this.randbelow(a) : a + this.randbelow(b - a); }
-    randint(a, b) { return this.randrange(a, b + 1); }
-    choice(seq) { return seq[this.randbelow(seq.length)]; }
-    choices(pop, weights) {
-      const cum = [];
-      let s = 0;
-      for (const w of weights) { s += w; cum.push(s); }
-      const x = this.random() * (cum[cum.length - 1] + 0.0);
-      let lo = 0, hi = pop.length - 1;                // bisect_right(cum, x, 0, n - 1)
-      while (lo < hi) { const mid = (lo + hi) >> 1; if (x < cum[mid]) hi = mid; else lo = mid + 1; }
-      return pop[lo];
-    }
-    uniform(a, b) { return a + (b - a) * this.random(); }
-    gauss(mu, sigma) {
-      let z = this.gaussNext;
-      this.gaussNext = null;
-      if (z === null) {
-        const x2pi = this.random() * 2 * Math.PI, g2rad = Math.sqrt(-2.0 * Math.log(1.0 - this.random()));
-        z = Math.cos(x2pi) * g2rad;
-        this.gaussNext = Math.sin(x2pi) * g2rad;
-      }
-      return mu + z * sigma;
-    }
-    sample(pop, k) {                                  // small populations: Python's pool method
-      const n = pop.length, pool = pop.slice(), out = [];
-      for (let i = 0; i < k; i++) {
-        const j = this.randbelow(n - i);
-        out.push(pool[j]);
-        pool[j] = pool[n - i - 1];
-      }
-      return out;
-    }
-  }
-  D.PyRandom = PyRandom;
-
-  D.freshSeed = function () {                         // what Python's SystemRandom().randrange(2 ** 31) is for
+  D.freshSeed = function () {                         // a new station: any number below 2^31
     const c = globalThis.crypto;
     if (c && c.getRandomValues) return c.getRandomValues(new Uint32Array(1))[0] >>> 1;
     return Math.floor(Math.random() * 2147483648);
   };
 
-  // Python's round(): halves go to the even neighbour, judged on the number's exact value
-  D.pyRound = function (x, nd) {
-    if (!nd) {
-      const f = Math.floor(x), d = x - f;
-      if (d === 0.5) return f % 2 === 0 ? f : f + 1;
-      return Math.round(x);
-    }
-    const m = Math.pow(10, nd);
-    // an exact tie (72.25 to one place) is a binary fraction over 2^(nd+1): only then is x * 10^nd exactly k + 0.5
-    const exactTie = Number.isInteger(x * Math.pow(2, nd + 1)) && Math.abs(x) < 1e12 && (x * m) % 1 === 0.5;
-    if (exactTie) {
-      const f = Math.floor(x * m);
-      return (f % 2 === 0 ? f : f + 1) / m;
-    }
-    return Number(x.toFixed(nd));
-  };
   D.mod = (a, n) => ((a % n) + n) % n;
 
   // ---------------------------------------------------------------- noise for the sound: seeded, fast
@@ -188,6 +61,21 @@
       return k - 1;
     }
     pareto(a) { return Math.pow(1 - this.random(), -1 / a) - 1; }      // numpy's (the Lomax distribution)
+    // the composer's choices
+    gauss(mu, sigma) { return mu + sigma * this.normal(); }
+    randrange(a, b) { return b === undefined ? this.integers(0, a) : this.integers(a, b); }
+    randint(a, b) { return this.integers(a, b + 1); }
+    choice(seq) { return seq[this.integers(0, seq.length)]; }
+    choices(pop, weights) {                           // one, by weight
+      let x = this.random() * weights.reduce((t, w) => t + w, 0);
+      for (let i = 0; i < pop.length - 1; i++) { if (x < weights[i]) return pop[i]; x -= weights[i]; }
+      return pop[pop.length - 1];
+    }
+    sample(pop, k) {                                  // k different ones
+      const pool = pop.slice(), out = [];
+      for (let i = 0; i < k; i++) out.push(pool.splice(this.integers(0, pool.length), 1)[0]);
+      return out;
+    }
   }
   D.Noise = Noise;
 

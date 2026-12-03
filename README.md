@@ -57,7 +57,7 @@ offline** downloads the page itself. `duskfm --open` opens it in this machine's 
 
 The Python package is the host, standard library only (no numpy, no scipy, nothing else): it builds the page,
 and for the terminal player, `--render` and programs like housefm it runs the same engine on Node.js (`Station`).
-A seed plays the same music everywhere, and the same music it played when duskfm was written in Python.
+A seed plays the same music everywhere, in the same version of duskfm (a new version may play it differently: install the old one to hear it again).
 
 ## One dial from lo-fi to synthwave
 
@@ -92,7 +92,7 @@ and tune spread wide, a deep sub held under the bass, a denser master, songs tha
 a time instead of changing every bar, and a singer: a woman's voice built the way voices are (a vocal-fold pulse, breath, a vocal tract), rated against
 real singers until she sounded like a person, gliding between notes, coming into a phrase on a breath, her vibrato
 blooming on held notes. At 0 it
-is exactly the duskfm it was: every seed plays what it always did. It starts halfway (`--sheen 0` for the old sound). Move it a long way and the song wraps up for one
+is the dusty, worn-record sound. It starts halfway (`--sheen 0` for all dust). Move it a long way and the song wraps up for one
 that fits.
 
 ## Breath
@@ -102,7 +102,7 @@ a phrase, now and then a soft gasp, at the expressive end a moan, sung on the tu
 song draws its own character near the dial (breathier, darker and steadier to the left; more gasps and moans to the
 right). They're made from measurements of real breaths, gasps and moans, averaged across many (each recipe the median
 of ten to forty-seven of them): no recording is in duskfm, and none can be rebuilt from it. At 0 there are none, and
-the dial never changes the music itself: a seed composes the same songs with them or without.
+moving the dial never reshuffles the song that's playing.
 
 ## Band: the odd ensemble
 
@@ -122,7 +122,7 @@ the dial never changes the music itself: a seed composes the same songs with the
 
 Each song draws its line-up near the dial (a few of them at the left, nearly all at the right), and they come and go
 by section: a sparse intro, the harp and a driver in the grooves, the bed and the glass in a breakdown, everyone in
-the lift. At 0 there are none, and like breath the dial never changes the music itself.
+the lift. At 0 there are none, and like breath, moving it never reshuffles the song that's playing.
 
 ## Moods: the seasons
 
@@ -189,9 +189,9 @@ with Station(style=0.3, mood="fall") as st:      # the engine, on Node
 
 ## Development
 
-The engine is `duskfm/web/` (`compose.js`, `synth.js`, `fx.js`, `engine.js`; `core.js` has Python's random
-generator, exactly, and the signal processing). `python3 tests/test_duskfm.py` checks the host, the page, the command
+The engine is `duskfm/web/` (`compose.js`, `synth.js`, `fx.js`, `engine.js`; `core.js` has the seeded random
+generator and the signal processing). `python3 tests/test_duskfm.py` checks the host, the page, the command
 line and the player, then runs `node tests/test_engine.js`: every preset renders clean audio at a steady level, a seed
-replays exactly (and as it did in Python), songs hold together (a beat, a tune, a shape) and none comes round again,
+replays exactly, songs hold together (a beat, a tune, a shape) and none comes round again,
 the instruments measure as the household rated them, the kick has room in the mix, boost gets louder without
 clipping. A GitHub release `vX.Y.Z` matching `__version__` publishes to PyPI.

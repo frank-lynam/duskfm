@@ -4,11 +4,11 @@
    energy: 0 = ambient (no drums, sparse) ... 1 = driving
 
    Nothing here makes sound: it plans bars of events (who plays what, when, how hard) for the engine to render.
-   A seeded random generator (Python's, exactly) drives every choice, so a seed replays a session and no seed never
-   repeats. Every call to it is in the order the original Python made them: change one and every seed changes. */
+   A seeded random generator drives every choice, so a seed replays a session (in the same version of duskfm). */
 (function (D) {
   "use strict";
-  const { PyRandom, pyRound, mod } = D;
+  const { mod } = D;
+  const round1 = (x) => Math.round(x * 10) / 10;
 
   const NOTE_NAMES = ["C", "D♭", "D", "E♭", "E", "F", "G♭", "G", "A♭", "A", "B♭", "B"];
   const MAJOR = [0, 2, 4, 5, 7, 9, 11];
@@ -123,7 +123,7 @@
   };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
 
-  // Moods lay over whatever the dials say (see the Python original's notes: the same data)
+  // Moods lay over whatever the dials say
   const MOODS = {
     spring: { major: 0.8, colour: { maj7: "add9", maj9: "add9", m9: "m7", min: "madd9" }, tempo: 1.04,
       lean: 0.05, band: { guitar: 2.0, pick: 2.2, felt: 1.2, organ: 0.6 }, voices: 0.8, arp: 1.4,
@@ -197,7 +197,7 @@
     return energy > 0.78 ? "night drive" : "synthwave";
   }
 
-  // min by a key of [a, b] pairs, the first of equals winning (Python's min with a tuple key)
+  // min by a key of [a, b] pairs (compared in order), the first of equals winning
   function minBy(list, key) {
     let best = list[0], bk = key(best);
     for (let i = 1; i < list.length; i++) {
@@ -209,18 +209,18 @@
   const sortedKeys = (o) => Object.keys(o).sort();
 
   class Composer {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = 0.0, breath = 0.0, band = 0.0 } = {}) {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, band = D.DIALS.default_band } = {}) {
       this.seed = seed !== null && seed !== undefined ? seed : D.freshSeed();
-      this.r = new PyRandom(this.seed);
+      this.r = new D.Noise(this.seed);
       this.style = style; this.energy = energy; this.drift = drift;
       this.mood = mood || null;
       this.breath = breath;                   // 0 none .. 1 expressive: breaths, gasps and moans around the tune
-      this.grng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // their own randomness: the music's draws never change
+      this.grng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // their own randomness: moving the dial mid-song doesn't reshuffle the song
       this.band = band;                       // 0 the band as it was .. 1 the whole weird ensemble (weird.js) joins it
       this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // theirs, likewise
       this.lineup = null;
       this.gestureSong = null; this.lastTuneEnd = -9; this.clockS = 0; this.gestureNext = false;
-      this.sheen = sheen;                     // 0 dusty (as it always was) .. 1 the polished, airy, wide sound
+      this.sheen = sheen;                     // 0 dusty .. 1 the polished, airy, wide sound
       this.tonic = this.r.randrange(12);
       this.song = null;
       this.section = null;
@@ -246,7 +246,7 @@
 
     pickTempo() {
       const lo = 72 + this.style * 22, hi = 84 + this.style * 26;
-      return pyRound((this.r.uniform(lo, hi) + this.energy * 4) * this.moodset.tempo, 1);
+      return round1((this.r.uniform(lo, hi) + this.energy * 4) * this.moodset.tempo);
     }
 
     driftStep() {
@@ -278,8 +278,8 @@
       const pick = (d) => { const ks = sortedKeys(d); return r.choices(ks, ks.map((k) => d[k])); };
       const nonEmpty = (o, alt) => (Object.keys(o).length ? o : alt);
       const sh = this.sheen;
-      let leads = fits(sh > 0 ? { ...LEADS, voice: [0.15, 0.85] } : LEADS);
-      if (sh > 0 && leads.voice !== undefined) leads.voice *= 2.5 * sh;
+      let leads = fits({ ...LEADS, voice: [0.15, 0.85] });     // the singer comes with sheen
+      if (leads.voice !== undefined) { if (sh > 0) leads.voice *= 2.5 * sh; else delete leads.voice; }
       if (!Object.keys(leads).length) leads = { lead: 1.0 };
       const without = (o, x) => { const c = {}; for (const k in o) if (k !== x) c[k] = o[k]; return c; };
       const leadA = pick(nonEmpty(without(leads, this.lastLead), leads));
@@ -293,7 +293,7 @@
       if (comp === "poly") rhythm = eArr > 0.5 ? r.choice(["whole", "332"]) : "whole";
       else rhythm = eArr >= 0.35 ? r.choice(["whole", "and3", "and2", "push", "push"]) : "whole";
       const feel = st < 0.35 ? "lofi" : st < 0.7 ? "chill" : "synth";
-      const vamp = sh > 0 && r.random() < 0.7 * sh;     // with sheen, most songs sway between two chords
+      const vamp = r.random() < 0.7 * sh;     // with sheen, most songs sway between two chords
       const kit = this.makeKit(feel, eArr);
       const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]) };
       const low = leadA === "voice" || leadB === "voice" ? 2 : 0;   // her songs' tunes sit a little lower (she sings them an octave up)
@@ -473,7 +473,7 @@
       this.key = new Set((s.mode === "major" ? MAJOR : MINOR).map((x) => (tonic + x) % 12));
       const nxt = !last ? chordAt(i + 1) : song.plan.length ? [tonic + s.prog[0][0], s.prog[0][1]] : null;
       const step = Math.max(-1.5, Math.min(1.5, this.tempoTarget - this.tempo));
-      this.tempo = pyRound(this.tempo + step, 1);
+      this.tempo = round1(this.tempo + step);
       const beat = 60.0 / this.tempo;
       const p = this.prev;
       const st = this.style, e = this.energy, r = this.r;
@@ -555,7 +555,7 @@
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
       if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);
-      const label = `${styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${pyRound(this.tempo)} BPM · ` +
+      const label = `${styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo)} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
       if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes));
@@ -570,7 +570,7 @@
     /* the ensemble beyond instruments (weird.js): each song draws a line-up near the band dial (a bed, the Julia harp, a
        counter-line, glass, an object kit over the drums, a driver, ear candy), and the parts come and go by section:
        a sparse intro, the harp and the driver in the grooves, the bed and the glass in a breakdown, everyone in the lift.
-       Their own randomness (brng): the music's draws are untouched, so a seed composes the same music with them. */
+       Their own randomness (brng), so moving the dial doesn't reshuffle the song. */
     ensemble(s, i, last, song, beat, swing, voicing, kicks, tuneNotes, fade) {
       const g = this.brng, out = [], B = this.band;
       const T = (b) => { const w = Math.floor(b); let f = b - w; f = f <= 0.5 ? (f * (0.5 + swing)) / 0.5 : 0.5 + swing + ((f - 0.5) * (0.5 - swing)) / 0.5; return (w + f) * beat; };
@@ -633,8 +633,8 @@
     }
 
     /* breaths, gasps and moans (gestures.js): before a phrase of the tune starts, now and then, as a person would; what
-       kind, and their colour, from the song's character (near the breath dial). Their own randomness (grng): the music's
-       draws are untouched, so a seed composes the same music with them or without. */
+       kind, and their colour, from the song's character (near the breath dial). Their own randomness (grng), so moving
+       the dial doesn't reshuffle the song. */
     gestures(s, i, last, song, beat, tuneNotes) {
       const g = this.grng, out = [];
       if (!this.gestureSong || this.gestureSong.song !== song) {

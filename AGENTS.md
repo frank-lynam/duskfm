@@ -5,7 +5,7 @@
   nylon guitar's `NYLON_BODY`, or `gestures.js`'s breath, gasp and moan recipes (each the median of 10+ recordings'
   spectra at 12 moments; families under 10 were dropped): no single recording can be rebuilt from them.
 - **The engine is JavaScript, in `duskfm/web/`**, with nothing to install: `dials.js` (the presets and seasons, as
-  JSON the Python side reads too), `core.js` (Python's `random.Random`, bit for bit; Python's rounding; seeded noise;
+  JSON the Python side reads too), `core.js` (seeded `Noise`, for the composer's choices and the sound;
   Butterworth filters designed as scipy designs them; FFT and convolution), `compose.js` decides what to play (two
   dials, style and energy, a mood over them; songs of sections, each with its progression, drum loop, bass line and
   four-bar tune; no sound), `synth.js` makes each note (modelled on the real instrument: `waveguide` strings tuned
@@ -20,15 +20,12 @@
   `app_files()` adds a service worker, manifest and icons (drawn as PNG by code: no image files) for an installable,
   offline web app; `Station` runs `node.js`. `cli.py` the command line and live
   keys, `player.py` pipes to paplay / pw-cat / aplay. housefm uses `Station(format="f32")`.
-- **A seed replays a session exactly, and as it did in Python:** every composing choice goes through the composer's
-  `PyRandom`, in the order the Python composer made them (`tests/golden.json` holds the Python version's output;
-  changing a call's order changes every seed, so do it only on purpose, and regenerate the fixture saying why).
-  Sound noise comes from the seeded `Noise`.
-- **Sheen 0 is duskfm as it was**, bit for bit (`tests/sheen0.json`: the 1.0.0 engine's output). Everything sheen adds
-  (the air shelf, widener, sub, density, the sway, the singer) is scaled by it and skipped at 0, and the composer
-  draws no extra random numbers at 0: keep it that way, or every saved seed changes. The breath dial (`gestures.js`:
-  breaths, gasps, moans before the tune's phrases) has its own randomness (`grng`) and never changes the music; so
-  does the band dial (`weird.js`, the ensemble from fractals, automata, chaos and sound objects; `Composer.ensemble`,
+- **A seed replays a session exactly, within one version.** Across versions it needn't: change the composer freely
+  (the owner's call: anyone wanting an old seed's music installs that version). Don't add code or fixtures to keep old
+  seeds or old output identical.
+- **Sheen** scales everything it adds (the air shelf, widener, sub, density, the sway, the singer); the engine skips
+  that work at 0. The breath dial (`gestures.js`: breaths, gasps, moans before the tune's phrases) has its own
+  randomness (`grng`) so moving it mid-song doesn't reshuffle the song; so does the band dial (`weird.js`, the ensemble from fractals, automata, chaos and sound objects; `Composer.ensemble`,
   its own `brng`; those sounds return [left, right] and the engine adds them with `Bus.add2`). The singer (`sing` in synth.js)
   has her own seeded `Noise`, and needs each note's start time (the engine passes it) to know legato from a fresh phrase.
 - **Faster than real time, with room to spare** (a phone has to keep up): about 8-10x under Node here. A new sound
