@@ -7,9 +7,7 @@
   const AHEAD = 7;                                   // seconds of music kept rendered ahead (20 on a slower device)
   const PREBUFFER = 20;                              // seconds made ready before play is pressed
   const START = 8;                                   // play waits for at least this much (15 on a slower device)
-  const TUNING = ["tuning across the dial…", "a carrier, faint, from somewhere else", "phase-locking to the other side",
-    "decoding a station that never broadcast here", "signal strength: improbable", "filtering out our universe's static",
-    "the dial drifts between worlds", "someone over there is still up, playing records"];
+  const TUNING = ["tuning in…", "faint signal", "locking on", "from the other side"];
   const SR = 44100;
   const VERSION = "__VERSION__";
 
@@ -62,16 +60,29 @@
     analyser.fftSize = 512;
     analyser.smoothingTimeConstant = 0.82;
     gain.connect(analyser);
-    // through an <audio> element where it can: phones then treat it as media (lock-screen controls, keeps playing)
-    const out = $("out");
-    if (ctx.createMediaStreamDestination && "srcObject" in out && /Android|iPhone|iPad/.test(navigator.userAgent)) {
+    /* On a phone, the music goes straight to the speaker, and an <audio> element loops ten seconds of silence beside
+       it, so the phone treats the page as media (lock-screen controls, playing on in the background). It used to
+       play the music itself as a live stream, but Android plays a stream through its call-audio path, whose buffer
+       starts small and grows only after it has stuttered: the first half-minute stuttered. #route=stream: the old way. */
+    const out = $("out"), phone = /Android|iPhone|iPad/.test(navigator.userAgent);
+    if (phone && hash.get("route") === "stream" && ctx.createMediaStreamDestination && "srcObject" in out) {
       const dest = ctx.createMediaStreamDestination();
       analyser.connect(dest);
       out.srcObject = dest.stream;
       out.play().catch(() => { analyser.disconnect(); analyser.connect(ctx.destination); });
-    } else {
-      analyser.connect(ctx.destination);
+      return;
     }
+    analyser.connect(ctx.destination);
+    if (phone) { out.src = silence(10); out.loop = true; out.play().catch(() => {}); }
+  }
+
+  function silence(seconds) {                          // a quiet WAV, made here (no file to fetch): 8 kHz, 8-bit
+    const n = Math.round(8000 * seconds), b = new Uint8Array(44 + n), v = new DataView(b.buffer);
+    const str = (o, t) => { for (let i = 0; i < t.length; i++) b[o + i] = t.charCodeAt(i); };
+    str(0, "RIFF"); v.setUint32(4, 36 + n, true); str(8, "WAVEfmt "); v.setUint32(16, 16, true); v.setUint16(20, 1, true);
+    v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true);
+    v.setUint16(34, 8, true); str(36, "data"); v.setUint32(40, n, true); b.fill(128, 44);
+    return URL.createObjectURL(new Blob([b], { type: "audio/wav" }));
   }
 
   /* The engine starts as the page loads: it has music ready before play is pressed (only the speakers wait for a
@@ -99,7 +110,7 @@
     }
     ctx.resume();
     const out = $("out");
-    if (out.srcObject) out.play().catch(() => {});
+    if (out.srcObject || out.src) out.play().catch(() => {});
     playing = true;
     ui();
     release();
@@ -121,6 +132,8 @@
   function pause() {
     playing = false;
     if (ctx) ctx.suspend();
+    const out = $("out");
+    if (out.src || out.srcObject) out.pause();         // (the phone's media controls show it paused)
     ui();
   }
 
@@ -207,7 +220,7 @@
     $("seed").dataset.code = st.code;
     if (st.drift) { S.style = st.style; S.energy = st.energy; dials(); }
     if ("mediaSession" in navigator && window.MediaMetadata) {
-      navigator.mediaSession.metadata = new MediaMetadata({ title: head + (st.mood ? " · " + st.mood : ""), artist: "duskfm · signals from another universe", album: band });
+      navigator.mediaSession.metadata = new MediaMetadata({ title: head + (st.mood ? " · " + st.mood : ""), artist: "duskfm · from the other side", album: band });
     }
   }
 

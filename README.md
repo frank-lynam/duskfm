@@ -1,6 +1,6 @@
 # duskfm
 
-*Signals from another universe.*
+*Music from the other side.*
 
 Endless music from lo-fi to synthwave, made on the spot: one song after another, never the same one twice, all day long.
 
