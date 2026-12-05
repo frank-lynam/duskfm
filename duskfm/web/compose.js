@@ -209,14 +209,14 @@
   const sortedKeys = (o) => Object.keys(o).sort();
 
   class Composer {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, band = D.DIALS.default_band } = {}) {
+    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, band = 1.0 } = {}) {
       this.seed = seed !== null && seed !== undefined ? seed : D.freshSeed();
       this.r = new D.Noise(this.seed);
       this.style = style; this.energy = energy; this.drift = drift;
       this.mood = mood || null;
       this.breath = breath;                   // 0 none .. 1 expressive: breaths, gasps and moans around the tune
       this.grng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // their own randomness: moving the dial mid-song doesn't reshuffle the song
-      this.band = band;                       // 0 the band as it was .. 1 the whole weird ensemble (weird.js) joins it
+      this.band = band;                       // the whole ensemble (weird.js) always plays along: 1 (0, only for tests: without it)
       this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // theirs, likewise
       this.lineup = null;
       this.gestureSong = null; this.lastTuneEnd = -9; this.clockS = 0; this.gestureNext = false;

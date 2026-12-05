@@ -8,7 +8,6 @@
                    "nightdrive": "night drive", "ambient": "ambient"},
   "moods": ["spring", "summer", "fall", "winter"],
   "default_sheen": 0.5,
-  "default_breath": 0.35,
-  "default_band": 0.5
+  "default_breath": 0
 }
 ;

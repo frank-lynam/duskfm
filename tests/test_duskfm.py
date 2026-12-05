@@ -71,7 +71,8 @@ sh.set(sheen=0.4)
 check("sheen: polished from the start, and a dial like the others; it starts halfway unless told",
       sh_bar != first[0] and sh.sheen == 0.4 and 'id="sheen"' in html and st.sheen == 0.5 == info()["default_sheen"])
 check("the page shows how fast it renders (times real time, and how far ahead)", 'id="perf"' in html and "real time" in html)
-check("the breath dial: on the page, and the station starts at its default", 'id="breath"' in html and st.breath == info()["default_breath"] == 0.35)
+check("the breath dial: on the page, and the station starts at its default (none); no band dial (the ensemble always plays)",
+      'id="breath"' in html and st.breath == info()["default_breath"] == 0 and 'id="ensemble"' not in html and "default_band" not in info())
 sh.close()
 f32 = Station(seed=5, style=0.3, energy=0.5, format="f32")
 fb = f32.bar()
@@ -151,11 +152,11 @@ if os.environ.get("DUSKFM_SKIP_ENGINE"):
     print("FAILED" if failed else "ALL PASSED (engine checks skipped)")
     sys.exit(1 if failed else 0)
 from duskfm.cli import parse, code_of  # noqa: E402
-a = parse(["--seed", "5ff809c2-00738059cc3", "--energy", "0.9"])
-st = Station(seed=7, style=0.5, energy=0.6, sheen=0.2, breath=0.0, band=1.0, mood="winter")
+a = parse(["--seed", "5ff809c2-007380593", "--energy", "0.9"])
+st = Station(seed=7, style=0.5, energy=0.6, sheen=0.2, breath=0.0, mood="winter")
 check("a station code: --seed takes one (its seed and dials, a dial you give winning), and quitting shows one the page reads alike",
-      (a.seed, a.style, a.energy, a.sheen, a.breath, a.band, a.mood) == (1610090946, 0.0, 0.9, 0.5, 0.35, 0.8, "fall")
-      and code_of(st) == "00000007-80993300ff4", (vars(a), code_of(st)))
+      (a.seed, a.style, a.energy, a.sheen, a.breath, a.mood) == (1610090946, 0.0, 0.9, 0.5, 0.35, "fall")
+      and code_of(st) == "00000007-809933004", (vars(a), code_of(st)))
 st.close()
 print("-- the engine (node tests/test_engine.js)", flush=True)
 r = subprocess.run([find_node(), os.path.join(HERE, "test_engine.js")], cwd=ROOT)

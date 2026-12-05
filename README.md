@@ -21,7 +21,7 @@ on every note):
 - a soft choir "ooh" of three people: real voices' unevenness, breath and vocal tracts;
 - a soft drum kit built from the partials a drum head, a wood block or a cymbal rings with;
 - tape wobble, vinyl dust, and rain made of drops: a patter, a few plinks, gusts;
-- and with the band dial, an ensemble of fractals, automata, chaos and sound objects (see below).
+- and an ensemble of fractals, automata, chaos and sound objects (see below).
 
 The piano and guitars were built against real single-note recordings and rated by ear until they sounded like the
 real thing; nothing recorded is in the package. It stays low and warm: tunes sit below C5, highs fade first, nothing glassy or shrill, and every hit has a soft edge
@@ -84,8 +84,8 @@ it changes gently: chords voiced smoothly from one to the next, tempo gliding ra
 in. The band breathes with the kick (the chords, pads and bass dip under each hit), which is where the pulse comes
 from. Move a dial a long way and the song wraps up early for one that fits. `--seed` replays a session you liked.
 
-**Station codes.** Every station has a code that holds its seed and its dials, like `5ff809c2-00738059cc3`
-(eight hex digits of seed, then a byte each for style, energy, sheen, breath and band, then the season). It's
+**Station codes.** Every station has a code that holds its seed and its dials, like `5ff809c2-007380593`
+(eight hex digits of seed, then a byte each for style, energy, sheen and breath, then the season). It's
 shown when you quit and in the page's footer (tap it to copy a link, `#u=CODE`, that tunes the same station);
 `duskfm --seed CODE` plays it, any dial you give as well winning. Like a seed, it holds within one version.
 
@@ -102,16 +102,16 @@ that fits.
 
 ## Breath
 
-`--breath` (0 to 1; a dial on the page, starting at 0.35) brings a person's sounds around the tune: a breath before
+`--breath` (0 to 1; a dial on the page, starting at 0) brings a person's sounds around the tune: a breath before
 a phrase, now and then a soft gasp, at the expressive end a moan, sung on the tune's own note so it's in key. Each
 song draws its own character near the dial (breathier, darker and steadier to the left; more gasps and moans to the
 right). They're made from measurements of real breaths, gasps and moans, averaged across many (each recipe the median
 of ten to forty-seven of them): no recording is in duskfm, and none can be rebuilt from it. At 0 there are none, and
 moving the dial never reshuffles the song that's playing.
 
-## Band: the odd ensemble
+## The odd ensemble
 
-`--band` (0 to 1; a dial on the page, starting at 0.5) brings in players that aren't instruments, built from ideas:
+Alongside the band, always, are players that aren't instruments, built from ideas:
 
 - beds that hold the harmony: an organ whose harmonics follow the breaths' spectra; a shimmer whose overtones are
   Mandelbrot escape counts; organs played by Rule 110, Pascal's triangle mod 2 (a Sierpinski organ), Conway's Life,
@@ -125,9 +125,8 @@ moving the dial never reshuffles the song that's playing.
   and a sequencer of chopped breaths driving the bar, a bouncing ball for a fill, a chord flying past, and a stutter
   into the next section.
 
-Each song draws its line-up near the dial (a few of them at the left, nearly all at the right), and they come and go
-by section: a sparse intro, the harp and a driver in the grooves, the bed and the glass in a breakdown, everyone in
-the lift. At 0 there are none, and like breath, moving it never reshuffles the song that's playing.
+Each song draws its line-up from them, and they come and go by section: a sparse intro, the harp and a driver in the
+grooves, the bed and the glass in a breakdown, everyone in the lift.
 
 ## Moods: the seasons
 

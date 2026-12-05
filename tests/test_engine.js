@@ -12,7 +12,7 @@ const WEB = path.join(__dirname, "..", "duskfm", "web");
 for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(WEB, f));
 const D = globalThis.DUSK;
 const { SR, synth, fx, Engine, Noise } = D;
-// most checks are of the base band: sheen, breath and band off unless a check turns them on
+// most checks are of the base band: sheen, breath and the ensemble off unless a check turns them on
 class Composer extends D.Composer { constructor(o = {}) { super({ sheen: 0, breath: 0, band: 0, ...o }); } }
 
 let failed = false;
@@ -667,7 +667,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
 }
 {
-  // the band dial: at 0 nothing joins; up, each song draws a line-up from weird.js, by section, and the music the
+  // the ensemble (always on; 0 here, for the test, leaves it out): each song draws a line-up from weird.js, by section, and the music the
   // composer writes is the same note for note (the ensemble has its own randomness)
   const W = new Set(D.weird.KINDS), plan = (band) => { const c = new Composer({ seed: 5, style: 0.3, energy: 0.6, band }), out = [], used = new Set(); let stut = 0;
     for (let i = 0; i < 160; i++) { const b = c.nextBar(); stut += b.stutter ? 1 : 0; for (const e of b.events) { if (W.has(e.inst)) used.add(e.inst); else out.push([e.inst, e.note, e.t.toFixed(6), e.vel.toFixed(6)].join()); } }
@@ -676,10 +676,10 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const kinds = new Set();
   for (let seed = 1; seed <= 6; seed++) { const c = new Composer({ seed, style: seed / 6, energy: 0.6, band: 1 }); for (let i = 0; i < 120; i++) for (const e of c.nextBar().events) if (W.has(e.inst)) kinds.add(e.inst); }
   const t0 = Date.now(); let ok = true, secs = 0;
-  const st = new D.Station({ seed: 13, style: 0.9, energy: 0.65, band: 1 });
+  const st = new D.Station({ seed: 13, style: 0.9, energy: 0.65 });
   for (let i = 0; i < 16; i++) { const [l, r] = st.bar(); secs += l.length / SR; ok = ok && l.every(Number.isFinite) && maxAbs(l) <= 0.97 && maxAbs(r) <= 0.97; }
   const x = secs / ((Date.now() - t0) / 1000);
-  check(`the band: none at 0, the music unchanged with it, ${kinds.size} of ${W.size} sounds heard in six songs, clean, ${x.toFixed(1)} times real time with all of it`,
+  check(`the ensemble: none without it, the music unchanged with it, ${kinds.size} of ${W.size} sounds heard in six songs, clean, ${x.toFixed(1)} times real time with all of it`,
     off.used.size === 0 && off.stut === 0 && on.used.size >= 4 && off.out === on.out && kinds.size >= 14 && ok && x > 2.5, [off.used.size, on.used.size, kinds.size, off.out === on.out, ok, x]);
 }
 {
@@ -696,10 +696,10 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
 }
 
 {
-  const st = new D.Station({ seed: 7, style: 0.5, energy: 0.6, sheen: 0.2, breath: 0, band: 1, mood: "winter" });
+  const st = new D.Station({ seed: 7, style: 0.5, energy: 0.6, sheen: 0.2, breath: 0, mood: "winter" });
   const code = st.state().code, back = D.readCode(code);
-  check(`a station code holds the seed and the dials (${code}), and reads back`, code === "00000007-80993300ff4"
-    && back.seed === 7 && back.style === 0.5 && back.energy === 0.6 && back.band === 1 && back.mood === "winter" && D.readCode("1234") === null, [code, back]);
+  check(`a station code holds the seed and the dials (${code}), and reads back`, code === "00000007-809933004"
+    && back.seed === 7 && back.style === 0.5 && back.energy === 0.6 && back.mood === "winter" && D.readCode("1234") === null, [code, back]);
 }
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);

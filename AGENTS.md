@@ -25,7 +25,7 @@
   seeds or old output identical.
 - **Sheen** scales everything it adds (the air shelf, widener, sub, density, the sway, the singer); the engine skips
   that work at 0. The breath dial (`gestures.js`: breaths, gasps, moans before the tune's phrases) has its own
-  randomness (`grng`) so moving it mid-song doesn't reshuffle the song; so does the band dial (`weird.js`, the ensemble from fractals, automata, chaos and sound objects; `Composer.ensemble`,
+  randomness (`grng`) so moving it mid-song doesn't reshuffle the song; so does the ensemble, always on (`weird.js`, the ensemble from fractals, automata, chaos and sound objects; `Composer.ensemble`,
   its own `brng`; those sounds return [left, right] and the engine adds them with `Bus.add2`). The singer (`sing` in synth.js)
   has her own seeded `Noise`, and needs each note's start time (the engine passes it) to know legato from a fresh phrase.
 - **Station codes** (`codes.js`, loaded by the engine and by the page): the seed and the dials in one string; the
