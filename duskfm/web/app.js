@@ -29,7 +29,7 @@
   if (!Object.values(FLAVOURS).includes(S.flavour)) S.flavour = null;
   const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, flavour: S.flavour, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
-  let ctx = null, gain = null, analyser = null, worker = null, started = false, playing = false;
+  let ctx = null, gain = null, analyser = null, scope = null, worker = null, started = false, playing = false;
   let nextTime = 0, pending = false, gen = 0, ready = [], holding = false, restUntil = 0, tuneMsg = 0, dropouts = 0;
   const queued = [];                                 // {src, start, end}
   let lastState = null, rate = 0;                   // how many times real time the engine renders here (smoothed)
@@ -62,6 +62,9 @@
     analyser.fftSize = 512;
     analyser.smoothingTimeConstant = 0.82;
     gain.connect(analyser);
+    scope = ctx.createAnalyser();             // the oscilloscope's window: long enough (~170 ms) to see a wobble
+    scope.fftSize = 8192;
+    gain.connect(scope);
     /* On a phone, the music goes straight to the speaker, and an <audio> element loops ten seconds of silence beside
        it, so the phone treats the page as media (lock-screen controls, playing on in the background). It used to
        play the music itself as a live stream, but Android plays a stream through its call-audio path, whose buffer
@@ -283,6 +286,7 @@
   }
 
   function build() {
+    themeLoop();
     $("seed").onclick = shareCode;
     $("ver").textContent = "v" + VERSION;
     for (const [k] of Object.entries(PRESETS)) {
@@ -358,66 +362,203 @@
   }
 
   // ---- a little light to watch: the music's spectrum, softly
-  /* The visualizer: frequency bars; past the middle of the style dial they fade into an outrun scene (a striped sun
-     setting on the horizon, swelling with the kick, and a neon grid rushing toward you at the song's tempo), the
-     canvas growing to hold it. Lo-fi keeps the bars as they were. Reduced motion: the grid holds still. */
+  /* The look follows the music. Palettes (colour tokens on :root) for lo-fi (warm browns, amber), chillwave (the
+     dusk the page always had), synthwave (deep night, hot pink and cyan) and the four flavours, blended by the style
+     dial (or a flavour) and eased, so a change glides over a second or two. */
+  const PAL = {
+    lofi:  { bg: "#17110d", bg2: "#221912", card: "#2a1f17", line: "#4a372a", text: "#f4e8d8", dim: "#bba58c", glow: "#ffb26b", glow2: "#e8835e", cool: "#9db4a0", sky: "#3a2418" },
+    chill: { bg: "#14111f", bg2: "#1d1830", card: "#221c38", line: "#3a3058", text: "#efe7ff", dim: "#a99cc9", glow: "#ff9f6b", glow2: "#ff5fa2", cool: "#7c8cff", sky: "#2b2050" },
+    synth: { bg: "#0b0819", bg2: "#140f2e", card: "#19123a", line: "#3a2a72", text: "#f3eaff", dim: "#a99cdc", glow: "#ff3fb8", glow2: "#26d6ff", cool: "#7c5cff", sky: "#2a0f4a" },
+    chip:  { bg: "#0a0a1c", bg2: "#12123a", card: "#16163f", line: "#30307e", text: "#fcfcfc", dim: "#a8a8dc", glow: "#fc4040", glow2: "#fcd840", cool: "#40e070", sky: "#1a1a5a" },
+    vapor: { bg: "#1d1530", bg2: "#291e44", card: "#2e2250", line: "#5e4c92", text: "#fff0fb", dim: "#d6badf", glow: "#ff9ad5", glow2: "#7ef3ff", cool: "#b49cff", sky: "#5a3a7a" },
+    dark:  { bg: "#0b0608", bg2: "#160b0f", card: "#1a0d12", line: "#40181f", text: "#f6e6e8", dim: "#b38d94", glow: "#ff2a3a", glow2: "#ff7a3a", cool: "#9a2040", sky: "#3a0a12" },
+    dub:   { bg: "#060906", bg2: "#0e150e", card: "#111a11", line: "#25401f", text: "#ecffe6", dim: "#a0c296", glow: "#a8ff1a", glow2: "#c04dff", cool: "#00ffc8", sky: "#14301a" },
+  };
+  const FL_PAL = { chip: "chip", vapor: "vapor", dark: "dark", dub: "dub" };
+  const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  const hex = (c) => "#" + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
+  const KEYS = Object.keys(PAL.lofi), palRGB = {};
+  for (const [k, v] of Object.entries(PAL)) palRGB[k] = Object.fromEntries(KEYS.map((x) => [x, rgb(v[x])]));
+  // the scenes' weights by the dial (lo-fi, chillwave, synthwave: linear between 0, 0.5 and 1), a flavour taking over
+  function sceneWeights() {
+    const st = Math.min(1, Math.max(0, S.style)), w = { lofi: Math.max(0, 1 - st / 0.5), chill: 1 - Math.abs(st - 0.5) / 0.5, synth: Math.max(0, (st - 0.5) / 0.5) };
+    const fl = FL_PAL[S.flavour];
+    for (const k of ["chip", "vapor", "dark", "dub"]) w[k] = 0;
+    if (fl) { for (const k of Object.keys(w)) w[k] = 0; w[fl] = 1; }
+    return w;
+  }
+  let theme = null;
+  function themeLoop() {
+    let last = performance.now();
+    const meta = document.querySelector('meta[name="theme-color"]');
+    const tick = () => {
+      requestAnimationFrame(tick);
+      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+      const w = sceneWeights(), target = Object.fromEntries(KEYS.map((x) => [x, [0, 0, 0]]));
+      for (const [k, wk] of Object.entries(w)) if (wk > 0) for (const x of KEYS) for (let c = 0; c < 3; c++) target[x][c] += palRGB[k][x][c] * wk;
+      if (!theme) theme = JSON.parse(JSON.stringify(target));
+      let moved = 0;
+      const a = Math.min(1, dt * 2.2);
+      for (const x of KEYS) for (let c = 0; c < 3; c++) { const d = target[x][c] - theme[x][c]; theme[x][c] += d * a; moved = Math.max(moved, Math.abs(d)); }
+      if (moved > 0.4 || !tick.done) {
+        const root = document.documentElement.style;
+        for (const x of KEYS) root.setProperty("--" + x, hex(theme[x]));
+        if (meta) meta.setAttribute("content", hex(theme.bg));
+        tick.done = moved <= 0.4;
+      }
+    };
+    tick();
+  }
+
+  /* The visualizer: a scene for each style, cross-faded by the same weights. Lo-fi: the bars, and a record spinning
+     at 33 1/3. Chillwave: a sun sinking into waves that swell with the bass. Synthwave: the outrun sun and grid.
+     Chiptune: pixel bars under pixel stars. Vaporwave: a checkerboard floor, a wireframe pyramid turning, scanlines.
+     Darkwave: a skyline under a red sun, lightning on the hard hits. Dubstep: an oscilloscope, the wobble itself.
+     The canvas grows to hold the scene. Reduced motion: things hold still. */
   function draw() {
     const cv = $("viz"), g = cv.getContext("2d");
-    const bins = new Uint8Array(analyser.frequencyBinCount);
+    const bins = new Uint8Array(analyser.frequencyBinCount), wave = new Float32Array(scope.fftSize);
+    let scopeGain = 4;
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    let scroll = 0, kickAvg = 0, pulse = 0, last = performance.now(), shown = 0;
-    const synthness = (st) => { const x = Math.min(1, Math.max(0, (st - 0.6) / 0.4)); return x * x * (3 - 2 * x); };
+    const H = { lofi: 60, chill: 130, synth: 160, chip: 140, vapor: 160, dark: 150, dub: 130 };
+    const shown = { lofi: 0, chill: 0, synth: 0, chip: 0, vapor: 0, dark: 0, dub: 0 };
+    let scroll = 0, kickAvg = 0, pulse = 0, hit = 0, last = performance.now(), clock = 0, spin = 0;
+    const css = (k) => (theme ? hex(theme[k]) : PAL.chill[k]);
+    const skyline = Array.from({ length: 28 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1));
+    const stars = Array.from({ length: 40 }, (_, i) => [Math.abs(Math.sin(i * 78.233) * 9631.7) % 1, Math.abs(Math.sin(i * 39.425) * 1731.3) % 1]);
+    const bars = (w, h, x0, alpha) => {
+      const n = 48, grad = g.createLinearGradient(x0, 0, w, 0), bw = (w - x0) / n, barH = Math.min(h, 48);
+      grad.addColorStop(0, css("glow")); grad.addColorStop(1, css("glow2")); g.fillStyle = grad;
+      for (let i = 0; i < n; i++) {
+        const lo = Math.floor(Math.pow(i / n, 2) * bins.length * 0.5), hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / n, 2) * bins.length * 0.5));
+        let v = 0; for (let j = lo; j < hi; j++) v = Math.max(v, bins[j]);
+        const bh = Math.max(2, (v / 255) * barH);
+        g.globalAlpha = (0.35 + 0.65 * (v / 255)) * alpha;
+        g.fillRect(x0 + i * bw + 1, h - bh, bw - 2, bh);
+      }
+    };
+    const SCENES = {
+      lofi(w, h, a) {                                // the record, then the bars beside it
+        const r = Math.min(26, h / 2 - 3), cx = r + 4, cy = h / 2;
+        g.globalAlpha = a;
+        g.fillStyle = "#0c0a09"; g.beginPath(); g.arc(cx, cy, r, 0, 2 * Math.PI); g.fill();
+        g.strokeStyle = css("line"); g.lineWidth = 0.6;
+        for (let k = 0; k < 5; k++) { g.beginPath(); g.arc(cx, cy, r * (0.45 + k * 0.11), 0, 2 * Math.PI); g.stroke(); }
+        g.strokeStyle = "rgba(255,255,255,0.18)"; g.lineWidth = 2;               // the light catching it, turning
+        g.beginPath(); g.arc(cx, cy, r * 0.8, spin, spin + 0.6); g.stroke();
+        g.fillStyle = css("glow"); g.beginPath(); g.arc(cx, cy, r * 0.32, 0, 2 * Math.PI); g.fill();
+        g.fillStyle = "#0c0a09"; g.beginPath(); g.arc(cx, cy, 2, 0, 2 * Math.PI); g.fill();
+        bars(w, h, 2 * r + 14, a);
+      },
+      chill(w, h, a) {                               // a pastel sun sinking into waves
+        const hz = h * 0.5, r = Math.min(w * 0.14, hz * 0.85) * (1 + 0.04 * pulse);
+        g.globalAlpha = a;
+        const sun = g.createRadialGradient(w / 2, hz, r * 0.2, w / 2, hz, r * 1.6);
+        sun.addColorStop(0, css("glow")); sun.addColorStop(0.55, css("glow2")); sun.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = sun; g.fillRect(0, 0, w, hz);
+        g.fillStyle = css("glow"); g.beginPath(); g.arc(w / 2, hz, r, Math.PI, 0); g.fill();
+        for (let k = 0; k < 6; k++) {                // the waves: sines, slower and bigger toward you, swelling with the bass
+          const y0 = hz + 6 + k * (h - hz) / 6, amp = (1.5 + k * 1.2) * (1 + 1.5 * kickAvg), sp = 0.6 + k * 0.25;
+          g.strokeStyle = k % 2 ? css("cool") : css("glow2"); g.globalAlpha = a * (0.35 + 0.1 * k); g.lineWidth = 1 + k * 0.25;
+          g.beginPath();
+          for (let x = 0; x <= w; x += 6) { const y = y0 + amp * Math.sin(x / (30 + k * 12) + clock * sp + k); x ? g.lineTo(x, y) : g.moveTo(x, y); }
+          g.stroke();
+        }
+        g.globalAlpha = a * 0.6; g.fillStyle = css("glow");        // its reflection, glinting
+        for (let k = 0; k < 7; k++) { const y = hz + 4 + k * 6, half = r * (0.9 - k * 0.11) * (0.8 + 0.2 * Math.sin(clock * 3 + k)); g.fillRect(w / 2 - half, y, 2 * half, 1.5); }
+      },
+      synth(w, h, a) {                               // the outrun sun and grid
+        const horizon = h * 0.56, cx = w / 2, r = Math.min(w * 0.22, horizon * 0.92) * (1 + 0.06 * pulse);
+        g.globalAlpha = a;
+        const sun = g.createLinearGradient(0, horizon - r, 0, horizon);
+        sun.addColorStop(0, "#ffd36b"); sun.addColorStop(0.55, css("glow")); sun.addColorStop(1, css("glow2") === "#26d6ff" ? "#ff5fa2" : css("glow"));
+        g.save(); g.beginPath(); g.arc(cx, horizon, r, Math.PI, 0); g.closePath(); g.clip();
+        g.fillStyle = sun; g.fillRect(cx - r, horizon - r, 2 * r, r);
+        g.globalCompositeOperation = "destination-out";
+        for (let k = 0; k < 6; k++) { const y = horizon - r * (0.42 - k * 0.075), th = 1 + k * 1.1; if (y < horizon) g.fillRect(cx - r, y, 2 * r, th); }
+        g.restore(); g.globalAlpha = a;
+        g.save(); g.beginPath(); g.rect(0, horizon, w, h - horizon); g.clip();
+        g.strokeStyle = css("glow"); g.globalAlpha = a * (0.45 + 0.55 * Math.min(1, pulse)); g.lineWidth = 1; g.shadowColor = css("glow"); g.shadowBlur = 6 * a;
+        g.beginPath();
+        for (let k = -10; k <= 10; k++) { g.moveTo(cx + k * w * 0.02, horizon); g.lineTo(cx + k * w * 0.22, h); }
+        for (let k = 0; k < 9; k++) { const z = (k + 1 - scroll) / 9, y = horizon + (h - horizon) * Math.pow(z, 2.2); g.moveTo(0, y); g.lineTo(w, y); }
+        g.stroke(); g.restore();
+        g.globalAlpha = a * 0.9; g.fillStyle = css("glow2"); g.fillRect(0, horizon - 0.5, w, 1);
+      },
+      chip(w, h, a) {                                // pixels: stars, a scrolling ground, chunky bars
+        const P = 6; g.globalAlpha = a;
+        for (const [sx, sy] of stars) { const tw = (Math.sin(clock * 3 + sx * 40) + 1) / 2; g.globalAlpha = a * (0.3 + 0.7 * tw); g.fillStyle = css("text"); g.fillRect(Math.floor(sx * w / P) * P, Math.floor(sy * h * 0.45 / P) * P, P / 2, P / 2); }
+        g.globalAlpha = a; g.fillStyle = css("cool");
+        for (let x = -P * 2; x < w; x += P * 4) g.fillRect(Math.floor((x - scroll * P * 4)), h - P, P * 2, P);
+        const n = Math.floor(w / (P * 3)), cols = [css("glow"), css("glow2"), css("cool")];
+        for (let i = 0; i < n; i++) {
+          const j = Math.floor(Math.pow(i / n, 1.6) * bins.length * 0.45), v = bins[j] / 255, cells = Math.round(v * (h * 0.7) / P);
+          for (let c = 0; c < cells; c++) { g.fillStyle = cols[c < cells * 0.5 ? 2 : c < cells * 0.8 ? 1 : 0]; g.fillRect(i * P * 3, h - 2 * P - (c + 1) * P, P * 2, P - 1); }
+        }
+      },
+      vapor(w, h, a) {                               // the checkerboard floor, a wireframe pyramid turning, scanlines
+        const hz = h * 0.48; g.globalAlpha = a;
+        const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, "rgba(0,0,0,0)"); sky.addColorStop(1, css("glow")); g.globalAlpha = a * 0.5; g.fillStyle = sky; g.fillRect(0, 0, w, hz);
+        g.globalAlpha = a;
+        for (let row = 0; row < 8; row++) {
+          const z0 = (row - scroll) / 8, z1 = (row + 1 - scroll) / 8;
+          if (z1 <= 0) continue;
+          const y0 = hz + (h - hz) * Math.pow(Math.max(0, z0), 1.8), y1 = hz + (h - hz) * Math.pow(z1, 1.8);
+          for (let col = -8; col < 8; col++) {
+            const xs = (z) => w / 2 + col * w * 0.08 * (0.15 + z * 1.2), xe = (z) => w / 2 + (col + 1) * w * 0.08 * (0.15 + z * 1.2);
+            g.fillStyle = (row + col) % 2 ? css("glow") : css("glow2"); g.globalAlpha = a * 0.55;
+            g.beginPath(); g.moveTo(xs(Math.max(0, z0)), y0); g.lineTo(xe(Math.max(0, z0)), y0); g.lineTo(xe(z1), y1); g.lineTo(xs(z1), y1); g.fill();
+          }
+        }
+        const ang = clock * 0.5, cx = w / 2, cy = hz * 0.55, s2 = Math.min(w, h) * 0.22 * (1 + 0.05 * pulse);
+        const P3 = [[0, -1, 0], [-1, 0.7, -1], [1, 0.7, -1], [1, 0.7, 1], [-1, 0.7, 1]].map(([x, y, z]) => { const X = x * Math.cos(ang) - z * Math.sin(ang), Z = x * Math.sin(ang) + z * Math.cos(ang), k = 3 / (4 + Z); return [cx + X * s2 * k, cy + y * s2 * k * 0.8]; });
+        g.globalAlpha = a; g.strokeStyle = css("text"); g.lineWidth = 1.2;
+        g.beginPath(); for (const [i, j] of [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [4, 1]]) { g.moveTo(...P3[i]); g.lineTo(...P3[j]); } g.stroke();
+        g.globalAlpha = a * 0.08; g.fillStyle = "#000"; for (let y = 0; y < h; y += 3) g.fillRect(0, y, w, 1);
+        if (hit > 0.5) { const y = Math.floor((clock * 997) % h); g.globalAlpha = a * 0.6; g.drawImage(cv, 0, y * (cv.height / h), cv.width, 6 * (cv.height / h), 8, y, w, 6); }   // a glitch
+      },
+      dark(w, h, a) {                                // a skyline under a red sun, lightning on the hard hits
+        const hz = h * 0.78; g.globalAlpha = a;
+        const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, "rgba(0,0,0,0)"); sky.addColorStop(1, css("glow")); g.globalAlpha = a * 0.55; g.fillStyle = sky; g.fillRect(0, 0, w, hz);
+        g.globalAlpha = a; g.fillStyle = css("glow"); g.beginPath(); g.arc(w * 0.62, hz, Math.min(w, h) * 0.32 * (1 + 0.05 * pulse), Math.PI, 0); g.fill();
+        if (hit > 0.7) { g.globalAlpha = a * 0.5 * hit; g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, hz); }
+        const bw = w / skyline.length; g.globalAlpha = a; g.fillStyle = "#050203";
+        skyline.forEach((bh, i) => g.fillRect(i * bw, h - bh * h * 0.75, bw + 1, bh * h * 0.75));
+        skyline.forEach((bh, i) => { for (let y = h - bh * h * 0.75 + 5; y < h - 4; y += 7) for (let x = i * bw + 3; x < (i + 1) * bw - 3; x += 6) { const on = Math.sin(x * 13.1 + y * 7.7 + Math.floor(clock * 0.7 + x) * 3.3) > 0.55; if (on) { g.fillStyle = css("glow2"); g.globalAlpha = a * 0.6; g.fillRect(x, y, 2, 2); } } });
+      },
+      dub(w, h, a) {                                 // the oscilloscope: the waveform, the wobble itself
+        let peak = 0; for (let i = 0; i < wave.length; i += 8) peak = Math.max(peak, Math.abs(wave[i]));
+        if (peak > 0.002) scopeGain += (Math.min(40, 0.8 / peak) - scopeGain) * 0.08;
+        g.globalAlpha = a * 0.25; g.strokeStyle = css("line"); g.lineWidth = 1; g.beginPath();
+        for (let x = 0; x <= w; x += w / 10) { g.moveTo(x, 0); g.lineTo(x, h); } for (let y = 0; y <= h; y += h / 4) { g.moveTo(0, y); g.lineTo(w, y); } g.stroke();
+        for (const [col, off, lw, al] of [[css("glow2"), 3, 1.5, 0.45], [css("glow"), 0, 2 + 2 * Math.min(1, pulse), 1]]) {
+          g.globalAlpha = a * al; g.strokeStyle = col; g.lineWidth = lw; g.shadowColor = col; g.shadowBlur = 10 * a; g.beginPath();
+          for (let i = 0; i < wave.length; i += 8) { const x = (i / (wave.length - 1)) * w, y = h / 2 + Math.max(-1, Math.min(1, wave[i] * scopeGain)) * h * 0.46 + off; i ? g.lineTo(x, y) : g.moveTo(x, y); }
+          g.stroke(); g.shadowBlur = 0;
+        }
+      },
+    };
     const frame = () => {
       requestAnimationFrame(frame);
       if (document.hidden) return;
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
-      shown += (synthness(S.style) - shown) * Math.min(1, dt * 3);       // the scene eases in and out as the dial moves
-      const sw = shown < 0.01 ? 0 : shown, cssH = Math.round(48 + 112 * sw);
+      const target = sceneWeights(), ease = Math.min(1, dt * 2.2);
+      let cssH = 0, total = 0;
+      for (const k of Object.keys(shown)) { shown[k] += (target[k] - shown[k]) * ease; if (shown[k] < 0.003) shown[k] = 0; cssH += shown[k] * H[k]; total += shown[k]; }
+      cssH = Math.round(total > 0 ? cssH / total : 48);
       if (cv.style.height !== cssH + "px") cv.style.height = cssH + "px";
       const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
-      analyser.getByteFrequencyData(bins);
-      if (sw > 0) {
-        let low = 0; for (let j = 1; j < 6; j++) low += bins[j]; low /= 5 * 255;   // the kick's band
-        kickAvg += (low - kickAvg) * Math.min(1, dt * 4);
-        pulse = Math.max(pulse * Math.exp(-dt * 7), Math.max(0, low - kickAvg) * 4);
-        const tempo = (lastState && lastState.tempo) || 110;
-        if (!still && playing) scroll = (scroll + dt * tempo / 60) % 1;            // one grid line a beat
-        g.globalAlpha = sw;
-        const horizon = h * 0.56, cx = w / 2;
-        // the sun: warm at the top to pink at the horizon, cut by stripes that widen toward the bottom
-        const r = Math.min(w * 0.22, horizon * 0.92) * (1 + 0.06 * pulse);
-        const sun = g.createLinearGradient(0, horizon - r, 0, horizon);
-        sun.addColorStop(0, "#ffd36b"); sun.addColorStop(0.55, "#ff9f6b"); sun.addColorStop(1, "#ff5fa2");
-        g.save(); g.beginPath(); g.arc(cx, horizon, r, Math.PI, 0); g.closePath(); g.clip();
-        g.fillStyle = sun; g.fillRect(cx - r, horizon - r, 2 * r, r);
-        g.globalCompositeOperation = "destination-out";
-        for (let k = 0; k < 6; k++) { const y = horizon - r * (0.42 - k * 0.075), th = 1 + k * 1.1; if (y < horizon) g.fillRect(cx - r, y, 2 * r, th); }
-        g.restore(); g.globalAlpha = sw;
-        // the grid: lines from the vanishing point, and rows rushing in (spaced as if on a plane receding)
-        g.save(); g.beginPath(); g.rect(0, horizon, w, h - horizon); g.clip();
-        const ink = 0.45 + 0.55 * Math.min(1, pulse);
-        g.strokeStyle = `rgba(255, 95, 162, ${ink})`; g.lineWidth = 1; g.shadowColor = "#ff5fa2"; g.shadowBlur = 6 * sw;
-        g.beginPath();
-        for (let k = -10; k <= 10; k++) { g.moveTo(cx + k * w * 0.02, horizon); g.lineTo(cx + k * w * 0.22, h); }
-        for (let k = 0; k < 9; k++) { const z = (k + 1 - scroll) / 9, y = horizon + (h - horizon) * Math.pow(z, 2.2); g.moveTo(0, y); g.lineTo(w, y); }
-        g.stroke(); g.restore();
-        g.globalAlpha = sw * 0.9; g.fillStyle = "#7c8cff"; g.fillRect(0, horizon - 0.5, w, 1);   // the horizon's line
-      }
-      const n = 48, grad = g.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0, "#ff9f6b"); grad.addColorStop(1, "#ff5fa2");
-      g.fillStyle = grad;
-      const bw = w / n, barH = Math.min(h, 48);
-      for (let i = 0; i < n; i++) {
-        const lo = Math.floor(Math.pow(i / n, 2) * bins.length * 0.5), hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / n, 2) * bins.length * 0.5));
-        let v = 0;
-        for (let j = lo; j < hi; j++) v = Math.max(v, bins[j]);
-        const bh = Math.max(2, (v / 255) * barH);
-        g.globalAlpha = (0.35 + 0.65 * (v / 255)) * (1 - sw);
-        g.fillRect(i * bw + 1, h - bh, bw - 2, bh);
-      }
+      analyser.getByteFrequencyData(bins); if (shown.dub > 0) scope.getFloatTimeDomainData(wave);
+      let low = 0; for (let j = 1; j < 6; j++) low += bins[j]; low /= 5 * 255;     // the kick's band
+      kickAvg += (low - kickAvg) * Math.min(1, dt * 4);
+      const kick = Math.max(0, low - kickAvg) * 4;
+      pulse = Math.max(pulse * Math.exp(-dt * 7), kick); hit = Math.max(hit * Math.exp(-dt * 9), kick > 0.9 ? 1 : 0);
+      const tempo = (lastState && lastState.tempo) || 100;
+      if (!still && playing) { scroll = (scroll + dt * tempo / 60) % 1; clock += dt; spin = (spin + dt * 2 * Math.PI * 33.3 / 60) % (2 * Math.PI); }
+      for (const k of Object.keys(SCENES)) if (shown[k] > 0) { g.save(); SCENES[k](w, h, shown[k]); g.restore(); }
       g.globalAlpha = 1;
     };
     frame();

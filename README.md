@@ -159,11 +159,18 @@ with a lift (where the tune has the room) lift it a whole step, and stay up.
 a two-bar build (a snare roll from 8ths into 16ths, a riser, the music closing down), then the lift drops on the
 downbeat. Press it again during the build for a bar more.
 
-## Retro-future, toward synthwave
+## The look follows the music
 
-On the page, past the middle of the dial, the bars fade into an outrun scene: a striped sun setting on the horizon,
-swelling with the kick, over a neon grid rushing toward you at the song's tempo (held still if you've asked your
-device for reduced motion).
+The page's colours follow the style: warm browns and amber at lo-fi, the dusk purple at chillwave, deep night with
+hot pink and cyan at synthwave, and a palette of its own for each preset's flavour (8-bit primaries for chiptune,
+pastels for vaporwave, black and red for darkwave, acid green and purple for dubstep). Each has its scene too: a
+record spinning at 33 1/3 beside the bars, a sun sinking into waves, the outrun sun over a neon grid, pixel bars
+under pixel stars, a checkerboard floor under a turning wireframe pyramid, a skyline under a red sun with lightning
+on the hard hits, and an oscilloscope showing the wobble itself. Move the dial and the colours and scenes glide into
+each other; the scenes swell with the kick and move at the song's tempo (held still if you've asked your device for
+reduced motion).
+
+## Retro-future, toward synthwave
 
 Past the middle of the style dial, the 80s machines and the sci-fi join in, each built on a piece of maths or
 physics (lo-fi and chill never hear them):
