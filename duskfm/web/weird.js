@@ -411,28 +411,68 @@
   // the growl (FM through a vowel filter morphing o to ee: "yoy"), and the sub
   function svf() { let low = 0, band = 0; return (x, fc, q) => { const f1 = 2 * Math.sin(Math.PI * Math.min(fc, SR / 7) / SR); const high = x - low - q * band; band += f1 * high; low += f1 * band; return [low, band]; }; }
   // rates: cycles of the LFO per beat, one for each of the bar's four beats (1 quarters, 2 8ths, 3 triplets, 4 16ths, 6 16th triplets)
+  // heavy: three detuned saws a side and a square an octave down, through a resonant filter, folded and clipped; the
+  // sub under it stays pure and in the middle
   function wobble(f, dur, beat, rates) {
-    const n = Math.trunc((dur + 0.05) * SR), y = F(n), filt = svf(); let a = 0, b = 0, c = 0, lfo = 0;
+    const n = Math.trunc((dur + 0.05) * SR), L = F(n), R = F(n), fl = svf(), fr = svf(), ph = new Float64Array(7); let lfo = 0;
+    const det = [1, 1.006, 0.994, 1.011, 0.989, 1.003, 0.997];
     for (let i = 0; i < n; i++) {
       const t = i / SR, k = Math.min(3, Math.floor(t / beat)); lfo += (rates[k] / beat) / SR;
-      a = (a + f / SR) % 1; b = (b + (f * 1.007) / SR) % 1; c = (c + (f * 0.5) / SR) % 1;
-      const osc = (2 * a - 1) + (2 * b - 1) + 0.8 * (c < 0.5 ? 1 : -1), l = 0.5 - 0.5 * Math.cos(TAU * lfo);
-      const [low] = filt(osc, 90 + 3400 * l ** 1.6, 0.35);
-      const sub = Math.sin(TAU * f * 0.5 * t) * 0.9;
-      y[i] = (Math.tanh(low * 1.8) + sub) * Math.min(1, i / (0.004 * SR)) * Math.min(1, (n - i) / (0.01 * SR));
+      for (let j = 0; j < 7; j++) ph[j] = (ph[j] + (f * det[j]) / SR) % 1;
+      const sq = ((f * 0.5 * t) % 1) < 0.5 ? 1 : -1, l = 0.5 - 0.5 * Math.cos(TAU * lfo);
+      const left = (2 * ph[0] - 1) + (2 * ph[1] - 1) + (2 * ph[3] - 1) + 0.9 * sq, right = (2 * ph[0] - 1) + (2 * ph[2] - 1) + (2 * ph[4] - 1) + 0.9 * sq;
+      const fc = 70 + 4200 * l ** 1.5, q = 0.22;
+      const [lo] = fl(left, fc, q), [ro] = fr(right, fc, q);
+      const fold = (x) => Math.tanh(Math.sin(x * 2.2) * 1.4 + x * 0.9);              // folded, then clipped: the teeth
+      const sub = Math.sin(TAU * f * 0.5 * t) * 0.85, e = Math.min(1, i / (0.003 * SR)) * Math.min(1, (n - i) / (0.01 * SR));
+      L[i] = (fold(lo * 1.2) * 0.85 + sub) * e; R[i] = (fold(ro * 1.2) * 0.85 + sub) * e;
     }
-    return mono2(y);
+    return [L, R];
   }
   function growl(f, dur, beat, rates) {
-    const n = Math.trunc((dur + 0.05) * SR), y = F(n), f1 = svf(), f2 = svf(); let ph = 0, lfo = 0;
+    const n = Math.trunc((dur + 0.05) * SR), L = F(n), R = F(n), f1 = svf(), f2 = svf(), f3 = svf(); let ph = 0, lfo = 0;
     for (let i = 0; i < n; i++) {
       const t = i / SR, k = Math.min(3, Math.floor(t / beat)); lfo += (rates[k] / beat) / SR;
       const l = 0.5 - 0.5 * Math.cos(TAU * lfo); ph += (TAU * f) / SR;
-      const x = Math.sin(ph + (1 + 5 * l) * Math.sin(ph * 0.5)) + 0.5 * Math.sin(ph * 0.5);   // FM: its sidebands Bessel's again
-      const [, b1] = f1(x, 500 - 200 * l, 0.25), [, b2] = f2(x, 900 + 1400 * l, 0.25);         // o (500, 900) to ee (300, 2300)
-      y[i] = Math.tanh((b1 + 0.8 * b2) * 2.2 + 0.6 * Math.sin(ph * 0.5)) * Math.min(1, i / (0.004 * SR)) * Math.min(1, (n - i) / (0.01 * SR));
+      const x = Math.sin(ph + (2 + 7 * l) * Math.sin(ph * 0.5 + 1.5 * Math.sin(ph * 2))) + 0.6 * Math.sin(ph * 0.5);   // FM, deeper: its sidebands Bessel's again
+      const [, b1] = f1(x, 500 - 200 * l, 0.2), [, b2] = f2(x, 900 + 1400 * l, 0.2), [, b3] = f3(x, 2500 + 800 * l, 0.3);   // o (500, 900) to ee (300, 2300), and a snarl
+      const v = Math.tanh((b1 + 0.9 * b2 + 0.4 * b3) * 3.4), sub = 0.75 * Math.sin(ph * 0.5);
+      const e = Math.min(1, i / (0.003 * SR)) * Math.min(1, (n - i) / (0.01 * SR)), w = 0.25 * Math.tanh(b3 * 3);
+      L[i] = (v + w + sub) * e; R[i] = (v - w + sub) * e;
+    }
+    return [L, R];
+  }
+  // the drop's drums: a boom (a sine falling 150 to 42 Hz, clipped, long) and a fat snare (a body at 190 Hz, noise, a
+  // clap), and the impact when the drop lands (a boom, longer, and a noise falling away)
+  function dubKick(seed) {
+    const n = Math.trunc(0.7 * SR), y = F(n), r = new D.Noise(seed); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR; ph += (TAU * (42 + 108 * Math.exp(-t * 28))) / SR;
+      y[i] = Math.tanh(Math.sin(ph) * 2.4 * Math.exp(-t * 4.2)) + (r.random() * 2 - 1) * Math.exp(-t * 300) * 0.5;
     }
     return mono2(y);
+  }
+  function dubSnare(seed) {
+    const n = Math.trunc(0.45 * SR), L = F(n), R = F(n), r = new D.Noise(seed); let ph = 0, lp = 0, lpR = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR; ph += (TAU * (190 + 60 * Math.exp(-t * 40))) / SR;
+      const body = Math.sin(ph) * Math.exp(-t * 18), clap = [0, 0.011, 0.022].reduce((a, d) => a + (t >= d ? Math.exp(-(t - d) * 90) : 0), 0);
+      const nL = r.random() * 2 - 1, nR = r.random() * 2 - 1; lp += 0.55 * (nL - lp); lpR += 0.55 * (nR - lpR);
+      const tail = Math.exp(-t * 9);
+      L[i] = Math.tanh(body * 1.6 + lp * (tail * 0.9 + clap * 0.6) * 1.4); R[i] = Math.tanh(body * 1.6 + lpR * (tail * 0.9 + clap * 0.6) * 1.4);
+    }
+    return [L, R];
+  }
+  function impact(seed) {
+    const n = Math.trunc(2.6 * SR), L = F(n), R = F(n), r = new D.Noise(seed); let ph = 0, a = 0, b = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR; ph += (TAU * (32 + 90 * Math.exp(-t * 12))) / SR;
+      const boom = Math.tanh(Math.sin(ph) * 3 * Math.exp(-t * 1.6));
+      const k = 0.5 * Math.exp(-t * 2.5) + 0.02; a += k * (r.random() * 2 - 1 - a); b += k * (r.random() * 2 - 1 - b);   // the noise darkens as it falls
+      const nz = Math.exp(-t * 1.8) * 0.9;
+      L[i] = boom + a * nz; R[i] = boom + b * nz;
+    }
+    return [L, R];
   }
   function dubSub(f, dur) {
     const n = Math.trunc((dur + 0.1) * SR), hold = Math.trunc(dur * SR), y = F(n);
@@ -444,7 +484,7 @@
     harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16,
     besselkeys: 0.14, chebyshev: 0.1, euclidpluck: 0.2, phaselead: 0.18, lissajous: 0.17, theremin: 0.16, folder: 0.5, computer: 0.12,
     chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2,
-    chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.62, growl: 0.55, dubsub: 0.6 };
+    chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.5, growl: 0.45, dubsub: 0.6, dubkick: 0.62, dubsnare: 0.42, impact: 0.55 };
   const BEDS = ["breathorgan", "mandelbrot", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "whisper"];
   function render(kind, note, dur, vel, opt = {}) {
     const seed = opt.seed ?? 1, chord = opt.chord || [note];
@@ -483,6 +523,9 @@
     else if (kind === "wobble") out = wobble(hz(note), dur, opt.beat || 0.43, opt.rates || [2, 2, 4, 4]);
     else if (kind === "growl") out = growl(hz(note), dur, opt.beat || 0.43, opt.rates || [1, 2, 2, 4]);
     else if (kind === "dubsub") out = dubSub(hz(note), dur);
+    else if (kind === "dubkick") out = dubKick(seed);
+    else if (kind === "dubsnare") out = dubSnare(seed);
+    else if (kind === "impact") out = impact(seed);
     else return [F(1), F(1)];
     return scale2(out, vel * LEVEL[kind]);
   }

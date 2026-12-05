@@ -422,7 +422,7 @@
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const H = { lofi: 60, chill: 130, synth: 160, chip: 140, vapor: 160, dark: 150, dub: 130 };
     const shown = { lofi: 0, chill: 0, synth: 0, chip: 0, vapor: 0, dark: 0, dub: 0 };
-    let scroll = 0, kickAvg = 0, pulse = 0, hit = 0, last = performance.now(), clock = 0, spin = 0;
+    let scroll = 0, floor = 0, kickAvg = 0, pulse = 0, hit = 0, last = performance.now(), clock = 0, spin = 0;
     const css = (k) => (theme ? hex(theme[k]) : PAL.chill[k]);
     const skyline = Array.from({ length: 28 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1));
     const stars = Array.from({ length: 40 }, (_, i) => [Math.abs(Math.sin(i * 78.233) * 9631.7) % 1, Math.abs(Math.sin(i * 39.425) * 1731.3) % 1]);
@@ -500,16 +500,18 @@
         const hz = h * 0.48; g.globalAlpha = a;
         const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, "rgba(0,0,0,0)"); sky.addColorStop(1, css("glow")); g.globalAlpha = a * 0.5; g.fillStyle = sky; g.fillRect(0, 0, w, hz);
         g.globalAlpha = a;
-        for (let row = 0; row < 8; row++) {
-          const z0 = (row - scroll) / 8, z1 = (row + 1 - scroll) / 8;
-          if (z1 <= 0) continue;
+        g.save(); g.beginPath(); g.rect(0, hz, w, h - hz); g.clip();
+        for (let row = -2; row < 9; row++) {            // rows come toward you; the scroll runs over two rows, so the colours line up when it wraps
+          const z0 = (row + floor) / 8, z1 = (row + 1 + floor) / 8;
+          if (z1 <= 0 || z0 >= 1.1) continue;
           const y0 = hz + (h - hz) * Math.pow(Math.max(0, z0), 1.8), y1 = hz + (h - hz) * Math.pow(z1, 1.8);
-          for (let col = -8; col < 8; col++) {
+          for (let col = -16; col < 16; col++) {
             const xs = (z) => w / 2 + col * w * 0.08 * (0.15 + z * 1.2), xe = (z) => w / 2 + (col + 1) * w * 0.08 * (0.15 + z * 1.2);
-            g.fillStyle = (row + col) % 2 ? css("glow") : css("glow2"); g.globalAlpha = a * 0.55;
+            g.fillStyle = ((row + col) % 2 + 2) % 2 ? css("glow") : css("glow2"); g.globalAlpha = a * 0.55;
             g.beginPath(); g.moveTo(xs(Math.max(0, z0)), y0); g.lineTo(xe(Math.max(0, z0)), y0); g.lineTo(xe(z1), y1); g.lineTo(xs(z1), y1); g.fill();
           }
         }
+        g.restore();
         const ang = clock * 0.5, cx = w / 2, cy = hz * 0.55, s2 = Math.min(w, h) * 0.22 * (1 + 0.05 * pulse);
         const P3 = [[0, -1, 0], [-1, 0.7, -1], [1, 0.7, -1], [1, 0.7, 1], [-1, 0.7, 1]].map(([x, y, z]) => { const X = x * Math.cos(ang) - z * Math.sin(ang), Z = x * Math.sin(ang) + z * Math.cos(ang), k = 3 / (4 + Z); return [cx + X * s2 * k, cy + y * s2 * k * 0.8]; });
         g.globalAlpha = a; g.strokeStyle = css("text"); g.lineWidth = 1.2;
@@ -557,7 +559,7 @@
       const kick = Math.max(0, low - kickAvg) * 4;
       pulse = Math.max(pulse * Math.exp(-dt * 7), kick); hit = Math.max(hit * Math.exp(-dt * 9), kick > 0.9 ? 1 : 0);
       const tempo = (lastState && lastState.tempo) || 100;
-      if (!still && playing) { scroll = (scroll + dt * tempo / 60) % 1; clock += dt; spin = (spin + dt * 2 * Math.PI * 33.3 / 60) % (2 * Math.PI); }
+      if (!still && playing) { scroll = (scroll + dt * tempo / 60) % 1; floor = (floor + dt * tempo / 60) % 2; clock += dt; spin = (spin + dt * 2 * Math.PI * 33.3 / 60) % (2 * Math.PI); }
       for (const k of Object.keys(SCENES)) if (shown[k] > 0) { g.save(); SCENES[k](w, h, shown[k]); g.restore(); }
       g.globalAlpha = 1;
     };

@@ -426,12 +426,18 @@
       const D2 = song.dub, DROP = new Set(["kick", "snare", "rim", "hat", "shaker", "bass", "folder", "heart", "crumple", "bubble", "chirptom"]);
       const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
       const root = bassNotes.length ? Math.min(...bassNotes) : 40;
-      const out = evs.filter((e) => !DROP.has(e.inst)), drop = full;
+      const drop = full, CLEAR = new Set(["pad", "harp", "euclidpluck", "arp", "besselkeys", "eguitar", "computer", "chebyshev", "glass"]);
+      // in the drop the bass and drums have the room: the chords leave but for one stab on the downbeat, the tune sits back
+      const out = evs.filter((e) => !DROP.has(e.inst) && !(drop && (CLEAR.has(e.inst) || (e.inst === "poly" && e.t > 0.01))))
+        .map((e) => (drop && (e.inst === "poly" || e.inst === "lead" || e.inst === "phaselead") ? { ...e, vel: e.vel * (e.inst === "poly" ? 0.55 : 0.7) } : e));
       const at = (b) => b * beat;
       if (drop) {
-        out.push(ev(0, "kick", 36, 0.3, 1.0, 0));
-        if (i % 2 === 1) out.push(ev(at(1.75), "kick", 36, 0.3, 0.8, 0));
-        out.push(ev(at(2), "snare", 60, 0.3, 1.0, 0));
+        const fromQuiet = !this.prev || !["groove", "lift"].includes(this.prev.kind);
+        if (i === 0 && s.kind !== "build" && (s.kind === "lift" || fromQuiet)) out.push(ev(0, "impact", 36, 2.5, 1.0, 0));   // the drop lands
+        out.push(ev(0, "kick", 36, 0.3, 0.8, 0), ev(0, "dubkick", 36, 0.6, 1.0, 0));
+        if (i % 2 === 1) out.push(ev(at(1.75), "dubkick", 36, 0.4, 0.75, 0));
+        else if (D2.g.random() < 0.5) out.push(ev(at(3.5), "dubkick", 36, 0.4, 0.6, 0));
+        out.push(ev(at(2), "snare", 60, 0.3, 0.8, 0), ev(at(2), "dubsnare", 60, 0.4, 1.0, 0));
         for (let q = 0; q < 8; q++) out.push(ev(at(q / 2), "hat", 60, 0.1, q % 2 ? 0.5 : 0.35, 0));
         if (i % 4 === 3) for (let q = 0; q < 6; q++) out.push(ev(at(3 + q / 6), "hat", 60, 0.05, 0.25 + 0.05 * q, 0));   // a triplet roll
         const growlBar = (i + 1) % D2.growlEvery === 0;

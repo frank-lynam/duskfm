@@ -13,7 +13,7 @@
     harp: "melo", bell: "melo", reed: "melo", glass: "melo", doppler: "melo", bubble: "drums", crumple: "drums", bounce: "drums", heart: "drums", clockwork: "drums", breathseq: "drums",
     besselkeys: "keys", chebyshev: "pad", euclidpluck: "melo", phaselead: "melo", lissajous: "melo", theremin: "melo", folder: "bass",
     computer: "melo", chirptom: "drums", shepard: "pad", vocobreath: "melo", breathchoir: "pad", vocoded: "melo",
-    chiplead: "melo", chiparp: "keys", chitri: "bass", chinoise: "drums", chihat: "drums", chikick: "drums", wobble: "bass", growl: "bass", dubsub: "bass", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
+    chiplead: "melo", chiparp: "keys", chitri: "bass", chinoise: "drums", chihat: "drums", chikick: "drums", wobble: "bass", growl: "bass", dubsub: "bass", dubkick: "drums", dubsnare: "drums", impact: "drums", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
   const BUSES = ["keys", "pad", "melo", "drums", "bass"];
   const DUCK = { keys: 0.15, pad: 0.22, melo: 0.1, bass: 0.22 };      // how far each gives way to the kick (gently)
   const DRIVE = 0.55;                                                // into the tape: hot enough to warm, not to squash
@@ -126,7 +126,7 @@
         const at = int(e.t * SR);
         if (Array.isArray(mono)) { bus.add2(mono, at); continue; }
         bus.add(mono, at, e.pan);
-        if (e.inst === "kick") this.pump(at, e.vel);
+        if (e.inst === "kick" || e.inst === "dubkick") this.pump(at, e.vel);
         if (e.inst === "lead" || e.inst === "arp" || e.inst === "voice") {                     // dotted-8th echoes
           const dark = synth.lowpass(mono, 2000);
           for (const [k, g] of [[1, 0.32], [2, 0.15]]) bus.add(dark, at + int(k * 0.75 * beat * SR), k === 1 ? -e.pan : e.pan, g);
@@ -139,7 +139,7 @@
       if (this.duck.length < n) { const d = F(n); d.set(this.duck); this.duck = d; }
       const duck = this.duck.subarray(0, n);
       for (const [k, depth] of Object.entries(DUCK)) {
-        const dd = Math.min(0.8, depth * (1 + st * 0.5) * (k === "bass" ? 1 : 1 + 0.8 * sw));   // synthwave: the pads and chords pump, the bass holds
+        const dd = fl === "dub" ? (k === "bass" ? 0.55 : 0.45) : Math.min(0.8, depth * (1 + st * 0.5) * (k === "bass" ? 1 : 1 + 0.8 * sw));   // dubstep: everything ducks hard under the kick   // synthwave: the pads and chords pump, the bass holds
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix[k][c][i] *= 1 - dd * duck[i];
       }
       this.duck = this.duck.slice(n);
@@ -153,7 +153,7 @@
       this.drumTone.set((st < 0.35 ? 6500 : 8000) + Math.max(sh, sw) * (14000 - (st < 0.35 ? 6500 : 8000)));
       mix.drums = this.crush(this.drumTone.run(mix.drums), lofi * 0.25);
       mix.pad = this.chorus.run(mix.pad, fl === "vapor" ? 0.95 : 0.3 + st * 0.5);
-      if (fl === "dark" || fl === "dub") for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix.bass[c][i] = Math.tanh(mix.bass[c][i] * 2.2) / 1.6;   // a distorted bass
+      if (fl === "dark" || fl === "dub") for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix.bass[c][i] = Math.tanh(mix.bass[c][i] * (fl === "dub" ? 2.8 : 2.2)) / 1.6;   // a distorted bass
       if (sh > 0) for (const k of ["keys", "melo", "pad"]) mix[k] = this.widen(k, mix[k], (k === "pad" ? 0.5 : 0.8) * sh);
       this.djSweep(mix, bar.sweep || 0, n);
       const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7 + 0.25 * sw, drums: 1.0 - st * 0.05, bass: 0.25 + 0.6 * sw };   // synthwave: the bass and drums drive   // a backing, driving: under the chords and the tune (it was the loudest thing, by 5-6 dB)

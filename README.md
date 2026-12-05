@@ -141,10 +141,12 @@ Four presets change how the music is made, not only where the dials sit:
   chopped and repeated now and then.
 - **darkwave**: minor, with the Phrygian flat second (i bII i bVII), faster, the wavefolder bass driving through
   distortion, everything pushed harder.
-- **dubstep**: 140 BPM in half-time (the kick on the one, a huge snare on the three, skittering hats); in the drops
-  the bass is the riff: the wobble (detuned saws and a sub through a resonant filter swept by an LFO locked to the
-  tempo, its rate changing beat by beat: 8ths, 16ths, triplets) traded with the growl (FM, its sidebands Bessel's,
-  through a vowel filter morphing o to ee); a pure sub outside them. Lift builds into a drop.
+- **dubstep**: 140 BPM in half-time (a boom of a kick on the one, a fat snare on the three, skittering hats); the
+  drops land with an impact and clear the room, leaving the drums, a chord stab and the tune, set back, over the
+  bass, which is the riff: the wobble (detuned saws a side and a square under them, through a resonant filter swept
+  by an LFO locked to the tempo, its rate changing beat by beat: 8ths, 16ths, triplets; folded and clipped, over a
+  clean sub) traded with the growl (FM, its sidebands Bessel's, through a vowel filter morphing o to ee). Everything
+  ducks hard under the kick. A pure sub outside the drops. Lift builds into a drop.
 
 Any other preset goes back to plain duskfm; the dials still move within a flavour.
 
