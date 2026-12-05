@@ -114,7 +114,7 @@
     renderBar() {
       const bar = this.c.nextBar();
       this.label = bar.label; this.section = bar.section;
-      const st = bar.style, sh = bar.sheen || 0;
+      const st = bar.style, sh = bar.sheen || 0, sw = D.synthness(st);   // sw: how far into synthwave (0 until 0.6)
       const n = Math.round(bar.seconds * SR);
       const beat = bar.seconds / 4;
       for (const e of bar.events) {
@@ -136,25 +136,25 @@
       if (this.duck.length < n) { const d = F(n); d.set(this.duck); this.duck = d; }
       const duck = this.duck.subarray(0, n);
       for (const [k, depth] of Object.entries(DUCK)) {
-        const dd = Math.min(0.75, depth * (1 + st * 0.5));
+        const dd = Math.min(0.8, depth * (1 + st * 0.5) * (k === "bass" ? 1 : 1 + 0.8 * sw));   // synthwave: the pads and chords pump, the bass holds
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix[k][c][i] *= 1 - dd * duck[i];
       }
       this.duck = this.duck.slice(n);
       const both = [F(n), F(n)];
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) both[c][i] = mix.keys[c][i] + mix.pad[c][i];
       const cut = this.mud.run(both);
-      this.keytone.set(2400 + st * 5000 + 2600 * sh);
+      this.keytone.set(2400 + st * 5000 + 2600 * sh + 3000 * sw);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix.keys[c][i] -= cut[c][i] * MUD;
       mix.keys = this.glue.run(this.keytone.run(mix.keys));
       const lofi = Math.max(0.0, 1 - st / 0.45);
-      this.drumTone.set((st < 0.35 ? 6500 : 8000) + sh * (14000 - (st < 0.35 ? 6500 : 8000)));
+      this.drumTone.set((st < 0.35 ? 6500 : 8000) + Math.max(sh, sw) * (14000 - (st < 0.35 ? 6500 : 8000)));
       mix.drums = this.crush(this.drumTone.run(mix.drums), lofi * 0.25);
       mix.pad = this.chorus.run(mix.pad, 0.3 + st * 0.5);
       if (sh > 0) for (const k of ["keys", "melo", "pad"]) mix[k] = this.widen(k, mix[k], (k === "pad" ? 0.5 : 0.8) * sh);
-      const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7, drums: 1.0 - st * 0.05, bass: 0.25 };   // a backing, driving: under the chords and the tune (it was the loudest thing, by 5-6 dB)
+      const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7 + 0.25 * sw, drums: 1.0 - st * 0.05, bass: 0.25 + 0.6 * sw };   // synthwave: the bass and drums drive   // a backing, driving: under the chords and the tune (it was the loudest thing, by 5-6 dB)
       const dry = stereo(n), send = stereo(n);
       for (const k of BUSES) {
-        const g = level[k], s = g * (SENDS[k] + (k !== "bass" ? st * 0.18 : 0));
+        const g = level[k], s = g * (SENDS[k] + (k !== "bass" ? st * 0.18 + (k === "drums" ? 0 : 0.08 * sw) : 0));
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) { dry[c][i] += mix[k][c][i] * g; send[c][i] += mix[k][c][i] * s; }
       }
       if (bar.stutter) this.stutter(dry, beat);
@@ -165,9 +165,9 @@
       const wg = (0.32 + st * 0.35) * this.room;
       let out = stereo(n);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = dry[c][i] + wet[c][i] * wg;
-      const dusty = Math.max(1800.0, 4200 + Math.pow(st, 1.4) * 3800 + this.tone);
+      const dusty = Math.max(1800.0, 4200 + Math.pow(st, 1.4) * 3800 + 5000 * sw + this.tone);
       this.warm.set(dusty + sh * (Math.max(6000, 11000 + st * 3000 + this.tone) - dusty));   // sheen opens the top
-      out = this.tape.run(this.warm.run(out), 0.15 + lofi * 0.85);
+      out = this.tape.run(this.warm.run(out), 0.15 * (1 - sw) + lofi * 0.85);   // synthwave: no tape wobble
       if (sh > 0) out = this.air(out, 15 * sh);
       const drive = DRIVE * (1.0 + lofi * 0.3);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = Math.tanh(out[c][i] * drive) / DRIVE;
@@ -178,7 +178,7 @@
       const addBed = (bed, a0, a1) => {
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] += bed[c][i] * ramp(a0, a1, i);
       };
-      const dust = this.dustOverride !== null && this.dustOverride !== undefined ? this.dustOverride : 0.25 + lofi * 0.75;
+      const dust = this.dustOverride !== null && this.dustOverride !== undefined ? this.dustOverride : 0.25 * (1 - sw) + lofi * 0.75;
       addBed(this.dust.run(n, dust * (1 - 0.55 * sh)), tex.dust[0], tex.dust[1]);
       const r0 = Math.max(this.rain, tex.rain[0]), r1 = Math.max(this.rain, tex.rain[1]);
       if (Math.max(r0, r1) > 0.001) addBed(this.rainbed.run(n, 1.0), r0, r1);

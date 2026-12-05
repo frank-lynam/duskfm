@@ -257,8 +257,8 @@
     return y;
   }
 
-  function pad(f, dur, vel) {
-    const t = tAxis(dur + 2.0), n = t.length, phase = F(n);
+  function pad(f, dur, vel, style = 0) {
+    const t = tAxis(dur + 2.0), n = t.length, phase = F(n), sw = D.synthness(style);
     let acc = 0;
     for (let i = 0; i < n; i++) { acc += f * (1 + 0.001 * Math.sin(TAU * 0.13 * t[i])); phase[i] = acc / SR; }
     const tab = sawTable(40), raw = F(n);
@@ -266,19 +266,25 @@
       raw[i] = readTable(tab, frac1(phase[i])) * 0.6 + readTable(tab, frac1(2 * phase[i])) * 0.16
         + 0.45 * Math.sin(Math.PI * 2 * phase[i] * 0.5) + 0.2 * Math.sin(TAU * phase[i]);
     }
-    const tone = warmth(lowpass(raw, 850 + 1.8 * f, 2), 1.2, 0.1);
-    const env = adsr(n, 0.9, 1.0, 0.8, 1.6, int(dur * SR));
+    let tone = warmth(lowpass(raw, 850 + 1.8 * f, 2), 1.2, 0.1);
+    if (sw > 0) {                                    // synthwave's pad: a supersaw, seven saws spread a few cents, bright
+      const sup = F(n), det = [-14, -9, -4, 0, 4, 9, 14];
+      det.forEach((c, k) => { const s = saw(f * Math.pow(2, c / 1200), t, k * 0.9); for (let i = 0; i < n; i++) sup[i] += s[i] / det.length; });
+      const bright = warmth(lowpass(sup, 2200 + 2 * f, 2), 1.2, 0.1);
+      for (let i = 0; i < n; i++) tone[i] = tone[i] * (1 - sw) + bright[i] * 2.6 * sw;
+    }
+    const env = adsr(n, 0.9 - 0.6 * sw, 1.0, 0.8, 1.6, int(dur * SR));
     for (let i = 0; i < n; i++) tone[i] *= env[i] * vel * PAD;
     return tone;
   }
 
   /* Two saws a hair apart, and a third an exact octave up (more voice without more beating: detuned saws spread
      wider made the chord's level wobble, which the household rates against), and a trace of sub */
-  function poly(f, dur, vel) {
-    const t = tAxis(dur + 0.9), n = t.length;
+  function poly(f, dur, vel, style = 0) {
+    const t = tAxis(dur + 0.9), n = t.length, sw = D.synthness(style);
     const a = saw(f, t), b = saw(f * 1.0015, t, 1.0), c = saw(2 * f, t, 2.3), raw = F(n);
     for (let i = 0; i < n; i++) raw[i] = (a[i] + b[i]) * 0.45 + c[i] * 0.1 + 0.08 * Math.sin(Math.PI * f * t[i]);
-    const tone = warmth(settle(raw, t, 2400 + 2 * f, 1500 + 2 * f, 4), 1.3, 0.12);
+    const tone = warmth(settle(raw, t, 2400 + 2 * f + 2600 * sw, 1500 + 2 * f + 1600 * sw, 4), 1.3, 0.12);
     const env = adsr(n, 0.02, 1.2, 0.4, 0.6, int(dur * SR));     // eases down across the bar, not held flat
     for (let i = 0; i < n; i++) tone[i] *= env[i] * vel * POLY;
     return tone;
@@ -412,7 +418,7 @@
     }
     if (style > 0.6) {
       const t = tAxis(dur + 0.2).subarray(0, tone.length), n = t.length;
-      const st = settle(saw(f, t), t, 1500, 650, 7);
+      const sw = D.synthness(style), st = settle(saw(f, t), t, 1500 + 2200 * sw, 650 + 500 * sw, 7 + 8 * sw);
       for (let i = 0; i < n; i++) st[i] = st[i] * 1.3 + 0.6 * Math.sin(TAU * f * t[i]);
       const firm = warmth(st, 1.4, 0.15), env = adsr(n, 0.008, 0.3, 0.85, 0.1, int(dur * SR));
       const k = Math.min(1.0, (style - 0.6) * 2.5), out = F(tone.length);
@@ -677,7 +683,7 @@
 
   // --- drums: (velocity, style) -> samples
   function kick(vel, style) {
-    const t = tAxis(0.5), n = t.length, out = F(n);
+    const t = tAxis(0.5), n = t.length, out = F(n), sw = D.synthness(style);
     const shell = modes(t, 55, [1.59, 2.14, 2.65], [0.22, 0.14, 0.08], [28, 36, 45]);
     const click = lowpass(highpass(noise(n), 1000), 3000);
     let acc = 0;
@@ -686,7 +692,7 @@
       acc += 50 + (45 + style * 25) * Math.exp(-t[i] * 70);
       const body = Math.sin((TAU * acc) / SR) * Math.exp(-t[i] * (8 - style * 2.5));
       const x = (body + shell[i] + click[i] * Math.exp(-t[i] * 300) * (0.04 + style * 0.08)) * (1.6 + style);
-      out[i] = (Math.tanh(x + 0.15) - tb) * vel * 0.6;     // the pulse, not the loudest thing (it was, once the bass came down)
+      out[i] = (Math.tanh(x * (1 + 0.4 * sw) + 0.15) - tb) * vel * 0.6;   // synthwave: a harder punch, not a louder one
     }
     return out;
   }
@@ -704,7 +710,15 @@
       const m = int(0.5 * SR), ir = noise(m);
       for (let i = 0; i < m; i++) ir[i] *= Math.exp((-i / SR) * 6);
       const room = fftconvolve(hit, ir);
-      for (let i = 0; i < n; i++) hit[i] = (hit[i] + room[i] * 0.06) * Math.min(1, Math.max(0, 1 - (t[i] - 0.25) / 0.15));
+      const sw = D.synthness(style), gate = 0.25 + 0.12 * sw;     // synthwave's snare: a big room, cut off hard
+      if (sw > 0) {                                    // and a clap on it: three quick slaps of filtered noise
+        const clap = bandpass(noise(n), 900, 2600);
+        for (let i = 0; i < n; i++) {
+          const tt = t[i], e = [0, 0.011, 0.022].reduce((a, d) => a + (tt >= d ? Math.exp(-(tt - d) * (d === 0.022 ? 18 : 120)) : 0), 0);
+          hit[i] += clap[i] * e * 0.55 * sw;
+        }
+      }
+      for (let i = 0; i < n; i++) hit[i] = (hit[i] + room[i] * 0.06 * (1 + 1.5 * sw)) * Math.min(1, Math.max(0, 1 - (t[i] - gate) / 0.06));   // (the room is loud: a little goes a long way)
     }
     return scale(hit, vel * (style < 0.4 ? 0.68 : 0.9));
   }
@@ -869,6 +883,7 @@
     if (inst === "bass") return bass(midiHz(note), dur, vel, style, sheen);
     if (inst === "eguitar") return eguitar(midiHz(note), dur, vel, style);
     if (inst === "voice") return sing(midiHz(note), dur, vel, at);
+    if (inst === "pad" || inst === "poly") return TONAL[inst](midiHz(note), dur, vel, style);
     return TONAL[inst](midiHz(note), dur, vel);
   }
 

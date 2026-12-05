@@ -207,6 +207,11 @@
     return best;
   }
   const sortedKeys = (o) => Object.keys(o).sort();
+  /* How far into synthwave the style dial is: 0 until 0.6 (lo-fi and chill stay exactly as they are), 1 at the top.
+     Everything that makes the top of the dial drive (tempo, the pumping bass, four on the floor, 16th hats, arps,
+     and in the sound: the supersaw pads, the gated snare, the clean, wide mix) scales with it. */
+  const synthness = (st) => { const x = Math.min(1, Math.max(0, (st - 0.6) / 0.4)); return x * x * (3 - 2 * x); };
+  D.synthness = synthness;
 
   class Composer {
     constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, band = 1.0 } = {}) {
@@ -245,8 +250,9 @@
     get moodset() { return this.mood && has(MOODS, this.mood) ? MOODS[this.mood] : NO_MOOD; }
 
     pickTempo() {
-      const lo = 72 + this.style * 22, hi = 84 + this.style * 26;
-      return round1((this.r.uniform(lo, hi) + this.energy * 4) * this.moodset.tempo);
+      const sw = synthness(this.style);             // synthwave drives: up to 107-131 BPM at the top
+      const lo = 72 + this.style * 22 + 6 * sw, hi = 84 + this.style * 26 + 10 * sw;
+      return round1((this.r.uniform(lo, hi) + this.energy * (4 + 8 * sw)) * this.moodset.tempo);
     }
 
     driftStep() {
@@ -306,7 +312,7 @@
         const s = { family, mode, prog, bars, kind, comp, leadInst: lead, drums: drums && e > 0.12, melody: tune !== null,
           tune, hats: hats && e > 0.3, leadsTo: null };
         s.ooh = (st > 0.3 || m.voices > 1.2) && r.random() < ooh * m.voices;
-        s.arp = st > 0.45 && eArr > 0.25 && r.random() < arp * m.arp;
+        s.arp = st > 0.45 && eArr > 0.25 && r.random() < arp * m.arp * (1 + synthness(st));
         return s;
       };
       const plan = [sec("intro", 4, { hats: true })];
@@ -377,8 +383,9 @@
         kit.hat = r.choice(e < 0.5 ? ["8", "off"] : ["16", "8", "8+"]);
         kit.hat_inst = "shaker"; kit.ghost = [];
       } else {
-        kit = { kick: r.choice(e > 0.6 ? KICKS.four : KICKS.synth), kick_vel: 0.95, late: 0.0, back: "snare", back_vel: 0.7 };
-        kit.hat = r.choice(e < 0.8 ? ["off", "8"] : ["16", "off"]);
+        const sw = synthness(this.style);          // the top of the dial: four on the floor sooner, 16th hats more
+        kit = { kick: r.choice(e > 0.6 - 0.15 * sw ? KICKS.four : KICKS.synth), kick_vel: 0.95, late: 0.0, back: "snare", back_vel: 0.7 };
+        kit.hat = r.choice(e < 0.8 - 0.3 * sw ? ["off", "8"] : ["16", "16", "off"]);
         kit.hat_inst = "hat"; kit.ghost = [];
       }
       kit.turn = r.choice(e > 0.5 ? ["pickup", "drop", "fill"] : ["pickup", "drop"]);
@@ -680,6 +687,13 @@
       const st = this.style, e = this.energy, song = this.song;
       const low = (n) => 36 + (n % 12) - (36 + (n % 12) > 43 ? 12 : 0);
       const base = low(root);
+      const sw = synthness(st);
+      if (sw > 0.5 && e > 0.25 && full) {             // the synthwave bass: it pumps, 8ths (16ths when it drives), an octave up each beat's end
+        const steps = e > 0.72 ? 16 : 8, len = 4 / steps;
+        return range(steps).map((k) => ev(at(k * len, 0.0, 0.001), "bass",
+          base + (steps === 16 ? (k % 4 === 3 ? 12 : 0) : (k % 2 === 1 && k % 4 === 3 ? 12 : 0)), beat * len * 0.8,
+          (k % (steps / 4) === 0 ? 0.9 : 0.7)));
+      }
       if (st > 0.7 && e > 0.35 && full) {
         return range(8).map((k) => ev(at(k * 0.5, 0.0, 0.001), "bass", base + (k % 4 === 3 && e > 0.7 ? 12 : 0), beat * 0.42,
           0.75 + 0.1 * (k % 2 === 0 ? 1 : 0)));
