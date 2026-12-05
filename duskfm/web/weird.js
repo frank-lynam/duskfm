@@ -358,10 +358,93 @@
     return mono2(vocode(m, carrier(chord, m.length, seed), 16, 25, 0.3));
   }
 
+  // ---- chiptune: the 8-bit console's voices (pulse waves of a few duty cycles, a 4-bit triangle, shift-register noise)
+  const pulse = (ph, duty) => ((ph % 1) < duty ? 1 : -1);
+  // the lead: a 25% pulse, narrowing to 12.5% as it rings, stepped in volume like the hardware's 4-bit envelope
+  function chipLead(f, dur) {
+    const n = Math.trunc((dur + 0.1) * SR), hold = Math.trunc(dur * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR; ph += f / SR;
+      const vol = Math.round(15 * env(i, hold, 0.002, 0.05) * (0.8 + 0.2 * Math.exp(-t * 3))) / 15;
+      y[i] = pulse(ph, t < 0.08 ? 0.25 : 0.125) * vol;
+    }
+    return mono2(y);
+  }
+  // chords the way the chip played them, one voice: a 32nd-note arpeggio round the chord's notes (fakes the polyphony)
+  function chipArp(chord, dur, beat) {
+    const n = Math.trunc((dur + 0.05) * SR), y = F(n), step = Math.max(0.03, beat / 8), tones = chord.map(hz); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, f = tones[Math.floor(t / step) % tones.length]; ph += f / SR;
+      y[i] = pulse(ph, 0.5) * Math.round(15 * Math.min(1, t / 0.003) * Math.min(1, (n - i) / (0.02 * SR)) * (0.75 + 0.25 * Math.exp(-t * 2))) / 15;
+    }
+    return mono2(y);
+  }
+  // the triangle: 32 steps up and down, 4 bits (its steps are the sound)
+  function chipTri(f, dur) {
+    const n = Math.trunc((dur + 0.02) * SR), hold = Math.trunc(dur * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) { ph = (ph + f / SR) % 1; const s4 = Math.floor(ph * 32), v = s4 < 16 ? s4 : 31 - s4; y[i] = (v / 7.5 - 1) * (i < hold ? 1 : Math.max(0, 1 - (i - hold) / (0.02 * SR))); }
+    return mono2(y);
+  }
+  // shift-register noise: a 15-bit register, its two low bits XORed back in at the top each clock (bit 6 for the
+  // short, metallic mode), clocked at a rate that sets its colour
+  function lfsrNoise(n, rate, short, seed) {
+    const y = F(n); let reg = (seed * 2654435761) & 0x7fff || 1, acc = 0, out = 1;
+    for (let i = 0; i < n; i++) {
+      acc += rate / SR;
+      while (acc >= 1) { acc -= 1; const fb = (reg ^ (reg >> (short ? 6 : 1))) & 1; reg = (reg >> 1) | (fb << 14); out = reg & 1 ? 1 : -1; }
+      y[i] = out;
+    }
+    return y;
+  }
+  function chipNoise(kind, seed) {             // "snare": the long mode, low; "hat": the short mode, high and brief
+    const hat = kind === "hat", n = Math.trunc((hat ? 0.06 : 0.18) * SR), y = lfsrNoise(n, hat ? 40000 : 9000, hat, seed);
+    for (let i = 0; i < n; i++) y[i] *= Math.round(15 * Math.exp(-i / SR * (hat ? 60 : 18))) / 15;
+    return mono2(y);
+  }
+  function chipKick() {                          // the triangle, dropping fast: the console's kick
+    const n = Math.trunc(0.16 * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR; ph = (ph + 180 * Math.exp(-t * 30) / SR + 45 / SR) % 1; const s4 = Math.floor(ph * 32), v = s4 < 16 ? s4 : 31 - s4; y[i] = (v / 7.5 - 1) * Math.round(15 * Math.exp(-t * 14)) / 15; }
+    return mono2(y);
+  }
+
+  // ---- dubstep: the wobble (a resonant filter swept by an LFO locked to the tempo, its rate changing beat by beat),
+  // the growl (FM through a vowel filter morphing o to ee: "yoy"), and the sub
+  function svf() { let low = 0, band = 0; return (x, fc, q) => { const f1 = 2 * Math.sin(Math.PI * Math.min(fc, SR / 7) / SR); const high = x - low - q * band; band += f1 * high; low += f1 * band; return [low, band]; }; }
+  // rates: cycles of the LFO per beat, one for each of the bar's four beats (1 quarters, 2 8ths, 3 triplets, 4 16ths, 6 16th triplets)
+  function wobble(f, dur, beat, rates) {
+    const n = Math.trunc((dur + 0.05) * SR), y = F(n), filt = svf(); let a = 0, b = 0, c = 0, lfo = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, k = Math.min(3, Math.floor(t / beat)); lfo += (rates[k] / beat) / SR;
+      a = (a + f / SR) % 1; b = (b + (f * 1.007) / SR) % 1; c = (c + (f * 0.5) / SR) % 1;
+      const osc = (2 * a - 1) + (2 * b - 1) + 0.8 * (c < 0.5 ? 1 : -1), l = 0.5 - 0.5 * Math.cos(TAU * lfo);
+      const [low] = filt(osc, 90 + 3400 * l ** 1.6, 0.35);
+      const sub = Math.sin(TAU * f * 0.5 * t) * 0.9;
+      y[i] = (Math.tanh(low * 1.8) + sub) * Math.min(1, i / (0.004 * SR)) * Math.min(1, (n - i) / (0.01 * SR));
+    }
+    return mono2(y);
+  }
+  function growl(f, dur, beat, rates) {
+    const n = Math.trunc((dur + 0.05) * SR), y = F(n), f1 = svf(), f2 = svf(); let ph = 0, lfo = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, k = Math.min(3, Math.floor(t / beat)); lfo += (rates[k] / beat) / SR;
+      const l = 0.5 - 0.5 * Math.cos(TAU * lfo); ph += (TAU * f) / SR;
+      const x = Math.sin(ph + (1 + 5 * l) * Math.sin(ph * 0.5)) + 0.5 * Math.sin(ph * 0.5);   // FM: its sidebands Bessel's again
+      const [, b1] = f1(x, 500 - 200 * l, 0.25), [, b2] = f2(x, 900 + 1400 * l, 0.25);         // o (500, 900) to ee (300, 2300)
+      y[i] = Math.tanh((b1 + 0.8 * b2) * 2.2 + 0.6 * Math.sin(ph * 0.5)) * Math.min(1, i / (0.004 * SR)) * Math.min(1, (n - i) / (0.01 * SR));
+    }
+    return mono2(y);
+  }
+  function dubSub(f, dur) {
+    const n = Math.trunc((dur + 0.1) * SR), hold = Math.trunc(dur * SR), y = F(n);
+    for (let i = 0; i < n; i++) y[i] = Math.sin((TAU * f * i) / SR) * env(i, hold, 0.01, 0.08);
+    return mono2(y);
+  }
+
   const LEVEL = { breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
     harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16,
     besselkeys: 0.14, chebyshev: 0.1, euclidpluck: 0.2, phaselead: 0.18, lissajous: 0.17, theremin: 0.16, folder: 0.5, computer: 0.12,
-    chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2 };
+    chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2,
+    chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.62, growl: 0.55, dubsub: 0.6 };
   const BEDS = ["breathorgan", "mandelbrot", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "whisper"];
   function render(kind, note, dur, vel, opt = {}) {
     const seed = opt.seed ?? 1, chord = opt.chord || [note];
@@ -391,6 +474,15 @@
     else if (kind === "vocobreath") out = vocoBreath(chord, opt.beat || 0.6, seed);
     else if (kind === "breathchoir") out = breathChoir(chord, dur, seed);
     else if (kind === "vocoded") out = vocoded(opt.kind || "breath", note, dur, opt);
+    else if (kind === "chiplead") out = chipLead(hz(note), dur);
+    else if (kind === "chiparp") out = chipArp(chord, dur, opt.beat || 0.5);
+    else if (kind === "chitri") out = chipTri(hz(note), dur);
+    else if (kind === "chinoise") out = chipNoise("snare", seed);
+    else if (kind === "chihat") out = chipNoise("hat", seed);
+    else if (kind === "chikick") out = chipKick();
+    else if (kind === "wobble") out = wobble(hz(note), dur, opt.beat || 0.43, opt.rates || [2, 2, 4, 4]);
+    else if (kind === "growl") out = growl(hz(note), dur, opt.beat || 0.43, opt.rates || [1, 2, 2, 4]);
+    else if (kind === "dubsub") out = dubSub(hz(note), dur);
     else return [F(1), F(1)];
     return scale2(out, vel * LEVEL[kind]);
   }

@@ -60,23 +60,27 @@ def unit(text: str) -> float:
     return v
 
 
-CODE_RE = re.compile(r"([0-9a-f]{8})-?([0-9a-f]{9})", re.I)
+CODE_RE = re.compile(r"([0-9a-f]{8})-?([0-9a-f]{10})", re.I)
+
+
+FLAVOURS = [None, "chip", "vapor", "dark", "dub"]   # as codes.js numbers them
 
 
 def seed_or_code(v: str):
     """--seed: a number, or a station code (the page's and duskfm's own: the seed in 8 hex digits, then a byte each for
-    style, energy, sheen and breath, then the season, 0 for none). A code gives a dict."""
+    style, energy, sheen and breath, then the season (0 for none), then the flavour (0 none, 1 chip, 2 vapor, 3 dark, 4 dub). A code gives a dict."""
     if v.strip().isdigit():
         return int(v)
     m = CODE_RE.fullmatch(v.strip())
     if not m:
-        raise argparse.ArgumentTypeError(f"{v!r} is neither a seed nor a station code (like 5f3a09c2-0073801a0)")
+        raise argparse.ArgumentTypeError(f"{v!r} is neither a seed nor a station code (like 5f3a09c2-0073801a00)")
     h = (m.group(1) + m.group(2)).lower()
     out = {"seed": int(h[:8], 16)}
     for i, k in enumerate(("style", "energy", "sheen", "breath")):
         out[k] = round(int(h[8 + 2 * i:10 + 2 * i], 16) / 255, 2)
     moods = info()["moods"]
     out["mood"] = moods[int(h[16], 16) - 1] if 0 < int(h[16], 16) <= len(moods) else None
+    out["flavour"] = FLAVOURS[int(h[17], 16)] if int(h[17], 16) < len(FLAVOURS) else None
     return out
 
 
@@ -84,7 +88,8 @@ def code_of(st) -> str:
     """The station's code, as the engine and the page write it (seed, then the dials a byte each, then the season)."""
     moods = info()["moods"]
     dials = "".join(f"{round(max(0.0, min(1.0, float(getattr(st, k)))) * 255):02x}" for k in ("style", "energy", "sheen", "breath"))
-    return f"{int(st.seed) & 0xffffffff:08x}-{dials}{moods.index(st.mood) + 1 if st.mood in moods else 0:x}"
+    fl = FLAVOURS.index(st.flavour) if st.flavour in FLAVOURS else 0
+    return f"{int(st.seed) & 0xffffffff:08x}-{dials}{moods.index(st.mood) + 1 if st.mood in moods else 0:x}{fl:x}"
 
 
 def parse(argv):
@@ -108,7 +113,7 @@ def parse(argv):
                    "so it gets louder without clipping (default 0)")
     p.add_argument("--rain", type=unit, default=0, help="a rain bed shaped to cover voices, 0-1 (default 0)")
     p.add_argument("--seed", type=seed_or_code, help="replay a session: its number, or its station code "
-                   "(5f3a09c2-0073801a0: the seed and the dials; shown when you quit, and on the page)")
+                   "(5f3a09c2-0073801a00: the seed and the dials; shown when you quit, and on the page)")
     p.add_argument("--minutes", type=duration, metavar="LENGTH", help="play this long, then fade out (e.g. 90m, 2h)")
     p.add_argument("--backend", help="paplay, pw-cat or aplay (default: the first that's here)")
     p.add_argument("--render", type=duration, metavar="LENGTH", help="write LENGTH of music to a WAV file instead")
@@ -129,9 +134,11 @@ def parse(argv):
             if getattr(a, k) is None:
                 setattr(a, k, code[k])
         a.mood = a.mood or code["mood"]
+        a.flavour = code["flavour"]
     for k in ("sheen", "breath"):
         if getattr(a, k) is None:
             setattr(a, k, info()[f"default_{k}"])
+    a.flavour = getattr(a, "flavour", None) or info().get("flavours", {}).get(a.preset)   # chiptune, vaporwave, darkwave
     s, e = presets[a.preset or "lofi"]
     a.style = s if a.style is None else a.style
     a.energy = e if a.energy is None else a.energy
@@ -225,7 +232,7 @@ def socket_name() -> str:
 
 def station(a) -> Station:
     return Station(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift, mood=a.mood, rain=a.rain, boost=a.boost,
-                   sheen=a.sheen, breath=a.breath)
+                   sheen=a.sheen, breath=a.breath, flavour=a.flavour)
 
 
 def render_file(a) -> int:

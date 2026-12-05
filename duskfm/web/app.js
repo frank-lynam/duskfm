@@ -3,7 +3,7 @@
 (function () {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const PRESETS = DUSK.DIALS.presets, PRESET_NAMES = DUSK.DIALS.preset_names, MOODS = DUSK.DIALS.moods;
+  const PRESETS = DUSK.DIALS.presets, PRESET_NAMES = DUSK.DIALS.preset_names, MOODS = DUSK.DIALS.moods, FLAVOURS = DUSK.DIALS.flavours || {};
   const AHEAD = 7;                                   // seconds of music kept rendered ahead (20 on a slower device)
   const PREBUFFER = 20;                              // seconds made ready before play is pressed
   const START = 8;                                   // play waits for at least this much (15 on a slower device)
@@ -21,11 +21,13 @@
     sheen: num(hash.get("sheen") ?? (saved.sheenSet ? saved.sheen : null), DUSK.DIALS.default_sheen),
     breath: num(hash.get("breath") ?? saved.breath, DUSK.DIALS.default_breath), rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
     seed: hash.has("seed") ? Number(hash.get("seed")) : null,
+    flavour: hash.get("flavour") ?? saved.flavour ?? null,              // chiptune, vaporwave, darkwave: set by their presets
   };
   const tuned = DUSK.readCode(hash.get("u"));          // a station code (#u=...): its seed and its dials
   if (tuned) { Object.assign(S, tuned); S.sheenSet = true; }
   if (!MOODS.includes(S.mood)) S.mood = null;
-  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
+  if (!Object.values(FLAVOURS).includes(S.flavour)) S.flavour = null;
+  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, flavour: S.flavour, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
   let ctx = null, gain = null, analyser = null, worker = null, started = false, playing = false;
   let nextTime = 0, pending = false, gen = 0, ready = [], holding = false, restUntil = 0, tuneMsg = 0, dropouts = 0;
@@ -50,7 +52,7 @@
     return w;
   }
 
-  function settings() { return { style: S.style, energy: S.energy, sheen: S.sheen, breath: S.breath, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost }; }
+  function settings() { return { style: S.style, energy: S.energy, sheen: S.sheen, breath: S.breath, flavour: S.flavour, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost }; }
 
   function setupAudio() {
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
@@ -246,7 +248,7 @@
     $("boost").value = S.boost; $("boostv").textContent = S.boost ? "+" + S.boost + " dB" : "off";
     for (const b of $("presets").children) {
       const [s, e] = PRESETS[b.dataset.p];
-      b.setAttribute("aria-pressed", String(Math.abs(s - S.style) < 0.005 && Math.abs(e - S.energy) < 0.005));
+      b.setAttribute("aria-pressed", String(Math.abs(s - S.style) < 0.005 && Math.abs(e - S.energy) < 0.005 && (FLAVOURS[b.dataset.p] || null) === (S.flavour || null)));
     }
     for (const b of $("moods").children) b.setAttribute("aria-pressed", String((b.dataset.m || null) === S.mood));
     $("drift").setAttribute("aria-pressed", String(S.drift));
@@ -266,7 +268,7 @@
     if (gain) gain.gain.setTargetAtTime(S.volume * S.volume, ctx.currentTime, 0.03);
     keep(); dials();
   }
-  function preset(name) { [S.style, S.energy] = PRESETS[name]; send({ preset: name }); flush(); dials(); }
+  function preset(name) { [S.style, S.energy] = PRESETS[name]; S.flavour = FLAVOURS[name] || null; send({ preset: name }); flush(); keep(); dials(); }
   function mood(m) { if ((m || null) === S.mood) return; S.mood = m || null; send({ mood: S.mood || "" }); flush(); dials(); }
   function next() { send({ next: true }); flush(); }
   function lift() { send({ lift: true }); flush(); }       // a build, then the drop: from the bar after this one
@@ -349,7 +351,7 @@
       else if (k === "r") { const lv = [0, 0.35, 0.7]; S.rain = lv[(lv.indexOf(lv.reduce((a, b) => (Math.abs(b - S.rain) < Math.abs(a - S.rain) ? b : a))) + 1) % 3]; send({ rain: S.rain }); dials(); }
       else if (k === "+" || k === "=") setVolume(S.volume + 0.05);
       else if (k === "-" || k === "_") setVolume(S.volume - 0.05);
-      else if ("123456".includes(k) && k.length === 1) preset(Object.keys(PRESETS)[Number(k) - 1]);
+      else if ("123456789".includes(k) && k.length === 1) preset(Object.keys(PRESETS)[Number(k) - 1]);
     });
     dials();
     ui();

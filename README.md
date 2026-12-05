@@ -84,8 +84,8 @@ it changes gently: chords voiced smoothly from one to the next, tempo gliding ra
 in. The band breathes with the kick (the chords, pads and bass dip under each hit), which is where the pulse comes
 from. Move a dial a long way and the song wraps up early for one that fits. `--seed` replays a session you liked.
 
-**Station codes.** Every station has a code that holds its seed and its dials, like `5ff809c2-007380593`
-(eight hex digits of seed, then a byte each for style, energy, sheen and breath, then the season). It's
+**Station codes.** Every station has a code that holds its seed and its dials, like `5ff809c2-0073805930`
+(eight hex digits of seed, then a byte each for style, energy, sheen and breath, then the season and the flavour). It's
 shown when you quit and in the page's footer (tap it to copy a link, `#u=CODE`, that tunes the same station);
 `duskfm --seed CODE` plays it, any dial you give as well winning. Like a seed, it holds within one version.
 
@@ -127,6 +127,26 @@ Alongside the band, always, are players that aren't instruments, built from idea
 
 Each song draws its line-up from them, and they come and go by section: a sparse intro, the harp and a driver in the
 grooves, the bed and the glass in a breakdown, everyone in the lift.
+
+## Past synthwave: chiptune, vaporwave, darkwave, dubstep
+
+Four presets change how the music is made, not only where the dials sit:
+
+- **chiptune**: the 8-bit console. Pulse-wave leads; chords played as one 32nd-note arpeggio each (the console had
+  a voice for each part, not each note); a 4-bit stepped triangle for the bass; drums from a 15-bit linear-feedback
+  shift register (its long mode for the snare, its short metallic mode for the hats); about 130 BPM; dry, and
+  crushed to a few bits at half the sample rate.
+- **vaporwave**: slowed (about 0.78 of the tempo) and pitched down three semitones, the chords on FM keys, the tune
+  on the Lorenz reed (its saxophone), soft drums, a huge reverb, the highs muffled, the tape warbling, a half-bar
+  chopped and repeated now and then.
+- **darkwave**: minor, with the Phrygian flat second (i bII i bVII), faster, the wavefolder bass driving through
+  distortion, everything pushed harder.
+- **dubstep**: 140 BPM in half-time (the kick on the one, a huge snare on the three, skittering hats); in the drops
+  the bass is the riff: the wobble (detuned saws and a sub through a resonant filter swept by an LFO locked to the
+  tempo, its rate changing beat by beat: 8ths, 16ths, triplets) traded with the growl (FM, its sidebands Bessel's,
+  through a vowel filter morphing o to ee); a pure sub outside them. Lift builds into a drop.
+
+Any other preset goes back to plain duskfm; the dials still move within a flavour.
 
 ## A set, not separate songs
 

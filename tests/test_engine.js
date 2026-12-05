@@ -696,6 +696,21 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
 }
 
 {
+  // past synthwave, four flavours, each its own: chiptune only the console's voices; vaporwave slowed and pitched
+  // down; darkwave the wavefolder bass; dubstep at 140, half-time, the wobble and growl in its drops
+  const insts = (preset, bars = 60) => { const st = new D.Station({ seed: 3 }); st.set({ preset }); const got = new Set(); let tempo = 0, ok = true;
+    const real = synth.render; synth.render = (k, ...a) => { got.add(k); return real(k, ...a); };
+    for (let b = 0; b < bars; b++) { const [l] = st.bar(); tempo = st.state().tempo; ok = ok && l.every(Number.isFinite) && maxAbs(l) <= 0.97; }
+    synth.render = real; return { got, tempo, ok, label: st.state().label }; };
+  const chip = insts("chiptune"), vapor = insts("vaporwave"), dark = insts("darkwave"), dub = insts("dubstep");
+  const CHIP = new Set(["chiplead", "chiparp", "chitri", "chinoise", "chihat", "chikick", "euclidpluck", "computer", "shepard"]);
+  check(`flavours: chiptune all console voices (${Math.round(chip.tempo)} BPM), vaporwave slowed (${Math.round(vapor.tempo)}), darkwave's wavefolder bass (${Math.round(dark.tempo)}), dubstep's wobble and growl at ${Math.round(dub.tempo)}; all clean and named`,
+    [...chip.got].every((k) => CHIP.has(k)) && chip.got.has("chiparp") && chip.tempo > 120 && vapor.tempo < 85 && dark.got.has("folder")
+    && dub.got.has("wobble") && dub.got.has("growl") && dub.tempo >= 138 && dub.tempo <= 142
+    && [chip, vapor, dark, dub].every((x) => x.ok) && chip.label.startsWith("chiptune") && dub.label.startsWith("dubstep"),
+    [[...chip.got], chip.tempo, vapor.tempo, [...dark.got].includes("folder"), [...dub.got], dub.tempo]);
+}
+{
   // a set, not separate songs: the next song in a related key, the beat and a filter sweep through the handover; the
   // lift button: a two-bar build (a snare roll), then the lift
   const st = new D.Station({ seed: 4, style: 0.9, energy: 0.7 }), kinds = [];
@@ -723,7 +738,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
 {
   const st = new D.Station({ seed: 7, style: 0.5, energy: 0.6, sheen: 0.2, breath: 0, mood: "winter" });
   const code = st.state().code, back = D.readCode(code);
-  check(`a station code holds the seed and the dials (${code}), and reads back`, code === "00000007-809933004"
+  check(`a station code holds the seed and the dials (${code}), and reads back`, code === "00000007-8099330040"
     && back.seed === 7 && back.style === 0.5 && back.energy === 0.6 && back.mood === "winter" && D.readCode("1234") === null, [code, back]);
 }
 console.log(failed ? "FAILED" : "ALL PASSED");

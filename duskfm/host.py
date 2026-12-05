@@ -70,7 +70,7 @@ class Station:
     Thread-safe: one thread can render while another changes the dials."""
 
     def __init__(self, seed: int | None = None, style: float = 0.0, energy: float = 0.45, drift: bool = False,
-                 mood: str | None = None, rain: float = 0.0, boost: float = 0.0, sheen: float | None = None, breath: float | None = None, format: str = "s16",
+                 mood: str | None = None, flavour: str | None = None, rain: float = 0.0, boost: float = 0.0, sheen: float | None = None, breath: float | None = None, format: str = "s16",
                  node: str | None = None):
         exe = node or find_node()
         if not exe:
@@ -82,10 +82,10 @@ class Station:
         seed = random.SystemRandom().randrange(2 ** 31) if seed is None else int(seed)
         sheen = info()["default_sheen"] if sheen is None else sheen
         breath = info()["default_breath"] if breath is None else breath
-        self.state = {"seed": seed, "style": style, "energy": energy, "drift": drift, "mood": mood or None,
+        self.state = {"seed": seed, "style": style, "energy": energy, "drift": drift, "mood": mood or None, "flavour": flavour or None,
                       "rain": rain, "boost": boost, "sheen": sheen, "breath": breath, "label": "", "section": "", "tempo": 0.0}
         self._send({"op": "start", "format": self.format, **{k: v for k, v in self.state.items() if k in
-                    ("seed", "style", "energy", "drift", "mood", "rain", "boost", "sheen", "breath")}})
+                    ("seed", "style", "energy", "drift", "mood", "flavour", "rain", "boost", "sheen", "breath")}})
 
     def _send(self, cmd: dict):
         try:
@@ -131,6 +131,7 @@ class Station:
         presets = info()["presets"]
         if kw.get("preset") in presets:
             self.state["style"], self.state["energy"] = presets[kw["preset"]]
+            self.state["flavour"] = info().get("flavours", {}).get(kw["preset"])
         for k in ("style", "energy", "sheen", "breath", "drift", "rain", "boost"):
             if kw.get(k) is not None:
                 v = kw[k]

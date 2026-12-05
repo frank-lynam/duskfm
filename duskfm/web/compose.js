@@ -45,7 +45,28 @@
       ["major", [[0, "maj"], [7, "maj"], [9, "min"], [5, "maj"]], "sunny"],   // I V vi IV: a sunset drive
       ["major", [[5, "add9"], [7, "sus4"], [9, "min"], [0, "add9"]], "sunny"],
     ],
+    darkwave: [                                                            // minor, and the Phrygian flat second
+      ["minor", [[0, "min"], [1, "maj"], [0, "min"], [10, "maj"]]],        // i bII i bVII
+      ["minor", [[0, "min"], [8, "maj"], [1, "maj"], [7, "maj"]]],         // i VI bII V
+      ["minor", [[0, "min"], [0, "min"], [1, "maj"], [1, "maj"]]],         // i over bII, the pedal
+      ["minor", [[0, "min"], [3, "maj"], [10, "maj"], [1, "maj"]]],        // i III bVII bII
+    ],
+    chip: [                                                                // the console's songs: bright, plain triads
+      ["major", [[0, "maj"], [7, "maj"], [9, "min"], [5, "maj"]]],         // I V vi IV
+      ["major", [[9, "min"], [5, "maj"], [0, "maj"], [7, "maj"]]],         // vi IV I V
+      ["major", [[0, "maj"], [5, "maj"], [7, "maj"], [0, "maj"]]],         // I IV V I
+      ["minor", [[0, "min"], [8, "maj"], [10, "maj"], [0, "min"]]],        // i VI VII i
+    ],
   };
+  /* Flavours, past synthwave: chiptune (the 8-bit console), vaporwave (slowed, pitched down, drowned in reverb),
+     darkwave (minor, Phrygian, driving, distorted). A preset chooses one; the engine and the instruments follow. */
+  const FLAVOURS = {
+    chip: { tempo: 1.22, family: "chip" },
+    vapor: { tempo: 0.78, family: null, transpose: -3 },
+    dark: { tempo: 1.0, family: "darkwave" },
+    dub: { tempo: 1, family: "darkwave", fixed: [138, 142] },   // dubstep: 140, in half-time
+  };
+  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep" };
 
   // How a keyboard player voices each chord: rootless where there's a 7th (the bass has the root)
   const VOICING = {
@@ -214,13 +235,14 @@
   D.synthness = synthness;
 
   class Composer {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, band = 1.0 } = {}) {
+    constructor({ seed = null, flavour = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, band = 1.0 } = {}) {
       this.seed = seed !== null && seed !== undefined ? seed : D.freshSeed();
       this.r = new D.Noise(this.seed);
       this.style = style; this.energy = energy; this.drift = drift;
       this.mood = mood || null;
       this.breath = breath;                   // 0 none .. 1 expressive: breaths, gasps and moans around the tune
       this.grng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // their own randomness: moving the dial mid-song doesn't reshuffle the song
+      this.flavour = FLAVOURS[flavour] ? flavour : null;   // chip, vapor, dark (or none): see FLAVOURS
       this.band = band;                       // the whole ensemble (weird.js) always plays along: 1 (0, only for tests: without it)
       this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // theirs, likewise
       this.lineup = null;
@@ -252,7 +274,9 @@
     pickTempo() {
       const sw = synthness(this.style);             // synthwave drives: up to 107-131 BPM at the top
       const lo = 72 + this.style * 22 + 6 * sw, hi = 84 + this.style * 26 + 10 * sw;
-      return round1((this.r.uniform(lo, hi) + this.energy * (4 + 8 * sw)) * this.moodset.tempo);
+      const fl = FLAVOURS[this.flavour];
+      if (fl && fl.fixed) return round1(this.r.uniform(fl.fixed[0], fl.fixed[1]));
+      return round1((this.r.uniform(lo, hi) + this.energy * (4 + 8 * sw)) * this.moodset.tempo * (fl ? fl.tempo : 1));
     }
 
     driftStep() {
@@ -266,7 +290,9 @@
       if (this.pendingTonic !== null) { this.tonic = this.pendingTonic; this.pendingTonic = null; }
       if (this.song !== null) this.tempoTarget = this.pickTempo();
       const w = familyWeights(st);
-      const family = r.choices(Object.keys(w), Object.values(w));
+      const fl = FLAVOURS[this.flavour];
+      let family = r.choices(Object.keys(w), Object.values(w));
+      if (fl && fl.family) family = fl.family;
       const last = this.song ? this.song.prog : null;
       let options = FAMILIES[family].filter((p) => p[1] !== last && (p.length < 3 || m.major >= 0.75));
       if (!options.length) options = FAMILIES[family].slice(0, 1);
@@ -342,6 +368,81 @@
       song.plan = plan;
       this.songsDone += 1;
       return song;
+    }
+
+    /* A bar's events, re-voiced for the flavour: chiptune plays chords as one fast arpeggio each (the console had a
+       voice for each part, not each note), pulse leads, a triangle bass and noise drums, and drops what a console
+       couldn't play; vaporwave pitches it all down, plays the chords on FM keys and the tune on the reed (its
+       saxophone), softer drums, and chops a bar now and then; darkwave puts the wavefolder on the bass. */
+    flavoured(evs, stutter, s, i, full, beat) {
+      const f = this.flavour, CHORDS = new Set(["felt", "poly", "organ", "guitar", "besselkeys", "chebyshev"]);
+      if (f === "chip") {
+        const LEAD = new Set(["lead", "eguitar", "voice", "reed", "phaselead", "lissajous", "theremin", "arp", "bell"]);
+        const DRUM = { kick: "chikick", snare: "chinoise", rim: "chinoise", hat: "chihat", shaker: "chihat", heart: "chikick", crumple: "chinoise", bubble: "chihat", chirptom: "chinoise" };
+        const KEEP = new Set(["euclidpluck", "computer", "shepard"]), out = [], groups = new Map();
+        for (const e of evs) {
+          if (CHORDS.has(e.inst)) { const k = Math.round(e.t * 20); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
+          else if (LEAD.has(e.inst)) out.push({ ...e, inst: "chiplead" });
+          else if (e.inst === "bass" || e.inst === "folder") out.push({ ...e, inst: "chitri" });
+          else if (DRUM[e.inst]) out.push({ ...e, inst: DRUM[e.inst] });
+          else if (KEEP.has(e.inst)) out.push(e);
+        }
+        for (const g of groups.values()) {
+          const chord = g.map((e) => e.note).sort((a, b) => a - b), t = Math.min(...g.map((e) => e.t));
+          const x = ev(t, "chiparp", chord[0], Math.max(...g.map((e) => e.dur)), g.reduce((a, e) => a + e.vel, 0) / g.length, 0);
+          x.opt = { chord, beat }; out.push(x);
+        }
+        return { evs: out, stutter };
+      }
+      if (f === "vapor") {
+        const out = [], NOT = new Set(["kick", "snare", "rim", "hat", "shaker", "heart", "crumple", "bubble", "chirptom", "clockwork", "bounce"]);
+        for (const e of evs) {
+          if (NOT.has(e.inst)) { out.push({ ...e, vel: e.vel * 0.75 }); continue; }
+          const x = { ...e, note: e.note - 3 };
+          if (x.opt && x.opt.chord) x.opt = { ...x.opt, chord: x.opt.chord.map((m) => m - 3) };
+          if (CHORDS.has(x.inst) && x.inst !== "chebyshev") x.inst = "besselkeys";
+          else if (x.inst === "lead" || x.inst === "eguitar") x.inst = "reed";
+          out.push(x);
+        }
+        return { evs: out, stutter: stutter || (full && i % 8 === 3) };   // chopped: a half-bar caught and repeated
+      }
+      if (f === "dark") return { evs: evs.map((e) => (e.inst === "bass" ? { ...e, inst: "folder" } : e)), stutter };
+      if (f === "dub") return { evs: this.dubstep(evs, s, i, full, beat), stutter };
+      return { evs, stutter };
+    }
+
+    /* Dubstep's bar: half-time drums (the kick on the one, a huge snare on the three, skittering hats) and, in the drop
+       (grooves, lifts, builds), the bass as the riff: the wobble, its filter swept at a rate that changes beat by beat
+       (8ths, 16ths, triplets), traded with the growl; outside the drop, a pure sub. The song's riff (its patterns of
+       rates) comes from its own randomness. */
+    dubstep(evs, s, i, full, beat) {
+      const song = this.song;
+      if (!song.dub) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 7919 + 0x5ca1ab1e)) >>> 0);
+        const RIFFS = [[2, 2, 2, 2], [2, 2, 4, 4], [1, 2, 3, 6], [4, 4, 2, 2], [3, 3, 6, 6], [2, 4, 2, 6], [1, 1, 4, 8], [6, 3, 6, 4]];
+        const riff = Array.from({ length: 4 }, () => RIFFS[Math.floor(g.random() * RIFFS.length)]);
+        song.dub = { riff, growlEvery: [2, 4, 4][Math.floor(g.random() * 3)], g };
+      }
+      const D2 = song.dub, DROP = new Set(["kick", "snare", "rim", "hat", "shaker", "bass", "folder", "heart", "crumple", "bubble", "chirptom"]);
+      const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
+      const root = bassNotes.length ? Math.min(...bassNotes) : 40;
+      const out = evs.filter((e) => !DROP.has(e.inst)), drop = full;
+      const at = (b) => b * beat;
+      if (drop) {
+        out.push(ev(0, "kick", 36, 0.3, 1.0, 0));
+        if (i % 2 === 1) out.push(ev(at(1.75), "kick", 36, 0.3, 0.8, 0));
+        out.push(ev(at(2), "snare", 60, 0.3, 1.0, 0));
+        for (let q = 0; q < 8; q++) out.push(ev(at(q / 2), "hat", 60, 0.1, q % 2 ? 0.5 : 0.35, 0));
+        if (i % 4 === 3) for (let q = 0; q < 6; q++) out.push(ev(at(3 + q / 6), "hat", 60, 0.05, 0.25 + 0.05 * q, 0));   // a triplet roll
+        const growlBar = (i + 1) % D2.growlEvery === 0;
+        const x = ev(0, growlBar ? "growl" : "wobble", root, 4 * beat * 0.98, 0.95, 0);
+        x.opt = { beat, rates: D2.riff[i % 4] }; out.push(x);
+      } else {
+        out.push(ev(at(2), "snare", 60, 0.3, s.kind === "intro" ? 0.4 : 0.6, 0));
+        for (let q = 0; q < 4; q++) out.push(ev(at(q), "hat", 60, 0.1, 0.25, 0));
+        if (this.energy > 0.08) out.push(ev(0, "dubsub", root, 4 * beat * 0.95, 0.7, 0));
+      }
+      return out;
     }
 
     /* Lift, now (the page's button): a build of two bars (a snare roll, a riser, the music closing down), then the lift
@@ -501,7 +602,8 @@
       const [root, quality] = chordAt(i);
       this.key = new Set((s.mode === "major" ? MAJOR : MINOR).map((x) => (tonic + x) % 12));
       const nxt = !last ? chordAt(i + 1) : song.plan.length ? [tonic + s.prog[0][0], s.prog[0][1]] : null;
-      const step = Math.max(-1.5, Math.min(1.5, this.tempoTarget - this.tempo));
+      const gap = this.tempoTarget - this.tempo;   // a set eases from tempo to tempo; a new style far away jumps there
+      const step = i === 0 && Math.abs(gap) > 20 ? gap : Math.max(-1.5, Math.min(1.5, gap));
       this.tempo = round1(this.tempo + step);
       const beat = 60.0 / this.tempo;
       const p = this.prev;
@@ -585,7 +687,7 @@
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
       if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);
-      const label = `${styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo)} BPM · ` +
+      const label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo)} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
       if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes, voicing));
@@ -603,7 +705,8 @@
         if (this.lineup && this.lineup.roles.folder) for (const x of evs) if (x.inst === "bass") x.inst = "folder";
       }
       this.clockS += 4 * beat;
-      return { stutter, sweep, events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
+      if (this.flavour) ({ evs, stutter } = this.flavoured(evs, stutter, s, i, full, beat));
+      return { stutter, sweep, flavour: this.flavour, events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
         texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
           wind: get(this.air, "wind", 0.0), waves: get(this.air, "waves", 0.0), tone: ms.tone, room: ms.room } };
     }

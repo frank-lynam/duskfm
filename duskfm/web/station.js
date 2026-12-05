@@ -5,8 +5,8 @@
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Number(v)));
 
   class Station {
-    constructor({ seed = null, style = 0.0, energy = 0.45, drift = false, mood = null, rain = 0.0, boost = 0.0, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath } = {}) {
-      this.comp = new D.Composer({ seed, style: clamp(style, 0, 1), energy: clamp(energy, 0, 1), drift: !!drift,
+    constructor({ seed = null, flavour = null, style = 0.0, energy = 0.45, drift = false, mood = null, rain = 0.0, boost = 0.0, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath } = {}) {
+      this.comp = new D.Composer({ seed, flavour, style: clamp(style, 0, 1), energy: clamp(energy, 0, 1), drift: !!drift,
         mood: D.MOODS[mood] ? mood : null, sheen: clamp(sheen ?? D.DIALS.default_sheen, 0, 1), breath: clamp(breath ?? D.DIALS.default_breath, 0, 1) });
       this.eng = new D.Engine(this.comp, { rain: clamp(rain, 0, 1), boost: clamp(boost, 0, 18) });
       if (D.gestures) D.gestures.warm();          // breaths' air, made before the music starts
@@ -21,7 +21,9 @@
       if (s.mood !== undefined && (s.mood || null) !== c.mood && (s.mood in D.MOODS || !s.mood)) {
         c.mood = s.mood || null; c.skip = true; fresh = true;
       }
-      if (s.preset in D.PRESETS) { [c.style, c.energy] = D.PRESETS[s.preset]; c.skip = true; fresh = true; }
+      if (s.preset in D.PRESETS) {                  // a preset: its dials, and its flavour (chiptune, vaporwave, darkwave; or none)
+        [c.style, c.energy] = D.PRESETS[s.preset]; c.flavour = (D.DIALS.flavours || {})[s.preset] || null; c.skip = true; fresh = true;
+      }
       if (s.style !== undefined && s.style !== null) c.style = clamp(s.style, 0, 1);
       if (s.energy !== undefined && s.energy !== null) c.energy = clamp(s.energy, 0, 1);
       if (s.drift !== undefined && s.drift !== null) c.drift = !!s.drift;
@@ -36,10 +38,10 @@
     bar() { return this.eng.renderBar(); }
     state() {
       const c = this.comp, e = this.eng;
-      return { seed: c.seed, style: c.style, energy: c.energy, drift: c.drift, mood: c.mood, sheen: c.sheen, breath: c.breath, rain: e.rain, boost: e.boost,
+      return { seed: c.seed, flavour: c.flavour, style: c.style, energy: c.energy, drift: c.drift, mood: c.mood, sheen: c.sheen, breath: c.breath, rain: e.rain, boost: e.boost,
         tempo: c.tempo, label: e.label, section: e.section, name: D.styleName(c.style, c.energy), code: D.stationCode(c) };
     }
   }
   D.Station = Station;
-  D.VERSION = "1.10.0";
+  D.VERSION = "1.11.0";
 })(globalThis.DUSK = globalThis.DUSK || {});
