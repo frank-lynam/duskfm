@@ -356,27 +356,64 @@
   }
 
   // ---- a little light to watch: the music's spectrum, softly
+  /* The visualizer: frequency bars; past the middle of the style dial they fade into an outrun scene (a striped sun
+     setting on the horizon, swelling with the kick, and a neon grid rushing toward you at the song's tempo), the
+     canvas growing to hold it. Lo-fi keeps the bars as they were. Reduced motion: the grid holds still. */
   function draw() {
     const cv = $("viz"), g = cv.getContext("2d");
     const bins = new Uint8Array(analyser.frequencyBinCount);
+    const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    let scroll = 0, kickAvg = 0, pulse = 0, last = performance.now(), shown = 0;
+    const synthness = (st) => { const x = Math.min(1, Math.max(0, (st - 0.6) / 0.4)); return x * x * (3 - 2 * x); };
     const frame = () => {
       requestAnimationFrame(frame);
       if (document.hidden) return;
+      const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
+      shown += (synthness(S.style) - shown) * Math.min(1, dt * 3);       // the scene eases in and out as the dial moves
+      const sw = shown < 0.01 ? 0 : shown, cssH = Math.round(48 + 112 * sw);
+      if (cv.style.height !== cssH + "px") cv.style.height = cssH + "px";
       const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
-      if (cv.width !== Math.round(w * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
+      if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
       analyser.getByteFrequencyData(bins);
+      if (sw > 0) {
+        let low = 0; for (let j = 1; j < 6; j++) low += bins[j]; low /= 5 * 255;   // the kick's band
+        kickAvg += (low - kickAvg) * Math.min(1, dt * 4);
+        pulse = Math.max(pulse * Math.exp(-dt * 7), Math.max(0, low - kickAvg) * 4);
+        const tempo = (lastState && lastState.tempo) || 110;
+        if (!still && playing) scroll = (scroll + dt * tempo / 60) % 1;            // one grid line a beat
+        g.globalAlpha = sw;
+        const horizon = h * 0.56, cx = w / 2;
+        // the sun: warm at the top to pink at the horizon, cut by stripes that widen toward the bottom
+        const r = Math.min(w * 0.22, horizon * 0.92) * (1 + 0.06 * pulse);
+        const sun = g.createLinearGradient(0, horizon - r, 0, horizon);
+        sun.addColorStop(0, "#ffd36b"); sun.addColorStop(0.55, "#ff9f6b"); sun.addColorStop(1, "#ff5fa2");
+        g.save(); g.beginPath(); g.arc(cx, horizon, r, Math.PI, 0); g.closePath(); g.clip();
+        g.fillStyle = sun; g.fillRect(cx - r, horizon - r, 2 * r, r);
+        g.globalCompositeOperation = "destination-out";
+        for (let k = 0; k < 6; k++) { const y = horizon - r * (0.42 - k * 0.075), th = 1 + k * 1.1; if (y < horizon) g.fillRect(cx - r, y, 2 * r, th); }
+        g.restore(); g.globalAlpha = sw;
+        // the grid: lines from the vanishing point, and rows rushing in (spaced as if on a plane receding)
+        g.save(); g.beginPath(); g.rect(0, horizon, w, h - horizon); g.clip();
+        const ink = 0.45 + 0.55 * Math.min(1, pulse);
+        g.strokeStyle = `rgba(255, 95, 162, ${ink})`; g.lineWidth = 1; g.shadowColor = "#ff5fa2"; g.shadowBlur = 6 * sw;
+        g.beginPath();
+        for (let k = -10; k <= 10; k++) { g.moveTo(cx + k * w * 0.02, horizon); g.lineTo(cx + k * w * 0.22, h); }
+        for (let k = 0; k < 9; k++) { const z = (k + 1 - scroll) / 9, y = horizon + (h - horizon) * Math.pow(z, 2.2); g.moveTo(0, y); g.lineTo(w, y); }
+        g.stroke(); g.restore();
+        g.globalAlpha = sw * 0.9; g.fillStyle = "#7c8cff"; g.fillRect(0, horizon - 0.5, w, 1);   // the horizon's line
+      }
       const n = 48, grad = g.createLinearGradient(0, 0, w, 0);
       grad.addColorStop(0, "#ff9f6b"); grad.addColorStop(1, "#ff5fa2");
       g.fillStyle = grad;
-      const bw = w / n;
+      const bw = w / n, barH = Math.min(h, 48);
       for (let i = 0; i < n; i++) {
         const lo = Math.floor(Math.pow(i / n, 2) * bins.length * 0.5), hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / n, 2) * bins.length * 0.5));
         let v = 0;
         for (let j = lo; j < hi; j++) v = Math.max(v, bins[j]);
-        const bh = Math.max(2, (v / 255) * h);
-        g.globalAlpha = 0.35 + 0.65 * (v / 255);
+        const bh = Math.max(2, (v / 255) * barH);
+        g.globalAlpha = (0.35 + 0.65 * (v / 255)) * (1 - sw);
         g.fillRect(i * bw + 1, h - bh, bw - 2, bh);
       }
       g.globalAlpha = 1;

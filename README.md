@@ -141,6 +141,10 @@ downbeat. Press it again during the build for a bar more.
 
 ## Retro-future, toward synthwave
 
+On the page, past the middle of the dial, the bars fade into an outrun scene: a striped sun setting on the horizon,
+swelling with the kick, over a neon grid rushing toward you at the song's tempo (held still if you've asked your
+device for reduced motion).
+
 Past the middle of the style dial, the 80s machines and the sci-fi join in, each built on a piece of maths or
 physics (lo-fi and chill never hear them):
 
