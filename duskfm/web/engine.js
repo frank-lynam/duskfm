@@ -10,7 +10,9 @@
   const BUS_OF = { breath: "melo", gasp: "melo", moan: "melo", voice: "melo", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", arp: "melo", pad: "pad", bass: "bass",
     guitar: "keys", eguitar: "melo", ooh: "pad",
     breathorgan: "pad", mandelbrot: "pad", rule110: "pad", sierpinski: "pad", life: "pad", collatz: "pad", farey: "pad", bifurcation: "pad", whisper: "pad",
-    harp: "melo", bell: "melo", reed: "melo", glass: "melo", doppler: "melo", bubble: "drums", crumple: "drums", bounce: "drums", heart: "drums", clockwork: "drums", breathseq: "drums", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
+    harp: "melo", bell: "melo", reed: "melo", glass: "melo", doppler: "melo", bubble: "drums", crumple: "drums", bounce: "drums", heart: "drums", clockwork: "drums", breathseq: "drums",
+    besselkeys: "keys", chebyshev: "pad", euclidpluck: "melo", phaselead: "melo", lissajous: "melo", theremin: "melo", folder: "bass",
+    computer: "melo", chirptom: "drums", shepard: "pad", vocobreath: "melo", breathchoir: "pad", vocoded: "melo", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
   const BUSES = ["keys", "pad", "melo", "drums", "bass"];
   const DUCK = { keys: 0.15, pad: 0.22, melo: 0.1, bass: 0.22 };      // how far each gives way to the kick (gently)
   const DRIVE = 0.55;                                                // into the tape: hot enough to warm, not to squash

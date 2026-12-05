@@ -696,6 +696,13 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
 }
 
 {
+  // the retro-futurists: only toward synthwave (none below style 0.6), and there, many of them
+  const RETRO = new Set(["euclidpluck", "besselkeys", "chebyshev", "phaselead", "lissajous", "theremin", "folder", "computer", "chirptom", "shepard", "vocobreath", "breathchoir", "vocoded"]);
+  const heard = (style) => { const got = new Set(); for (let seed = 1; seed <= 6; seed++) { const c = new D.Composer({ seed, style, energy: 0.7, breath: 0.6 }); for (let i = 0; i < 80; i++) for (const e of c.nextBar().events) if (RETRO.has(e.inst)) got.add(e.inst); } return got; };
+  const lo = heard(0.3), hi = heard(1.0);
+  check(`the retro-futurists play toward synthwave (${hi.size} of ${RETRO.size} at the top in six songs), never at lo-fi or chill`, lo.size === 0 && hi.size >= 9, [[...lo], [...hi]]);
+}
+{
   const st = new D.Station({ seed: 7, style: 0.5, energy: 0.6, sheen: 0.2, breath: 0, mood: "winter" });
   const code = st.state().code, back = D.readCode(code);
   check(`a station code holds the seed and the dials (${code}), and reads back`, code === "00000007-809933004"

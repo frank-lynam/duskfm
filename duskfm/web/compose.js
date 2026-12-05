@@ -565,9 +565,12 @@
       const label = `${styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo)} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
-      if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes));
+      if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes, voicing));
       let stutter = false;
-      if (this.band > 0) { const b = this.ensemble(s, i, last, song, beat, swing, voicing, kicks, tuneNotes, fade); evs = evs.concat(b.events); stutter = b.stutter; }
+      if (this.band > 0) {
+        const b = this.ensemble(s, i, last, song, beat, swing, voicing, kicks, tuneNotes, fade); evs = evs.concat(b.events); stutter = b.stutter;
+        if (this.lineup && this.lineup.roles.folder) for (const x of evs) if (x.inst === "bass") x.inst = "folder";
+      }
       this.clockS += 4 * beat;
       return { stutter, events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
         texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
@@ -594,8 +597,24 @@
         if (want(0.6)) L.roles.kit = ["heart", "crumple", "bubble"].filter(() => g.random() < 0.65);
         if (want(0.45)) L.roles.driver = one(["clockwork", "breathseq"]);
         if (want(0.5)) L.roles.candy = ["bounce", "doppler", "stutter"].filter(() => g.random() < 0.6);
+        const sw = synthness(this.style);          // the synthwave end's retro-futurists (none below style 0.6: no draws)
+        if (sw > 0) {
+          const pick = (p) => g.random() < p * sw;
+          if (pick(0.85)) L.roles.euclid = { k: one([5, 7, 7, 9, 11]), oct: one([12, 12, 24]), seat: Math.floor(g.random() * 3) };
+          if (pick(0.5)) L.roles.keys = true;
+          if (pick(0.35)) L.roles.cheb = true;
+          if (L.roles.counter ? pick(1) : pick(0.4)) L.roles.counter = one(["phaselead", "phaselead", "lissajous", "theremin"]);
+          if (pick(0.35)) L.roles.folder = true;
+          if (pick(0.6)) L.roles.driver = one(["computer", "computer", "vocobreath"]);
+          if (pick(0.6)) L.roles.riser = true;
+          if (pick(0.6)) L.roles.toms = true;
+          if (L.roles.bed && pick(0.3)) L.roles.bed = "breathchoir";
+          L.x = 0.2 + 0.6 * g.random();                // the computer's logistic map, from here
+        }
         const NICE = { breathorgan: "breath organ", mandelbrot: "Mandelbrot shimmer", whisper: "Mandelbrot whisper", rule110: "Rule 110 organ", sierpinski: "Sierpinski organ",
-          life: "Life choir", collatz: "Collatz glitter", farey: "Farey cluster", bifurcation: "bifurcation organ", reed: "Lorenz reed", bell: "golden bell", clockwork: "clockwork", breathseq: "breath sequencer" };
+          life: "Life choir", collatz: "Collatz glitter", farey: "Farey cluster", bifurcation: "bifurcation organ", reed: "Lorenz reed", bell: "golden bell", clockwork: "clockwork", breathseq: "breath sequencer",
+          phaselead: "phase-distortion lead", lissajous: "Lissajous lead", theremin: "theremin", computer: "the computer thinking",
+          vocobreath: "the machine breathing", breathchoir: "choir of breaths" };
         const R = L.roles;
         if (R.bed) L.names.push(NICE[R.bed]);
         if (R.harp) L.names.push("Julia harp");
@@ -603,6 +622,10 @@
         if (R.glass) L.names.push("chaos glass");
         if (R.kit && R.kit.length) L.names.push("objects");
         if (R.driver) L.names.push(NICE[R.driver]);
+        if (R.euclid) L.names.push("Euclid arp");
+        if (R.keys) L.names.push("Bessel keys");
+        if (R.cheb) L.names.push("Chebyshev chords");
+        if (R.folder) L.names.push("wavefolder bass");
         for (const k of Object.keys(R)) L.entry[k] = g.random() < 0.5 ? 0 : 2;     // a part joins a section at its start or two bars in
         this.lineup = L;
       }
@@ -622,9 +645,31 @@
       if (on("counter", ["groove", "breakdown", "lift"]) && !tuneNotes.length) {    // answers in the tune's gaps
         const steps = g.random() < 0.5 ? [[0, 2], [2, 2]] : [[0, 1.5], [1.5, 0.5], [2, 2]], tones = chord.slice(1);
         let w = Math.floor(g.random() * tones.length);
-        for (const [b, len] of steps) { const n = tones[w % tones.length] + (R.counter === "bell" ? 12 : 0); put(T(b), R.counter, n, len * beat * 0.95, 0.8, -0.3 + 0.6 * g.random()); w += 1 + Math.floor(g.random() * 2); }
+        let from;                                      // (the Lissajous lead and the theremin glide in from the last note)
+        for (const [b, len] of steps) { const n = tones[w % tones.length] + (R.counter === "bell" ? 12 : 0); put(T(b), R.counter, n, len * beat * 0.95, 0.8, -0.3 + 0.6 * g.random(), from ? { from } : {}); from = n; w += 1 + Math.floor(g.random() * 2); }
       }
-      if (on("driver", ["groove", "lift"])) put(0, R.driver, chord[0], 4 * beat, 0.85, 0, { chord, beat });
+      if (on("driver", ["groove", "lift"])) {
+        if (R.driver === "computer") {                 // bleeps in 16ths, pitched by the logistic map at the edge of chaos
+          for (let q = 0; q < 16; q++) {
+            L.x = 3.86 * L.x * (1 - L.x);
+            if (L.x > 0.35) put(T(q / 4), "computer", chord[Math.floor(L.x * chord.length) % chord.length] + 24, 0.1, 0.5 + 0.4 * L.x, Math.sin(q * 1.3) * 0.5, { x: L.x });
+          }
+        } else put(0, R.driver, chord[0], 4 * beat, 0.85, 0, { chord, beat });
+      }
+      if (on("euclid", ["groove", "lift", "breakdown"])) {   // the Euclid arp: k hits spread evenly over 16 steps, a dotted echo
+        const e = R.euclid, pat = D.weird.euclid(k === "breakdown" ? Math.max(3, e.k - 2) : e.k, 16);
+        pat.forEach((hit, q) => {
+          if (!hit) return;
+          const note = chord[(q * 3 + e.seat) % chord.length] + e.oct, v = (q % 4 ? 0.62 : 0.85) * fade, pan = q % 2 ? 0.3 : -0.3;
+          put(T(q / 4), "euclidpluck", note, beat * 0.25, v, pan);
+          put(T(q / 4) + 0.75 * beat, "euclidpluck", note, beat * 0.25, v * 0.35, -pan);
+        });
+      }
+      if (on("keys", ["groove", "lift"])) for (const hb of [0, 1.5]) chord.forEach((m, j) => put(T(hb) + 0.004 * j, "besselkeys", m, beat, 0.6 * fade, (j - 1.5) * 0.3));
+      if (on("cheb", ["intro", "breakdown", "outro"])) chord.forEach((m, j) => put(0.01 * j, "chebyshev", m, 4 * beat * 0.97, 0.6 * fade, (j - 1.5) * 0.35));
+      if (R.riser && i === Math.max(0, s.bars - 2) && song.plan.length && song.plan[0].kind === "lift")   // up into the lift
+        put(0, "shepard", 60, (s.bars - i) * 4 * beat, 0.8, 0);
+      if (R.toms && last && full) for (let j = 0; j < 6; j++) put(T(2.5 + j * 0.25), "chirptom", 52 - 2 * j, 0.4, 0.85, 0.5 - 0.2 * j);
       if (R.kit && full && s.drums) {
         if (R.kit.includes("heart")) for (const kb of kicks) put(T(kb), "heart", 40, 0.4, 0.8, 0);
         if (R.kit.includes("crumple")) for (const b of [1, 3]) put(T(b) + 0.004, "crumple", 60, 0.25, 0.7 + 0.3 * g.random(), 0);
@@ -642,11 +687,13 @@
     /* breaths, gasps and moans (gestures.js): before a phrase of the tune starts, now and then, as a person would; what
        kind, and their colour, from the song's character (near the breath dial). Their own randomness (grng), so moving
        the dial doesn't reshuffle the song. */
-    gestures(s, i, last, song, beat, tuneNotes) {
+    gestures(s, i, last, song, beat, tuneNotes, voicing = []) {
       const g = this.grng, out = [];
       if (!this.gestureSong || this.gestureSong.song !== song) {
         const c = Math.min(0.7, Math.max(0, 0.7 * this.breath + 0.12 * g.normal()));
         this.gestureSong = { song, c, dark: 5 * (1 - c / 0.7) * (0.6 + 0.4 * g.random()), flicker: 0.4 + 0.6 * (c / 0.7) };
+        const sw = synthness(this.style);             // the synthwave end: often through the vocoder, onto the chord
+        this.gestureSong.vocode = sw > 0 && g.random() < 0.75 * sw;
       }
       const S = this.gestureSong, bar0 = this.clockS;
       const pick = (note) => {                          // what comes before this phrase (null: nothing, this time)
@@ -664,6 +711,7 @@
         if (t < 0) return;                              // too early for this bar (the bar before had its chance)
         const e2 = ev(t, gest.kind, gest.note, gest.dur, 1.0, 0.12 * (g.random() * 2 - 1));
         e2.opt = gest.opt;
+        if (S.vocode && voicing.length) { e2.inst = "vocoded"; e2.opt = { ...gest.opt, kind: gest.kind, vocode: voicing.slice() }; }
         out.push(e2);
       };
       for (const [t, len, note] of tuneNotes) {

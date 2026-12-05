@@ -230,8 +230,138 @@
   }
 
   // peaks, set by ear against the band (none of them the loudest thing)
+  // ---- retro-futuristic: the synthwave end's instruments, each an 80s machine or a sci-fi sound built on maths
+  const env = (i, hold, a, r) => Math.min(1, i / (a * SR)) * (i < hold ? 1 : Math.exp(-(i - hold) / (r * SR)));
+  const mono2 = (x) => [x, Float64Array.from(x)];
+  // Bessel keys: two-operator FM (the 1983 electric piano); its overtones at f +- k*fm, each J_k of the bend's depth,
+  // so its brightness follows a Bessel curve as the bend decays; a 14:1 pair is the tine's ping; a swaying copy (chorus)
+  function besselKeys(f, dur) {
+    const n = Math.trunc((dur + 0.9) * SR), hold = Math.trunc(dur * SR), y = F(n), w = (TAU * f) / SR, w14 = 14 * w;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, I = 1.6 * Math.exp(-t * 2.2) + 0.3, I2 = 2.5 * Math.exp(-t * 18), ph = w * i;
+      y[i] = (Math.sin(ph + I * Math.sin(ph)) * Math.exp(-t * 1.1) + (I2 > 0.01 ? 0.35 * Math.sin(ph + I2 * Math.sin(w14 * i)) * Math.exp(-t * 6) : 0)) * env(i, hold, 0.002, 0.25);
+    }
+    const x = D.synth.lowpass(y, 6000), L = F(n), Rr = F(n);
+    for (let i = 0; i < n; i++) { const k = i - Math.trunc((0.006 + 0.002 * Math.sin((TAU * 0.6 * i) / SR)) * SR), d = k >= 0 ? x[k] : 0; L[i] = x[i] + 0.5 * d; Rr[i] = 1.3 * x[i] - 0.3 * d; }
+    return [L, Rr];
+  }
+  // Chebyshev chords: a cosine through T_n (T_n(cos x) = cos(n x): each adds exactly harmonic n), the recipe
+  // morphing from soft (odd harmonics) to brassy (all) through the note
+  function chebyshev(f, dur) {
+    const n = Math.trunc((dur + 0.3) * SR), hold = Math.trunc(dur * SR), y = F(n), w = (TAU * f) / SR, T = F(8);
+    for (let i = 0; i < n; i++) {
+      const u = Math.min(1, i / SR / Math.max(0.2, dur)), x = Math.cos(w * i);
+      T[0] = 1; T[1] = x; for (let k = 2; k <= 7; k++) T[k] = 2 * x * T[k - 1] - T[k - 2];
+      y[i] = (T[1] + 0.5 * u * T[2] + 0.4 * T[3] + 0.35 * u * T[4] + 0.25 * T[5] + 0.2 * u * T[6] + 0.15 * u * T[7]) * env(i, hold, 0.004, 0.1);
+    }
+    return mono2(D.synth.lowpass(y, 6000));
+  }
+  // the Euclid arp's pluck: a square whose pulse narrows as it rings
+  function euclidPluck(f, vel) {
+    const n = Math.trunc(0.45 * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR; ph = (ph + f / SR) % 1; y[i] = (ph < 0.5 - 0.3 * Math.exp(-t * 20) ? 1 : -1) * Math.exp(-t * 9) * Math.min(1, t / 0.002); }
+    return mono2(D.synth.lowpass(y, 3000 + 4000 * vel));
+  }
+  // Bjorklund: k hits spread as evenly as possible over n steps (a Euclidean rhythm), starting on a hit
+  const euclid = (k, n) => { const o = []; let b = 0; for (let i = 0; i < n; i++) { b += k; o.push(b >= n ? 1 : 0); if (b >= n) b -= n; } const r = o.indexOf(1); return o.slice(r).concat(o.slice(0, r)); };
+  // phase distortion (the 1984 Casio trick): a cosine on a warped clock sharpens into a resonant peak, no filter
+  function phaseLead(f, dur) {
+    const n = Math.trunc((dur + 0.3) * SR), hold = Math.trunc(dur * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, res = 1 + 7 * Math.exp(-t * 3.5) + 1.5 * Math.sin(TAU * 0.5 * t) ** 2; ph = (ph + f / SR) % 1;
+      y[i] = (1 - ph) * (2 * Math.cos(TAU * ph * res) - 1) * env(i, hold, 0.005, 0.1);   // the window: a sawtooth per cycle
+    }
+    return mono2(D.synth.highpass(D.synth.lowpass(y, 7000), 60));
+  }
+  // the Lissajous lead: two saws a fifth apart, one leaning to each ear (a Lissajous figure in stereo), gliding in
+  function lissajous(f, dur, from) {
+    const n = Math.trunc((dur + 0.3) * SR), hold = Math.trunc(dur * SR), L = F(n), Rr = F(n); let a = 0, b = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, fr = f + ((from || f) - f) * Math.exp(-t * 18); a = (a + fr / SR) % 1; b = (b + (fr * 1.4983) / SR) % 1;
+      const e = env(i, hold, 0.01, 0.15); L[i] = ((2 * a - 1) + 0.4 * (2 * b - 1)) * e; Rr[i] = (0.7 * (2 * b - 1) + 0.5 * (2 * a - 1)) * e;
+    }
+    return [D.synth.lowpass(L, 3500), D.synth.lowpass(Rr, 3500)];
+  }
+  // the theremin: a pure tone that swoops in from the last note and sways
+  function theremin(f, dur, from) {
+    const n = Math.trunc((dur + 0.3) * SR), hold = Math.trunc(dur * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, fr = (f + ((from || f) - f) * Math.exp(-t * 9)) * (1 + 0.009 * Math.sin(TAU * 5.5 * t) * Math.min(1, t / 0.4)); ph += (TAU * fr) / SR;
+      y[i] = (Math.sin(ph) + 0.12 * Math.sin(2 * ph) + 0.05 * Math.sin(3 * ph)) * env(i, hold, 0.05, 0.2);
+    }
+    return mono2(y);
+  }
+  // the wavefolder bass: a sine folded back on itself, sin(k sin x) (a Bessel series), harmonics blooming as k falls
+  function folder(f, dur) {
+    const n = Math.trunc((dur + 0.15) * SR), hold = Math.trunc(dur * SR), y = F(n), w = (TAU * f) / SR;
+    for (let i = 0; i < n; i++) { const t = i / SR, k = 1 + 3.5 * Math.exp(-t * 9), ph = w * i; y[i] = (Math.sin(k * Math.sin(ph)) * 0.7 + 0.5 * Math.sin(ph)) * env(i, hold, 0.003, 0.04); }
+    return mono2(D.synth.lowpass(y, 2500));
+  }
+  // the computer thinking: two sines multiplied (ring modulation: their sum and difference), a short bleep
+  function computer(f, x) {
+    const n = Math.trunc(0.12 * SR), L = F(n), Rr = F(n), g = f * (1.5 + x), p = Math.sin(x * 7) * 0.7;
+    for (let i = 0; i < n; i++) { const t = i / SR, v = Math.sin(TAU * f * t) * Math.sin(TAU * g * t) * Math.exp(-t * 35) * Math.min(1, t / 0.001); L[i] = v * (1 - p); Rr[i] = v * (1 + p); }
+    return [L, Rr];
+  }
+  // chirp toms (the 1981 electronic kit): a sine whose pitch falls exponentially, with a click
+  function chirpTom(f, seed) {
+    const r = new D.Noise(seed), n = Math.trunc(0.6 * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR; ph += (TAU * f * (1 + 1.2 * Math.exp(-t * 14))) / SR; y[i] = Math.sin(ph) * Math.exp(-t * 6) + r.normal() * Math.exp(-t * 120) * 0.3; }
+    return mono2(y);
+  }
+  // the Shepard riser (Shepard and Risset): octaves gliding up forever under a bell curve, climbing, never arriving
+  function shepard(dur) {
+    const n = Math.trunc(dur * SR), y = F(n), K = 8, ph = F(K);
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, u = t / dur; let s = 0;
+      for (let k = 0; k < K; k++) { const pos = (k + u) % K, a = Math.exp(-((pos - K / 2) ** 2) / 3.5); ph[k] += (TAU * 40 * Math.pow(2, pos)) / SR; s += a * Math.sin(ph[k]); }
+      y[i] = s * Math.min(1, t / 0.5) * Math.min(1, (n - i) / (0.05 * SR));
+    }
+    return mono2(y);
+  }
+  // the vocoder: the modulator split into log-spaced bands, each band's loudness followed and laid onto the same
+  // band of the carrier (a supersaw chord), with a little of the modulator's own air on top
+  function carrier(chord, n, seed) {
+    const r = new D.Noise(seed), y = F(n);
+    for (const m of chord) for (const c of [-6, 0, 6]) { const f = hz(m) * Math.pow(2, c / 1200); let ph = r.random(); for (let i = 0; i < n; i++) { ph = (ph + f / SR) % 1; y[i] += 2 * ph - 1; } }
+    return y;
+  }
+  function vocode(mod, car, bands = 22, smooth = 60, air = 0.6) {
+    const n = Math.min(mod.length, car.length), out = F(n), a = Math.exp(-1 / (SR / smooth));
+    let mpk = 0; for (let i = 0; i < n; i++) mpk = Math.max(mpk, Math.abs(mod[i]));
+    for (let b = 0; b < bands; b++) {
+      const f1 = 90 * Math.pow(8000 / 90, b / bands), f2 = 90 * Math.pow(8000 / 90, (b + 1) / bands);
+      const m = D.synth.bandpass(mod.subarray(0, n), f1, f2), c = D.synth.bandpass(car.subarray(0, n), f1, f2); let e = 0;
+      for (let i = 0; i < n; i++) { e = Math.max(Math.abs(m[i]), e * a); out[i] += (c[i] * e) / (mpk || 1) * 6; }
+    }
+    const hiss = D.synth.highpass(mod.subarray(0, n), 5000);
+    for (let i = 0; i < n; i++) out[i] += hiss[i] * air;
+    return out;
+  }
+  // a breath, gasp or moan through the vocoder, onto a chord (an octave up, where a voice sits)
+  function vocoded(kind, note, dur, opt) {
+    const m = D.gestures.render(kind, note, dur, 1, opt), chord = (opt.vocode || [note]).map((x) => x + 12);
+    return mono2(vocode(m, carrier(chord, m.length, opt.seed ?? 1)));
+  }
+  // the machine breathing: a bar of short breaths in 8ths (from the breath sequencer's chops), vocoded onto the chord
+  function vocoBreath(chord, beat, seed) {
+    const step = beat / 2, n = Math.trunc((4 * beat + 0.4) * SR), mod = F(n);
+    for (let s = 0; s < 8; s++) {
+      const seg = chop(seed * 4 + (s % 4), Math.trunc(step * 0.9 * SR)), i0 = Math.trunc(s * step * SR), a = s % 2 ? 0.6 : 1;
+      for (let i = 0; i < seg.length && i0 + i < n; i++) mod[i0 + i] += seg[i] * a * Math.min(1, i / (0.004 * SR)) * Math.exp(-i / SR / (step * 0.5));
+    }
+    return mono2(vocode(mod, carrier(chord.map((x) => x + 12), n, seed), 14, 60, 0.4));
+  }
+  // a choir of breaths: one long breath over the bar, low and slow (16 bands, followed gently)
+  function breathChoir(chord, dur, seed) {
+    const m = D.gestures.render("breath", chord[0], dur + 0.4, 1, { seed });
+    return mono2(vocode(m, carrier(chord, m.length, seed), 16, 25, 0.3));
+  }
+
   const LEVEL = { breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
-    harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16 };
+    harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16,
+    besselkeys: 0.14, chebyshev: 0.1, euclidpluck: 0.2, phaselead: 0.18, lissajous: 0.17, theremin: 0.16, folder: 0.5, computer: 0.12,
+    chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2 };
   const BEDS = ["breathorgan", "mandelbrot", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "whisper"];
   function render(kind, note, dur, vel, opt = {}) {
     const seed = opt.seed ?? 1, chord = opt.chord || [note];
@@ -248,8 +378,21 @@
     else if (kind === "clockwork") out = clockwork(opt.beat || 0.7, seed);
     else if (kind === "breathseq") out = breathSeq(chord, opt.beat || 0.7, seed);
     else if (kind === "doppler") out = doppler(chord);
+    else if (kind === "besselkeys") out = besselKeys(hz(note), dur);
+    else if (kind === "chebyshev") out = chebyshev(hz(note), dur);
+    else if (kind === "euclidpluck") out = euclidPluck(hz(note), vel);
+    else if (kind === "phaselead") out = phaseLead(hz(note), dur);
+    else if (kind === "lissajous") out = lissajous(hz(note), dur, opt.from && hz(opt.from));
+    else if (kind === "theremin") out = theremin(hz(note), dur, opt.from && hz(opt.from));
+    else if (kind === "folder") out = folder(hz(note), dur);
+    else if (kind === "computer") out = computer(hz(note), opt.x ?? 0.5);
+    else if (kind === "chirptom") out = chirpTom(hz(note), seed);
+    else if (kind === "shepard") out = shepard(dur);
+    else if (kind === "vocobreath") out = vocoBreath(chord, opt.beat || 0.6, seed);
+    else if (kind === "breathchoir") out = breathChoir(chord, dur, seed);
+    else if (kind === "vocoded") out = vocoded(opt.kind || "breath", note, dur, opt);
     else return [F(1), F(1)];
     return scale2(out, vel * LEVEL[kind]);
   }
-  D.weird = { render, BEDS, LEVEL, KINDS: Object.keys(LEVEL), warm: () => whisperBank() };
+  D.weird = { render, BEDS, LEVEL, KINDS: Object.keys(LEVEL), euclid, warm: () => whisperBank() };
 })(globalThis.DUSK = globalThis.DUSK || {});

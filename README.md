@@ -128,6 +128,24 @@ Alongside the band, always, are players that aren't instruments, built from idea
 Each song draws its line-up from them, and they come and go by section: a sparse intro, the harp and a driver in the
 grooves, the bed and the glass in a breakdown, everyone in the lift.
 
+## Retro-future, toward synthwave
+
+Past the middle of the style dial, the 80s machines and the sci-fi join in, each built on a piece of maths or
+physics (lo-fi and chill never hear them):
+
+- the **Euclid arp**: an arpeggio whose rhythm is a Euclidean division (k hits spread as evenly as possible over 16
+  steps, Bjorklund's algorithm), square plucks with a dotted echo;
+- **Bessel keys**: two-operator FM, the 1983 electric piano, its brightness a Bessel curve as the bend decays;
+- **Chebyshev chords**: a cosine through the Chebyshev polynomials, each adding exactly one harmonic, morphing soft
+  to brassy;
+- counter-lines from the **phase-distortion lead** (the 1984 Casio trick: a resonant sweep with no filter), the
+  **Lissajous lead** (two saws a fifth apart tracing a Lissajous figure in stereo) and the **theremin**;
+- the **wavefolder bass**: a sine folded back on itself, harmonics blooming and folding as it decays;
+- **the computer thinking**: ring-modulated bleeps in 16ths, pitched by the logistic map;
+- **the machine breathing**: a bar of breaths in 8ths through a vocoder onto the chord, and a **choir of breaths**;
+- a **Shepard riser** (it climbs forever and never arrives) into the lift, and **chirp-tom** fills;
+- and with breath turned up, the breaths, gasps and moans often come **through the vocoder**, singing the chord.
+
 ## Moods: the seasons
 
 `--mood spring|summer|fall|winter` lays a season over whatever the style is, lo-fi or synthwave alike:
