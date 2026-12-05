@@ -315,7 +315,8 @@
         s.arp = st > 0.45 && eArr > 0.25 && r.random() < arp * m.arp * (1 + synthness(st));
         return s;
       };
-      const plan = [sec("intro", 4, { hats: true })];
+      const mixed = e >= 0.45;                        // a set, not separate songs: the beat carries through the handover
+      const plan = [sec("intro", 4, { hats: true, drums: mixed && this.songsDone > 0 })];
       if (e > 0.12) {
         plan.push(sec("groove", 8, { drums: true, tune: "A", arp: 0.3 }));
         if (r.random() < 0.75) {
@@ -329,11 +330,31 @@
       } else {
         plan.push(sec("breakdown", 8, { tune: "A", ooh: 0.5 }), sec("breakdown", 8, { ooh: 0.5 }), sec("breakdown", 8, { tune: "B", ooh: 0.5 }));
       }
-      plan.push(sec("outro", 4, { hats: true }));
-      if (r.random() < 0.6) plan[plan.length - 1].leadsTo = (this.tonic + r.choice([5, 7])) % 12;
+      plan.push(sec("outro", 4, { hats: true, drums: mixed }));
+      // a third of the songs with a lift lift it a whole step (the key change), and stay up for the outro
+      const liftAt = plan.findIndex((x) => x.kind === "lift");
+      const top = Math.max(...[...phrases.A, ...phrases.A2].flat().map((x) => x[2]), 0);   // (the tune stays at or under C5)
+      if (liftAt >= 0 && r.random() < 0.35 && top + 2 <= 72) for (const x of plan.slice(liftAt)) x.shift = 2;
+      // the next song comes in a related key (a fourth or a fifth away, the same, or a step up), led into from the
+      // outro's last chord (its dominant)
+      const shift = plan[plan.length - 1].shift || 0;
+      plan[plan.length - 1].leadsTo = (this.tonic + shift + r.choice([5, 7, 5, 7, 0, 2])) % 12;
       song.plan = plan;
       this.songsDone += 1;
       return song;
+    }
+
+    /* Lift, now (the page's button): a build of two bars (a snare roll, a riser, the music closing down), then the lift
+       drops on the downbeat, and the song carries on from there. Asked again during the build: a bar more of it. */
+    startLift() {
+      this.liftWanted = false;
+      const s = this.section, song = this.song;
+      if (s.kind === "build") { s.bars += 1; return; }
+      const base = { family: s.family, mode: s.mode, prog: s.prog, comp: s.comp, leadsTo: null, ooh: false, shift: s.shift || 0, hats: true };
+      const build = { ...base, kind: "build", bars: 2, leadInst: s.leadInst, drums: true, melody: false, tune: null, arp: s.arp };
+      const lift = { ...base, kind: "lift", bars: 8, leadInst: song.leads[0], drums: true, melody: true, tune: "A", arp: s.arp || this.style > 0.45 };
+      song.plan = [lift, ...song.plan.filter((x) => x.kind === "outro")];   // after the lift: home, by the outro
+      this.prev = s; this.section = build; this.barInSection = 0;
     }
 
     newSection() {
@@ -464,12 +485,13 @@
     }
 
     nextBar() {
+      if (this.liftWanted && this.section && this.song && this.energy > 0.12) this.startLift();
       if (this.section === null || this.barInSection >= this.section.bars || this.skip) {
         this.section = this.newSection(); this.barInSection = 0; this.skip = false;
       }
       const s = this.section, i = this.barInSection, song = this.song;
       this.barInSection += 1;
-      const tonic = s.mode === "major" ? this.tonic : (this.tonic + 9) % 12;
+      const tonic = ((s.mode === "major" ? this.tonic : this.tonic + 9) + (s.shift || 0)) % 12;
       const last = i === s.bars - 1;
       const chordAt = (k) => {
         if (s.leadsTo !== null && k === s.bars - 1) return [s.leadsTo + 7, "7"];
@@ -499,7 +521,7 @@
       let fade = 1.0;
       if (s.kind === "intro") fade = this.songsDone === 1 ? Math.min(1.0, (i + 1) / 4) : Math.min(1.0, 0.7 + 0.15 * i);
       else if (s.kind === "outro") fade = 1.0 - 0.1 * i;
-      const full = s.kind === "groove" || s.kind === "lift";
+      const full = s.kind === "groove" || s.kind === "lift" || s.kind === "build";
       if (s.comp === "pick" || s.comp === "strum") {
         evs = evs.concat(this.guitarPart(at, beat, voicing, s.comp, full ? e : Math.min(e, 0.3), fade, root, quality));
       } else {
@@ -546,9 +568,10 @@
         const lf = newVoice ? Math.min(1.0, 0.75 + 0.25 * i) : 1.0;
         for (const [b, length, note, loud] of song.phrases[s.tune + (Math.floor(i / 4) % 2 ? "2" : "")][i % 4]) {
           const t = at(b, 0.012 * (1 - st), 0.003);
-          tuneNotes.push([t, length * beat * 0.95, note]);
+          const nt = note + (s.shift || 0);           // (a key change carries the tune up with it)
+          tuneNotes.push([t, length * beat * 0.95, nt]);
           const up = s.leadInst === "voice" ? 12 : 0;      // she sings an octave up, where a soprano's voice floats
-          evs.push(ev(t, s.leadInst, note + up, length * beat * 0.95, (loud + r.uniform(-0.02, 0.02)) * lf, 0.12));
+          evs.push(ev(t, s.leadInst, nt + up, length * beat * 0.95, (loud + r.uniform(-0.02, 0.02)) * lf, 0.12));
         }
       }
       if (s.arp) {
@@ -566,13 +589,21 @@
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
       if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes, voicing));
+      if (s.kind === "build") {                       // a snare roll, 8ths then 16ths, climbing; a riser under the first bar
+        const steps = last ? 16 : 8;
+        for (let q = 0; q < steps; q++) evs.push(ev(at((q * 4) / steps, 0, 0.001), "snare", 60, 0.2, 0.3 + 0.6 * ((i + q / steps) / s.bars)));
+        if (i === 0 && this.band > 0 && D.weird) evs.push(ev(0, "shepard", 60, s.bars * 4 * beat, 0.8, 0));
+      }
+      const sweep = s.kind === "outro" && this.energy >= 0.45 ? 0.6 * (i + 1) / s.bars
+        : s.kind === "intro" && this.songsDone > 1 && this.energy >= 0.45 ? 0.6 * (1 - (i + 1) / s.bars)
+          : s.kind === "build" ? 0.55 * (i + 1) / s.bars : 0;
       let stutter = false;
       if (this.band > 0) {
         const b = this.ensemble(s, i, last, song, beat, swing, voicing, kicks, tuneNotes, fade); evs = evs.concat(b.events); stutter = b.stutter;
         if (this.lineup && this.lineup.roles.folder) for (const x of evs) if (x.inst === "bass") x.inst = "folder";
       }
       this.clockS += 4 * beat;
-      return { stutter, events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
+      return { stutter, sweep, events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
         texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
           wind: get(this.air, "wind", 0.0), waves: get(this.air, "waves", 0.0), tone: ms.tone, room: ms.room } };
     }

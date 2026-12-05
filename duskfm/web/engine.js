@@ -153,6 +153,7 @@
       mix.drums = this.crush(this.drumTone.run(mix.drums), lofi * 0.25);
       mix.pad = this.chorus.run(mix.pad, 0.3 + st * 0.5);
       if (sh > 0) for (const k of ["keys", "melo", "pad"]) mix[k] = this.widen(k, mix[k], (k === "pad" ? 0.5 : 0.8) * sh);
+      this.djSweep(mix, bar.sweep || 0, n);
       const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7 + 0.25 * sw, drums: 1.0 - st * 0.05, bass: 0.25 + 0.6 * sw };   // synthwave: the bass and drums drive   // a backing, driving: under the chords and the tune (it was the loudest thing, by 5-6 dB)
       const dry = stereo(n), send = stereo(n);
       for (const k of BUSES) {
@@ -199,6 +200,29 @@
       this.level = this.level + (want - this.level) * (want < this.level ? 0.5 : 0.12);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] *= ramp(start, this.level, i);
       return this.master.run(out, this.boost + 7 * sh);   // sheen: denser, like a finished record
+    }
+
+    /* The DJ's sweep between songs (and in a build): the music (keys, pads, melody: never drums or bass, so the
+       beat carries on) through a lowpass that closes as `to` rises (0 open .. 1 shut: about 16 kHz down to a few
+       hundred Hz), gliding from the last bar's setting to this one's in steps across the bar. */
+    djSweep(mix, to, n) {
+      const from = this.swept || 0;
+      this.swept = to;
+      if (from < 0.005 && to < 0.005) { this.sweepF = null; return; }
+      const cut = (v) => Math.max(200, 16000 * Math.pow(2, -6.5 * v));
+      if (!this.sweepF) this.sweepF = { keys: new Filter("low", cut(from)), pad: new Filter("low", cut(from)), melo: new Filter("low", cut(from)) };
+      const parts = 16, len = Math.ceil(n / parts);
+      for (const k of ["keys", "pad", "melo"]) {
+        const f = this.sweepF[k], out = [F(n), F(n)];
+        for (let q = 0; q < parts; q++) {
+          const a = q * len, b = Math.min(n, a + len);
+          if (a >= b) break;
+          f.set(Math.round(cut(from + (to - from) * ((q + 0.5) / parts)) / 10) * 10);   // (rounded: the designs are cached)
+          const y = f.run([mix[k][0].subarray(a, b), mix[k][1].subarray(a, b)]);
+          out[0].set(y[0], a); out[1].set(y[1], a);
+        }
+        mix[k] = out;
+      }
     }
 
     /* a section's last half-bar caught and repeated, faster and faster (16ths, then 32nds), into the next */

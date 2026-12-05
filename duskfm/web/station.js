@@ -30,6 +30,7 @@
       if (s.rain !== undefined && s.rain !== null) this.eng.rain = clamp(s.rain, 0, 1);
       if (s.boost !== undefined && s.boost !== null) this.eng.boost = clamp(s.boost, 0, 18);
       if (s.next) { c.skip = true; fresh = true; }
+      if (s.lift) { c.liftWanted = true; fresh = true; }         // the lift button: a build, then the drop (soon: so, fresh)
       return fresh;
     }
     bar() { return this.eng.renderBar(); }
@@ -40,5 +41,5 @@
     }
   }
   D.Station = Station;
-  D.VERSION = "1.8.0";
+  D.VERSION = "1.9.0";
 })(globalThis.DUSK = globalThis.DUSK || {});

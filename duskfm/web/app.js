@@ -269,6 +269,7 @@
   function preset(name) { [S.style, S.energy] = PRESETS[name]; send({ preset: name }); flush(); dials(); }
   function mood(m) { if ((m || null) === S.mood) return; S.mood = m || null; send({ mood: S.mood || "" }); flush(); dials(); }
   function next() { send({ next: true }); flush(); }
+  function lift() { send({ lift: true }); flush(); }       // a build, then the drop: from the bar after this one
 
   async function shareCode() {                        // the footer's universe: a link that tunes this station again
     const code = $("seed").dataset.code;
@@ -296,6 +297,7 @@
     }
     $("play").onclick = () => (playing ? pause() : start());
     $("next").onclick = next;
+    $("lift").onclick = lift;
     $("drift").onclick = () => { S.drift = !S.drift; send({ drift: S.drift }); dials(); };
     $("style").oninput = (e) => setStyle(Number(e.target.value));
     $("energy").oninput = (e) => setEnergy(Number(e.target.value));
@@ -310,6 +312,7 @@
         ms.setActionHandler("play", start);
         ms.setActionHandler("pause", pause);
         ms.setActionHandler("nexttrack", next);
+        try { ms.setActionHandler("previoustrack", lift); } catch (e) { /* not on every browser */ }   // the wheel's back button: lift
       } catch (e) { /* not every action is known everywhere */ }
     }
     // where it's installable (an https host that serves its service worker), it keeps itself for offline use

@@ -268,7 +268,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
           tuneOk = tuneOk && a.length > 0 && a.join() === z.join();
         }
       }
-      const tonic = s.mode === "major" ? comp.tonic : (comp.tonic + 9) % 12;
+      const tonic = ((s.mode === "major" ? comp.tonic : comp.tonic + 9) + (s.shift || 0)) % 12;   // (a key change moves it)
       const root = s.leadsTo !== null && i === s.bars - 1 ? s.leadsTo + 7 : tonic + s.prog[i % s.prog.length][0];
       const line = b.events.filter((e) => e.inst === "bass").sort((x, y) => x.t - y.t);
       line.forEach((e, n2) => {
@@ -695,6 +695,24 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`faster than real time, with room to spare (${x.toFixed(1)} times here)`, x > 3, x);
 }
 
+{
+  // a set, not separate songs: the next song in a related key, the beat and a filter sweep through the handover; the
+  // lift button: a two-bar build (a snare roll), then the lift
+  const st = new D.Station({ seed: 4, style: 0.9, energy: 0.7 }), kinds = [];
+  for (let b = 0; b < 16; b++) { if (b === 6) st.set({ lift: true }); st.bar(); kinds.push(st.state().section); }
+  const at = kinds.indexOf("build");
+  const c = new Composer({ seed: 9, style: 0.5, energy: 0.6 }), steps = new Set(); let lastSong = null, lastTonic = null, sweepOut = 0, drumsOut = 0, outros = 0;
+  for (let b = 0; b < 400; b++) {
+    const bar = c.nextBar();
+    if (c.song !== lastSong) { if (lastSong) steps.add(D.mod(c.tonic - lastTonic, 12)); lastSong = c.song; lastTonic = c.tonic; }
+    if (bar.section === "outro") { outros++; sweepOut += bar.sweep > 0; drumsOut += bar.events.some((e) => e.inst === "kick"); }
+  }
+  const quiet = new Composer({ seed: 9, style: 0.5, energy: 0.3 }); let quietSweep = 0;
+  for (let b = 0; b < 200; b++) quietSweep += quiet.nextBar().sweep > 0;
+  check(`a set: the next song a fourth, a fifth, a step or the same key away (${[...steps].join(", ")} semitones), the kick and a sweep through the outro at medium energy (none when it's calm); the lift button: two bars of build, then the lift`,
+    [...steps].every((d) => [0, 2, 4, 5, 7, 9].includes(d)) && steps.size >= 2 && sweepOut === outros && drumsOut === outros && outros > 0 && quietSweep === 0
+    && at >= 6 && at <= 8 && kinds[at + 1] === "build" && kinds[at + 2] === "lift", [kinds, [...steps], sweepOut, drumsOut, outros, quietSweep]);
+}
 {
   // the retro-futurists: only toward synthwave (none below style 0.6), and there, many of them
   const RETRO = new Set(["euclidpluck", "besselkeys", "chebyshev", "phaselead", "lissajous", "theremin", "folder", "computer", "chirptom", "shepard", "vocobreath", "breathchoir", "vocoded"]);

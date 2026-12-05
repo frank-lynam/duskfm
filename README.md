@@ -128,6 +128,17 @@ Alongside the band, always, are players that aren't instruments, built from idea
 Each song draws its line-up from them, and they come and go by section: a sparse intro, the harp and a driver in the
 grooves, the bed and the glass in a breakdown, everyone in the lift.
 
+## A set, not separate songs
+
+Songs hand over like a DJ set: the next comes in a related key (a fourth or a fifth away, the same, or a step up),
+led into from the outro's last chord; at medium energy and up the beat carries through the outro and the next
+intro while the music (not the drums or bass) closes down through a filter and opens back up. A third of the songs
+with a lift (where the tune has the room) lift it a whole step, and stay up.
+
+**Lift** (a button on the page, the "previous track" button on a phone's or a car's media controls, and in housefm):
+a two-bar build (a snare roll from 8ths into 16ths, a riser, the music closing down), then the lift drops on the
+downbeat. Press it again during the build for a bar more.
+
 ## Retro-future, toward synthwave
 
 Past the middle of the style dial, the 80s machines and the sci-fi join in, each built on a piece of maths or
