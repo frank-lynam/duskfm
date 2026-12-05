@@ -49,8 +49,14 @@
     const centre = Float64Array.from({ length: NB }, (_, b) => Math.sqrt(EDGES[b] * EDGES[b + 1]));
     // the air: each band's noise, filtered once per kind and family and reused from a random point (its shaping, the
     // flicker and the voice are fresh every time)
-    const bank = airBank(NB, EDGES), off = r.integers(0, AIR_LEN - n);
-    const air = bank.map((y, b) => (y && col[b].some((v) => v > -120) ? y.subarray(off, off + n) : null));
+    const bank = airBank(NB, EDGES), off = r.integers(0, Math.max(1, AIR_LEN - n));
+    const slice = (y) => {                            // longer than the bank (2 s): read it round in a loop
+      if (off + n <= AIR_LEN) return y.subarray(off, off + n);
+      const o = new Float64Array(n);
+      for (let i = 0; i < n; i++) o[i] = y[(off + i) % AIR_LEN];
+      return o;
+    };
+    const air = bank.map((y, b) => (y && col[b].some((v) => v > -120) ? slice(y) : null));
     const level = (u, b) => {
       const fc = centre[b];
       let db = -dark * Math.max(0, Math.log2(fc / 1200)) - 6 * (1 - strength) * Math.max(0, Math.log2(fc / 800));
