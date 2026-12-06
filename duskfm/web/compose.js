@@ -382,7 +382,7 @@
         const KEEP = new Set(["euclidpluck", "computer", "shepard"]), out = [], groups = new Map();
         for (const e of evs) {
           if (CHORDS.has(e.inst)) { const k = Math.round(e.t * 20); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
-          else if (LEAD.has(e.inst)) out.push({ ...e, inst: "chiplead" });
+          else if (LEAD.has(e.inst)) out.push({ ...e, inst: "chiplead", opt: { ...(e.opt || {}), voice: this.pickFor("chiplead", ["classic", "half", "thin"]) } });
           else if (e.inst === "bass" || e.inst === "folder") out.push({ ...e, inst: "chitri" });
           else if (DRUM[e.inst]) out.push({ ...e, inst: DRUM[e.inst] });
           else if (KEEP.has(e.inst)) out.push(e);
@@ -394,21 +394,36 @@
         }
         return { evs: out, stutter };
       }
-      if (f === "vapor") {
-        const out = [], NOT = new Set(["kick", "snare", "rim", "hat", "shaker", "heart", "crumple", "bubble", "chirptom", "clockwork", "bounce"]);
+      if (f === "vapor") {                           // each song its own mall: the chords, the tune's voice, the bass
+        const keys = this.pickFor("vaporkeys", ["besselkeys", "besselkeys", "choir", "strings"]), tune = this.pickFor("vaportune", ["reed", "reed", "panflute"]);
+        const near = (from, to, most) => (from !== undefined && from !== to && Math.abs(from - to) <= most ? from : undefined);   // slides only between near notes
+        const low = this.pickFor("vaporbass", ["bass", "fretless"]), out = [], NOT = new Set(["kick", "snare", "rim", "hat", "shaker", "heart", "crumple", "bubble", "chirptom", "clockwork", "bounce"]);
         for (const e of evs) {
           if (NOT.has(e.inst)) { out.push({ ...e, vel: e.vel * 0.75 }); continue; }
           const x = { ...e, note: e.note - 3 };
           if (x.opt && x.opt.chord) x.opt = { ...x.opt, chord: x.opt.chord.map((m) => m - 3) };
-          if (CHORDS.has(x.inst) && x.inst !== "chebyshev") x.inst = "besselkeys";
-          else if (x.inst === "lead" || x.inst === "eguitar") x.inst = "reed";
+          if (CHORDS.has(x.inst) && x.inst !== "chebyshev") x.inst = keys;
+          else if (x.inst === "lead" || x.inst === "eguitar") { x.inst = tune; if (tune === "panflute") { x.opt = { ...(x.opt || {}), from: near(this.slideFrom.tune, x.note, 2) }; this.slideFrom.tune = x.note; } }
+          else if (x.inst === "bass" && low === "fretless") { x.inst = low; x.opt = { ...(x.opt || {}), from: near(this.slideFrom.bass, x.note, 4) }; this.slideFrom.bass = x.note; }
           out.push(x);
         }
         return { evs: out, stutter: stutter || (full && i % 8 === 3) };   // chopped: a half-bar caught and repeated
       }
-      if (f === "dark") return { evs: evs.map((e) => (e.inst === "bass" ? { ...e, inst: "folder" } : e)), stutter };
+      if (f === "dark") {                            // the wavefolder or the chorused pick bass; the pads or the string machine
+        const low = this.pickFor("darkbass", ["folder", "folder", "pickbass"]), wash = this.pickFor("darkpad", ["pad", "strings"]);
+        return { evs: evs.map((e) => (e.inst === "bass" || e.inst === "folder" ? { ...e, inst: low } : e.inst === "pad" ? { ...e, inst: wash } : e)), stutter };
+      }
       if (f === "dub") return { evs: this.dubstep(evs, s, i, full, beat), stutter };
       return { evs, stutter };
+    }
+
+    /* A choice a flavour makes once a song (its voices), from the song's own randomness: songs of one flavour differ */
+    pickFor(key, choices) {
+      const song = this.song;
+      if (!song.picks) song.picks = { g: new D.Noise((Number(this.seed) ^ (this.songsDone * 104729 + 0x7a9e5)) >>> 0) };
+      if (!(key in song.picks)) song.picks[key] = choices[Math.floor(song.picks.g.random() * choices.length)];
+      if (!this.slideFrom) this.slideFrom = {};
+      return song.picks[key];
     }
 
     /* Dubstep's bar: half-time drums (the kick on the one, a huge snare on the three, skittering hats) and, in the drop
@@ -421,7 +436,9 @@
         const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 7919 + 0x5ca1ab1e)) >>> 0);
         const RIFFS = [[2, 2, 2, 2], [2, 2, 4, 4], [1, 2, 3, 6], [4, 4, 2, 2], [3, 3, 6, 6], [2, 4, 2, 6], [1, 1, 4, 8], [6, 3, 6, 4]];
         const riff = Array.from({ length: 4 }, () => RIFFS[Math.floor(g.random() * RIFFS.length)]);
-        song.dub = { riff, growlEvery: [2, 4, 4][Math.floor(g.random() * 3)], g };
+        const main = ["wobble", "wobble", "reese", "talker"][Math.floor(g.random() * 4)];   // the drop's bass, and the one it trades with
+        const trades = ["growl", "growl", "talker", "wobble", "reese"].filter((k) => k !== main), trade = trades[Math.floor(g.random() * trades.length)];
+        song.dub = { riff, growlEvery: [2, 4, 4][Math.floor(g.random() * 3)], g, main, trade, screech: g.random() < 0.5, laser: g.random() < 0.5 };
       }
       const D2 = song.dub, DROP = new Set(["kick", "snare", "rim", "hat", "shaker", "bass", "folder", "heart", "crumple", "bubble", "chirptom"]);
       const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
@@ -441,8 +458,10 @@
         for (let q = 0; q < 8; q++) out.push(ev(at(q / 2), "hat", 60, 0.1, q % 2 ? 0.5 : 0.35, 0));
         if (i % 4 === 3) for (let q = 0; q < 6; q++) out.push(ev(at(3 + q / 6), "hat", 60, 0.05, 0.25 + 0.05 * q, 0));   // a triplet roll
         const growlBar = (i + 1) % D2.growlEvery === 0;
-        const x = ev(0, growlBar ? "growl" : "wobble", root, 4 * beat * 0.98, 0.95, 0);
+        const x = ev(0, growlBar ? D2.trade : D2.main, root, 4 * beat * 0.98, 0.95, 0);
         x.opt = { beat, rates: D2.riff[i % 4] }; out.push(x);
+        if (D2.screech && i % 4 === 1) out.push(ev(at(3.5), "screech", root + 36, beat * 0.45, 0.85, 0.3));   // a scream answering the riff
+        if (D2.laser && i % 2 === 1) out.push(ev(at(D2.g.random() < 0.5 ? 1.5 : 3.75), "laser", root + 24, 0.4, 0.8, 0));
       } else {
         out.push(ev(at(2), "snare", 60, 0.3, s.kind === "intro" ? 0.4 : 0.6, 0));
         for (let q = 0; q < 4; q++) out.push(ev(at(q), "hat", 60, 0.1, 0.25, 0));
@@ -733,7 +752,8 @@
         if (want(0.9)) L.roles.bed = one(BEDS);
         if (want(0.7)) L.roles.harp = { pattern: one(["up", "updown", "skip", "chaos"]), oct: one([0, 12, 12]) };
         if (want(0.6)) L.roles.counter = one(["reed", "reed", "bell"]);
-        if (want(0.5)) L.roles.glass = true;
+        // chaos glass: a signature, so a rare one (about a song in seven at full band), never two songs running
+        if (!(this.lineup && this.lineup.roles.glass) && want(0.09)) L.roles.glass = true;
         if (want(0.6)) L.roles.kit = ["heart", "crumple", "bubble"].filter(() => g.random() < 0.65);
         if (want(0.45)) L.roles.driver = one(["clockwork", "breathseq"]);
         if (want(0.5)) L.roles.candy = ["bounce", "doppler", "stutter"].filter(() => g.random() < 0.6);
@@ -773,7 +793,7 @@
       const on = (role, kinds) => R[role] && kinds.includes(k) && (k === "lift" || i >= Math.min(L.entry[role], s.bars - 1));
       const chord = voicing.slice();
       if (on("bed", ["intro", "groove", "breakdown", "lift", "outro"])) put(0, R.bed, chord[0], 4 * beat, 0.9 * fade, 0, { chord });
-      if (on("glass", ["intro", "breakdown", "lift", "outro"]) && (k !== "intro" || i >= 2) && i % 2 === 0) put(T(0.5), "glass", chord[0], 8 * beat, 0.8 * fade, 0, { chord: chord.map((n) => n + 12) });
+      if (on("glass", ["breakdown", "lift", "outro"]) && i % 2 === 0) put(T(0.5), "glass", chord[0], 8 * beat, 0.8 * fade, 0, { chord: chord.map((n) => n + 12) });
       if (on("harp", ["groove", "lift"])) {
         const h = R.harp, up = chord.map((n) => n + h.oct), seq = h.pattern === "updown" ? up.concat(up.slice(1, -1).reverse()) : up;
         for (let q = 0; q < 8; q++) {

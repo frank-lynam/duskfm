@@ -120,7 +120,7 @@ Alongside the band, always, are players that aren't instruments, built from idea
 - a harp: a string plucked into the outline of a Julia set, in arpeggios;
 - counter-lines in the tune's gaps: a reed made of the Lorenz attractor, a bell whose overtones are powers of the
   golden ratio;
-- glass rain, its pings chosen by the logistic map at the edge of chaos;
+- glass rain, its pings chosen by the logistic map at the edge of chaos (a signature, so rare: about a song in seven, never two running);
 - sound objects over the drums: a heartbeat on the kick, crumpling on the backbeat, tuned bubbles for hats, clockwork
   and a sequencer of chopped breaths driving the bar, a bouncing ball for a fill, a chord flying past, and a stutter
   into the next section.
@@ -130,22 +130,30 @@ grooves, the bed and the glass in a breakdown, everyone in the lift.
 
 ## Past synthwave: chiptune, vaporwave, darkwave, dubstep
 
-Four presets change how the music is made, not only where the dials sit:
+Four presets change how the music is made, not only where the dials sit. Each song of a flavour picks its own
+voices, so a flavour isn't one sound:
 
 - **chiptune**: the 8-bit console. Pulse-wave leads; chords played as one 32nd-note arpeggio each (the console had
   a voice for each part, not each note); a 4-bit stepped triangle for the bass; drums from a 15-bit linear-feedback
   shift register (its long mode for the snare, its short metallic mode for the hats); about 130 BPM; dry, and
-  crushed to a few bits at half the sample rate.
-- **vaporwave**: slowed (about 0.78 of the tempo) and pitched down three semitones, the chords on FM keys, the tune
-  on the Lorenz reed (its saxophone), soft drums, a huge reverb, the highs muffled, the tape warbling, a half-bar
+  crushed to a few bits at half the sample rate. A song's lead is the classic (25% narrowing to 12.5%), a hollow
+  50% square, or a thin 12.5% with a stepped, hand-written vibrato.
+- **vaporwave**: slowed (about 0.78 of the tempo) and pitched down three semitones, the chords on FM keys, an 80s
+  machine choir ("aah": saws through three vowel formants) or a string machine (saws through a three-delay ensemble
+  chorus), the tune on the Lorenz reed (its saxophone) or a pan flute (a breathy near-sine with a chiff), the bass
+  sometimes a fretless that "mwah"s and slides between near notes, soft drums, a huge reverb, the highs muffled, the tape warbling, a half-bar
   chopped and repeated now and then.
 - **darkwave**: minor, with the Phrygian flat second (i bII i bVII), faster, the wavefolder bass driving through
-  distortion, everything pushed harder.
+  distortion, or a chorused pick bass (the post-punk one); the pads sometimes the string machine; everything pushed
+  harder.
 - **dubstep**: 140 BPM in half-time (a boom of a kick on the one, a fat snare on the three, skittering hats); the
   drops land with an impact and clear the room, leaving the drums, a chord stab and the tune, set back, over the
   bass, which is the riff: the wobble (detuned saws a side and a square under them, through a resonant filter swept
   by an LFO locked to the tempo, its rate changing beat by beat: 8ths, 16ths, triplets; folded and clipped, over a
-  clean sub) traded with the growl (FM, its sidebands Bessel's, through a vowel filter morphing o to ee). Everything
+  clean sub), the reese (three saws a hair apart, phasing, filtered at half the rate: it rolls) or the talker (a buzz
+  through two vowel formants, opening from "oo" to a new vowel each cycle), traded with the growl or another of them
+  (the growl: FM, its sidebands Bessel's, through a vowel filter morphing o to ee). Some songs add a screech (FM,
+  bending down into a ring) answering the riff, and lasers (a sine falling three octaves). Everything
   ducks hard under the kick. A pure sub outside the drops. Lift builds into a drop.
 
 Any other preset goes back to plain duskfm; the dials still move within a flavour.

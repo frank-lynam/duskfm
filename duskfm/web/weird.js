@@ -214,7 +214,9 @@
     for (let s = 0; s < 16; s++) {
       const f = tones[(s * 3) % tones.length] * 2, i0 = Math.trunc(s * step * SR), m = Math.trunc(step * SR * 1.6), seg = chop(seed * 4 + (s % 4), m);
       const rr = Math.exp((-Math.PI * 60) / SR), y = D.lfilter([1 - rr], [1, -2 * rr * Math.cos((TAU * f) / SR), rr * rr], seg), pan = Math.sin(s * 0.9) * 0.6, a = SEQ[s];
-      for (let i = 0; i < m && i0 + i < n; i++) { const g = a * Math.min(1, i / (0.004 * SR)) * Math.exp(-i / SR / (step * 0.45)), v = (y[i] * 6 + seg[i] * 0.4) * g; L[i0 + i] += v * (1 - pan); R[i0 + i] += v * (1 + pan); }
+      // (the chop can come back a sample short of m: dur m / SR, truncated again in make; past its end was NaN, and a
+      // NaN in the effects silenced the station for good)
+      for (let i = 0; i < seg.length && i0 + i < n; i++) { const g = a * Math.min(1, i / (0.004 * SR)) * Math.exp(-i / SR / (step * 0.45)), v = (y[i] * 6 + seg[i] * 0.4) * g; L[i0 + i] += v * (1 - pan); R[i0 + i] += v * (1 + pan); }
     }
     return [L, R];
   }
@@ -361,12 +363,14 @@
   // ---- chiptune: the 8-bit console's voices (pulse waves of a few duty cycles, a 4-bit triangle, shift-register noise)
   const pulse = (ph, duty) => ((ph % 1) < duty ? 1 : -1);
   // the lead: a 25% pulse, narrowing to 12.5% as it rings, stepped in volume like the hardware's 4-bit envelope
-  function chipLead(f, dur) {
+  // (a song picks its lead's voice: "half", a 50% square, hollow; "thin", 12.5% all through, with the delayed
+  // vibrato the composers wrote in by hand, a step of pitch at a time)
+  function chipLead(f, dur, voice) {
     const n = Math.trunc((dur + 0.1) * SR), hold = Math.trunc(dur * SR), y = F(n); let ph = 0;
     for (let i = 0; i < n; i++) {
-      const t = i / SR; ph += f / SR;
+      const t = i / SR, vib = voice === "thin" && t > 0.15 ? Math.pow(2, (Math.round(Math.sin(TAU * 6 * t) * 2) * 0.2) / 12) : 1; ph += (f * vib) / SR;
       const vol = Math.round(15 * env(i, hold, 0.002, 0.05) * (0.8 + 0.2 * Math.exp(-t * 3))) / 15;
-      y[i] = pulse(ph, t < 0.08 ? 0.25 : 0.125) * vol;
+      y[i] = pulse(ph, voice === "half" ? 0.5 : voice === "thin" ? 0.125 : t < 0.08 ? 0.25 : 0.125) * vol;
     }
     return mono2(y);
   }
@@ -480,11 +484,121 @@
     return mono2(y);
   }
 
+  // ---- more of the drop, so songs differ: the reese (three saws a hair apart, phasing, darkly filtered at half the
+  // wobble's rate: it rolls rather than wubs), the talker (a buzz through two vowel formants, opening from "oo" to a
+  // new vowel each LFO cycle: "wow, wah, wee"), the screech (FM, high, bending down into a ring), the laser (a sine
+  // falling three octaves)
+  function reese(f, dur, beat, rates) {
+    const n = Math.trunc((dur + 0.05) * SR), L = F(n), R = F(n), fl = svf(), fr = svf(); let a = 0, b = 0, c = 0, lfo = 0, sp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, k = Math.min(3, Math.floor(t / beat)); lfo += (rates[k] / beat / 2) / SR;
+      a = (a + (f * 1.009) / SR) % 1; b = (b + (f * 0.991) / SR) % 1; c = (c + (f * 1.0025) / SR) % 1; sp += (TAU * f * 0.5) / SR;
+      const l = 0.5 - 0.5 * Math.cos(TAU * lfo), fc = 160 + 1500 * l * l;
+      const [lo] = fl((2 * a - 1) + 0.7 * (2 * c - 1), fc, 0.32), [ro] = fr((2 * b - 1) + 0.7 * (2 * c - 1), fc, 0.32);
+      const sub = Math.sin(sp) * 0.8, e = Math.min(1, i / (0.004 * SR)) * Math.min(1, (n - i) / (0.01 * SR));
+      L[i] = (Math.tanh(lo * 2.2) * 0.8 + sub) * e; R[i] = (Math.tanh(ro * 2.2) * 0.8 + sub) * e;
+    }
+    return [L, R];
+  }
+  const VOWELS = { oo: [325, 700], oh: [450, 800], ah: [800, 1150], eh: [530, 1850], ee: [300, 2300] }, OPEN = ["ah", "ee", "oh", "eh", "ah", "ee"];
+  function talker(f, dur, beat, rates, seed) {
+    const n = Math.trunc((dur + 0.05) * SR), L = F(n), R = F(n), a1 = svf(), a2 = svf(), b1 = svf(), b2 = svf(); let p1 = 0, p2 = 0, lfo = 0, sp = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, k = Math.min(3, Math.floor(t / beat)); lfo += (rates[k] / beat) / SR;
+      const v = VOWELS[OPEN[(Math.floor(lfo) + seed) % OPEN.length]], m = Math.sin(Math.PI * (lfo % 1)) ** 2, oo = VOWELS.oo;
+      const F1 = oo[0] + (v[0] - oo[0]) * m, F2 = oo[1] + (v[1] - oo[1]) * m;
+      p1 = (p1 + (f * 1.004) / SR) % 1; p2 = (p2 + (f * 0.996) / SR) % 1; sp += (TAU * f * 0.5) / SR;
+      const xl = 2 * p1 - 1 + (p2 < 0.5 ? 0.5 : -0.5), xr = 2 * p2 - 1 + (p1 < 0.5 ? 0.5 : -0.5);
+      const [, l1] = a1(xl, F1, 0.14), [, l2] = a2(xl, F2, 0.14), [, r1] = b1(xr, F1 * 1.02, 0.14), [, r2] = b2(xr, F2 * 0.98, 0.14);
+      const sub = 0.75 * Math.sin(sp), e = Math.min(1, i / (0.003 * SR)) * Math.min(1, (n - i) / (0.01 * SR));
+      L[i] = (Math.tanh((l1 + 0.8 * l2) * 2.6) + sub) * e; R[i] = (Math.tanh((r1 + 0.8 * r2) * 2.6) + sub) * e;
+    }
+    return [L, R];
+  }
+  function screech(f, dur) {
+    const n = Math.trunc((dur + 0.12) * SR), hold = Math.trunc(dur * SR), y = F(n), bp = svf(); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, fr = f * (1 + 0.5 * Math.exp(-t * 14)); ph += (TAU * fr) / SR;
+      const x = Math.sin(ph + (2.5 + 1.5 * Math.sin(TAU * 7 * t)) * Math.sin(ph * 1.5)) * Math.sin(ph * 0.707 + 0.3);
+      const [, b] = bp(x, 2400, 0.5); y[i] = Math.tanh((b * 1.5 + x * 0.4) * 2) * env(i, hold, 0.004, 0.06);
+    }
+    return mono2(y);
+  }
+  function laser(f, seed) {
+    const n = Math.trunc(0.4 * SR), L = F(n), R = F(n), side = seed % 2 ? 1 : -1; let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR, fr = f * (1 + 7 * Math.exp(-t * 12)); ph += (TAU * fr) / SR; const v = Math.sin(ph + 1.2 * Math.sin(ph * 2)) * Math.exp(-t * 7) * Math.min(1, t / 0.002), p = side * (1 - 2 * t / 0.4); L[i] = v * (1 - 0.7 * p); R[i] = v * (1 + 0.7 * p); }
+    return [L, R];
+  }
+
+  // ---- vaporwave's mall and darkwave's cold room: the choir (the 80s machine's "aah": saws through three vowel
+  // formants, slow in), the string machine (saws an octave apart through the ensemble: three delays swayed by a slow
+  // and a fast LFO, 120 degrees apart), the pan flute (a near-sine, breath round the note, a chiff, late vibrato),
+  // the fretless (a sine that "mwah"s: its harmonics swell after the attack, sliding in from the last note), and the
+  // pick bass (a bright plucked saw, high in the mix, chorused wide: the post-punk bass)
+  function choir(f, dur) {
+    const n = Math.trunc((dur + 0.8) * SR), hold = Math.trunc(dur * SR), L = F(n), R = F(n), dets = [0.994, 1, 1.006], ph = F(6);
+    const FC = [730, 1090, 2440, 730 * 1.01, 1090 * 1.01, 2440 * 1.01], Q = [0.09, 0.1, 0.12, 0.09, 0.1, 0.12], G = [1, 1, 0.5, 1, 1, 0.5];
+    const K = FC.map((fc) => 2 * Math.sin((Math.PI * fc) / SR)), lo = F(6), bd = F(6);
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, vib = 1 + 0.004 * Math.sin(TAU * 5.2 * t) * Math.min(1, t / 0.8); let xl = 0, xr = 0;
+      for (let j = 0; j < 3; j++) { ph[j] = (ph[j] + (f * dets[j] * vib) / SR) % 1; ph[j + 3] = (ph[j + 3] + (f * dets[2 - j] * 1.0015 * vib) / SR) % 1; xl += 2 * ph[j] - 1; xr += 2 * ph[j + 3] - 1; }
+      let l = 0, r = 0;
+      for (let k = 0; k < 6; k++) { const x = k < 3 ? xl : xr, hi = x - lo[k] - Q[k] * bd[k]; bd[k] += K[k] * hi; lo[k] += K[k] * bd[k]; if (k < 3) l += bd[k] * G[k]; else r += bd[k] * G[k]; }
+      const e = env(i, hold, 0.45, 0.5); L[i] = l * e; R[i] = r * e;
+    }
+    return [L, R];
+  }
+  function strings(f, dur) {
+    const n = Math.trunc((dur + 0.6) * SR), hold = Math.trunc(dur * SR), x = F(n); let a = 0, b = 0;
+    for (let i = 0; i < n; i++) { a = (a + f / SR) % 1; b = (b + (f * 2.003) / SR) % 1; x[i] = ((2 * a - 1) + 0.6 * (2 * b - 1)) * env(i, hold, 0.18, 0.4); }
+    const y = D.synth.lowpass(x, 3200), L = F(n), R = F(n), dl = F(3);
+    for (let i = 0; i < n; i++) {
+      const t = i / SR; let l = 0, r = 0;
+      if (i % 8 === 0) for (let k = 0; k < 3; k++) dl[k] = (0.008 + 0.0025 * Math.sin(TAU * 0.6 * t + (k * TAU) / 3) + 0.0004 * Math.sin(TAU * 6 * t + (k * TAU) / 3)) * SR;   // (the sway is slow: every 8 samples is plenty)
+      for (let k = 0; k < 3; k++) {
+        const j = i - dl[k], j0 = Math.floor(j), fr = j - j0;
+        const v = j0 >= 0 && j0 + 1 < n ? y[j0] * (1 - fr) + y[j0 + 1] * fr : 0;
+        if (k === 0) l += v; else if (k === 1) r += v; else { l += 0.5 * v; r += 0.5 * v; }
+      }
+      L[i] = l; R[i] = r;
+    }
+    return [L, R];
+  }
+  function panflute(f, dur, from, seed) {
+    const n = Math.trunc((dur + 0.3) * SR), hold = Math.trunc(dur * SR), y = F(n), r = new D.Noise(seed), bp = svf(), ch = svf(); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, fr = (f + ((from || f) - f) * Math.exp(-t * 25)) * (1 + 0.007 * Math.sin(TAU * 5 * t) * Math.min(1, Math.max(0, t - 0.25) / 0.4)); ph += (TAU * fr) / SR;
+      const nz = r.random() * 2 - 1, [, breath] = bp(nz, fr, 0.25), [, chiff] = ch(nz, fr * 3, 0.6);
+      y[i] = (Math.sin(ph) + 0.1 * Math.sin(2 * ph) + 0.35 * breath + 0.8 * chiff * Math.exp(-t * 40)) * env(i, hold, 0.06, 0.18);
+    }
+    return mono2(y);
+  }
+  function fretless(f, dur, from) {
+    const n = Math.trunc((dur + 0.15) * SR), hold = Math.trunc(dur * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, fr = f + ((from || f) - f) * Math.exp(-t * 18), mwah = Math.min(1, t / 0.07) * Math.exp(-t * 3.5); ph += (TAU * fr) / SR;
+      y[i] = Math.tanh(Math.sin(ph) + (0.15 + 0.5 * mwah) * Math.sin(2 * ph) + 0.3 * mwah * Math.sin(3 * ph) + 0.1 * mwah * Math.sin(4 * ph)) * env(i, hold, 0.008, 0.06);
+    }
+    return mono2(y);
+  }
+  function pickbass(f, dur, seed) {
+    const n = Math.trunc((dur + 0.15) * SR), hold = Math.trunc(dur * SR), x = F(n), r = new D.Noise(seed), lp = svf(); let a = 0, b = 0;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR; a = (a + f / SR) % 1; b = (b + (f * 1.004) / SR) % 1;
+      const [lo] = lp((2 * a - 1) + 0.5 * (2 * b - 1) + (r.random() * 2 - 1) * Math.exp(-t * 400), 700 + 3800 * Math.exp(-t * 7), 0.5);
+      x[i] = Math.tanh(lo * 1.6) * env(i, hold, 0.002, 0.05);
+    }
+    const L = F(n), R = F(n);
+    for (let i = 0; i < n; i++) { const d = Math.trunc((0.007 + 0.003 * Math.sin((TAU * 0.8 * i) / SR)) * SR), w = i >= d ? x[i - d] : 0; L[i] = x[i] + 0.6 * w; R[i] = x[i] - 0.6 * w; }
+    return [L, R];
+  }
+
   const LEVEL = { breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
     harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16,
     besselkeys: 0.14, chebyshev: 0.1, euclidpluck: 0.2, phaselead: 0.18, lissajous: 0.17, theremin: 0.16, folder: 0.5, computer: 0.12,
     chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2,
-    chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.5, growl: 0.45, dubsub: 0.6, dubkick: 0.62, dubsnare: 0.42, impact: 0.55 };
+    chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.5, growl: 0.45, dubsub: 0.6, dubkick: 0.62, dubsnare: 0.42, impact: 0.55,
+    reese: 0.5, talker: 0.45, screech: 0.15, laser: 0.13, choir: 0.12, strings: 0.11, panflute: 0.17, fretless: 0.45, pickbass: 0.36 };
   const BEDS = ["breathorgan", "mandelbrot", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "whisper"];
   function render(kind, note, dur, vel, opt = {}) {
     const seed = opt.seed ?? 1, chord = opt.chord || [note];
@@ -514,7 +628,7 @@
     else if (kind === "vocobreath") out = vocoBreath(chord, opt.beat || 0.6, seed);
     else if (kind === "breathchoir") out = breathChoir(chord, dur, seed);
     else if (kind === "vocoded") out = vocoded(opt.kind || "breath", note, dur, opt);
-    else if (kind === "chiplead") out = chipLead(hz(note), dur);
+    else if (kind === "chiplead") out = chipLead(hz(note), dur, opt.voice);
     else if (kind === "chiparp") out = chipArp(chord, dur, opt.beat || 0.5);
     else if (kind === "chitri") out = chipTri(hz(note), dur);
     else if (kind === "chinoise") out = chipNoise("snare", seed);
@@ -526,6 +640,15 @@
     else if (kind === "dubkick") out = dubKick(seed);
     else if (kind === "dubsnare") out = dubSnare(seed);
     else if (kind === "impact") out = impact(seed);
+    else if (kind === "reese") out = reese(hz(note), dur, opt.beat || 0.43, opt.rates || [1, 1, 2, 2]);
+    else if (kind === "talker") out = talker(hz(note), dur, opt.beat || 0.43, opt.rates || [1, 2, 1, 2], seed % 6);
+    else if (kind === "screech") out = screech(hz(note), dur);
+    else if (kind === "laser") out = laser(hz(note), seed);
+    else if (kind === "choir") out = choir(hz(note), dur);
+    else if (kind === "strings") out = strings(hz(note), dur);
+    else if (kind === "panflute") out = panflute(hz(note), dur, opt.from && hz(opt.from), seed);
+    else if (kind === "fretless") out = fretless(hz(note), dur, opt.from && hz(opt.from));
+    else if (kind === "pickbass") out = pickbass(hz(note), dur, seed);
     else return [F(1), F(1)];
     return scale2(out, vel * LEVEL[kind]);
   }

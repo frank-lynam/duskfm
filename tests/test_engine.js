@@ -704,11 +704,39 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     synth.render = real; return { got, tempo, ok, label: st.state().label }; };
   const chip = insts("chiptune"), vapor = insts("vaporwave"), dark = insts("darkwave"), dub = insts("dubstep");
   const CHIP = new Set(["chiplead", "chiparp", "chitri", "chinoise", "chihat", "chikick", "euclidpluck", "computer", "shepard"]);
-  check(`flavours: chiptune all console voices (${Math.round(chip.tempo)} BPM), vaporwave slowed (${Math.round(vapor.tempo)}), darkwave's wavefolder bass (${Math.round(dark.tempo)}), dubstep's wobble and growl at ${Math.round(dub.tempo)}; all clean and named`,
-    [...chip.got].every((k) => CHIP.has(k)) && chip.got.has("chiparp") && chip.tempo > 120 && vapor.tempo < 85 && dark.got.has("folder")
-    && dub.got.has("wobble") && dub.got.has("growl") && dub.tempo >= 138 && dub.tempo <= 142
+  check(`flavours: chiptune all console voices (${Math.round(chip.tempo)} BPM), vaporwave slowed (${Math.round(vapor.tempo)}), darkwave's own bass (${Math.round(dark.tempo)}), dubstep's drop basses traded at ${Math.round(dub.tempo)}; all clean and named`,
+    [...chip.got].every((k) => CHIP.has(k)) && chip.got.has("chiparp") && chip.tempo > 120 && vapor.tempo < 85 && (dark.got.has("folder") || dark.got.has("pickbass"))
+    && ["wobble", "growl", "reese", "talker"].filter((k) => dub.got.has(k)).length >= 2 && dub.tempo >= 138 && dub.tempo <= 142
     && [chip, vapor, dark, dub].every((x) => x.ok) && chip.label.startsWith("chiptune") && dub.label.startsWith("dubstep"),
     [[...chip.got], chip.tempo, vapor.tempo, [...dark.got].includes("folder"), [...dub.got], dub.tempo]);
+}
+{
+  // each flavour's songs pick their own voices, so a flavour isn't one sound: across songs, dubstep's drop has more
+  // basses than the wobble and growl (a reese, a talker; a screech, lasers), vaporwave more than its keys and reed (a
+  // choir, a string machine, a pan flute, a fretless), darkwave a pick bass and strings, chiptune three leads
+  const voices = (flavour, style, energy) => { const got = new Set(); for (let seed = 1; seed <= 8; seed++) { const c = new D.Composer({ seed, flavour, style, energy });
+    for (let b = 0; b < 120; b++) for (const e of c.nextBar().events) got.add(e.inst + (e.opt && e.opt.voice ? ":" + e.opt.voice : "")); } return got; };
+  const dub = voices("dub", 1, 0.9), vap = voices("vapor", 0.45, 0.35), dk = voices("dark", 1, 0.95), ch = voices("chip", 0.9, 0.8);
+  const has = (set, ks) => ks.filter((k) => set.has(k));
+  check(`flavours vary song to song: dubstep ${has(dub, ["wobble", "growl", "reese", "talker", "screech", "laser"]).join(", ")}; vaporwave ${has(vap, ["besselkeys", "choir", "strings", "reed", "panflute", "fretless"]).join(", ")}; darkwave ${has(dk, ["folder", "pickbass", "strings"]).join(", ")}; chiptune ${[...ch].filter((k) => k.startsWith("chiplead")).length} leads`,
+    has(dub, ["wobble", "growl", "reese", "talker", "screech", "laser"]).length >= 5 && has(vap, ["besselkeys", "choir", "strings", "reed", "panflute", "fretless"]).length >= 5
+    && has(dk, ["folder", "pickbass", "strings"]).length === 3 && [...ch].filter((k) => k.startsWith("chiplead")).length === 3, [[...dub], [...vap], [...dk], [...ch]]);
+}
+{
+  // the breath sequencer at any tempo: its chops can come back a sample short, and reading past one was a NaN that
+  // silenced the station for good (seed 2's vaporwave, bar 34)
+  let bad = [];
+  for (let k = 0; k < 60; k++) { const beat = 0.42 + k * 0.0123, [L, R] = D.weird.render("breathseq", 54, 4 * beat, 0.85, { seed: 889588 + k, chord: [54, 58, 61, 63], beat });
+    if (!L.every(Number.isFinite) || !R.every(Number.isFinite)) bad.push(beat.toFixed(4)); }
+  const [L] = D.weird.render("breathseq", 54, 3.409, 0.85, { seed: 889588, chord: [54, 58, 61, 63], beat: 0.8522727272727272 });
+  check(`the breath sequencer is finite at every tempo (${bad.length} bad of 60, and the one that silenced vaporwave)`, !bad.length && L.every(Number.isFinite), bad);
+}
+{
+  // the chaos glass is a signature, not a staple: in about a song in seven at full band, never two songs running
+  let songs = 0, glassy = 0, twice = 0;
+  for (let seed = 1; seed <= 12; seed++) { const c = new D.Composer({ seed, style: 0.5, energy: 0.6, band: 1 }); let last = null, prev = false;
+    for (let b = 0; b < 400; b++) { c.nextBar(); if (c.lineup && c.lineup !== last) { last = c.lineup; songs++; const g = !!c.lineup.roles.glass; glassy += g; twice += g && prev; prev = g; } } }
+  check(`the chaos glass is rare: ${glassy} of ${songs} songs, never two running`, songs >= 30 && glassy >= 1 && glassy / songs < 0.22 && twice === 0, [glassy, songs, twice]);
 }
 {
   // a set, not separate songs: the next song in a related key, the beat and a filter sweep through the handover; the
