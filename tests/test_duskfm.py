@@ -74,7 +74,7 @@ check("the page shows how fast it renders (times real time, and how far ahead)",
 body = html.split("<body>")[1]
 check("the page leads with the stations (tiles that tune and play), the dials folded into a details section that says where they sit",
       body.index('class="stations"') < body.index('aria-label="Now playing"') < body.index('<details class="card tune"')
-      and 'id="tunevals"' in body and body.index('<details class="card tune"') < body.index('id="style"') and "preset(k); if (!playing) start();" in html)
+      and 'id="tunevals"' in body and "min-width: 0" in html and body.index('<details class="card tune"') < body.index('id="style"') and "preset(k); if (!playing) start();" in html)
 check("the breath dial: on the page, and the station starts at its default (none); no band dial (the ensemble always plays)",
       'id="breath"' in html and st.breath == info()["default_breath"] == 0 and 'id="ensemble"' not in html and "default_band" not in info())
 sh.close()

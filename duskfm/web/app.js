@@ -287,7 +287,7 @@
     $("rain").value = S.rain; $("rainv").textContent = S.rain ? Math.round(S.rain * 100) + "%" : "off";
     $("boost").value = S.boost; $("boostv").textContent = S.boost ? "+" + S.boost + " dB" : "off";
     const fl = S.flavour && Object.keys(FLAVOURS).find((k) => FLAVOURS[k] === S.flavour);
-    $("tunevals").textContent = [fl ? PRESET_NAMES[fl] : styleName(S.style, S.energy), $("energyname").textContent + " energy", $("sheenname").textContent,
+    $("tunevals").textContent = [fl ? PRESET_NAMES[fl] : styleName(S.style, S.energy), (S.energy < 0.12 ? "no drums" : $("energyname").textContent + " energy"), $("sheenname").textContent,
       S.breath >= 0.03 ? $("breathname").textContent : "", S.rain ? "rain " + $("rainv").textContent : "", S.boost ? "boost " + $("boostv").textContent : ""]
       .filter(Boolean).join(" · ");
     for (const b of $("presets").children) {

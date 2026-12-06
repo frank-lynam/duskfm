@@ -90,7 +90,8 @@
   }
   details.tune > summary::-webkit-details-marker { display: none; }
   details.tune > summary .what { font-weight: 600; }
-  details.tune > summary .vals { color: var(--dim); font-size: 13px; flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  details.tune > summary .vals { color: var(--dim); font-size: 13px; flex: 1; min-width: 0; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  main > * { min-width: 0; }                       /* (a grid item grows to its longest line otherwise: the page widened as the dials moved) */
   details.tune > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--dim); border-bottom: 2px solid var(--dim); transform: rotate(45deg); transition: transform .2s; margin: -4px 4px 0; }
   details.tune[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
   details.tune .inner { padding: 4px 16px 16px; display: grid; gap: 4px; }
