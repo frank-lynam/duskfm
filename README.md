@@ -49,6 +49,10 @@ no connection, nothing to install. `duskfm --page duskfm.html` writes it; copy i
 Python, or to a phone, and open it in a browser. It makes the music right there, offline, as long as you like:
 the same songs, dials, presets, seasons, rain and boost, with lock-screen controls on a phone.
 
+The page leads with the stations: a tile for each preset, in its own colours, the one on air lit; a tap tunes in
+and plays. The seasons sit under them, then what's playing (naming the voices actually heard), and the dials fold
+away under **Tune it**, whose line says where they sit (it stays open or shut as you left it).
+
 For a phone, `duskfm --app site/` writes the player as an installable web app (the page, a service worker, a
 manifest and icons drawn on the spot). Put the folder on any https host and open it once: the phone keeps it, can
 add it to its home screen, and plays it with no signal, in the car or on a plane.

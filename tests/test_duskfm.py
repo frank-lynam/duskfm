@@ -71,6 +71,10 @@ sh.set(sheen=0.4)
 check("sheen: polished from the start, and a dial like the others; it starts halfway unless told",
       sh_bar != first[0] and sh.sheen == 0.4 and 'id="sheen"' in html and st.sheen == 0.5 == info()["default_sheen"])
 check("the page shows how fast it renders (times real time, and how far ahead)", 'id="perf"' in html and "real time" in html)
+body = html.split("<body>")[1]
+check("the page leads with the stations (tiles that tune and play), the dials folded into a details section that says where they sit",
+      body.index('class="stations"') < body.index('aria-label="Now playing"') < body.index('<details class="card tune"')
+      and 'id="tunevals"' in body and body.index('<details class="card tune"') < body.index('id="style"') and "preset(k); if (!playing) start();" in html)
 check("the breath dial: on the page, and the station starts at its default (none); no band dial (the ensemble always plays)",
       'id="breath"' in html and st.breath == info()["default_breath"] == 0 and 'id="ensemble"' not in html and "default_band" not in info())
 sh.close()

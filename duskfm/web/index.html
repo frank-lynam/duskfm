@@ -61,7 +61,42 @@
   #perf.tight { color: #ffd38a; } #perf.behind { color: #ffb4b4; }
   #err { color: #ffb4b4; font-size: 14px; display: none; }
   .keys { color: var(--dim); font-size: 12px; }
-  @media (max-width: 420px) { .two { grid-template-columns: 1fr; } #play { width: 72px; height: 72px; } }
+  /* the stations: one tap tunes (and plays); each tile in its own colours, the one on air lit and breathing */
+  .stations { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .station {
+    position: relative; overflow: hidden; text-align: left; cursor: pointer; touch-action: manipulation;
+    min-height: 74px; padding: 12px 14px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--a) 35%, transparent);
+    color: #fff; font: inherit; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px;
+    background: radial-gradient(120% 140% at 100% 0%, color-mix(in srgb, var(--a) 55%, transparent) 0%, transparent 60%),
+                radial-gradient(120% 140% at 0% 100%, color-mix(in srgb, var(--b) 45%, transparent) 0%, transparent 65%), var(--c);
+    transition: transform .12s, box-shadow .25s, border-color .25s;
+  }
+  .station:active { transform: scale(0.97); }
+  .station .n { font-size: 17px; font-weight: 650; letter-spacing: 0.01em; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
+  .station .t { font-size: 12px; opacity: .78; }
+  .station[aria-pressed="true"] { border-color: var(--a); box-shadow: 0 0 0 2px var(--a), 0 8px 28px color-mix(in srgb, var(--a) 35%, transparent); }
+  .station[aria-pressed="true"]::after {
+    content: ""; position: absolute; top: 12px; right: 12px; width: 9px; height: 9px; border-radius: 50%;
+    background: var(--a); box-shadow: 0 0 10px var(--a); animation: onair 1.6s ease-in-out infinite;
+  }
+  @keyframes onair { 50% { opacity: .35; transform: scale(.8); } }
+  @media (prefers-reduced-motion: reduce) { .station[aria-pressed="true"]::after { animation: none; } }
+  .seasons { margin-top: 12px; }
+  .seasons .chip { padding: 6px 12px; font-size: 13px; }
+  /* the dials, folded away: the summary line says where they sit */
+  details.tune { padding: 0; }
+  details.tune > summary {
+    list-style: none; cursor: pointer; padding: 14px 16px; display: flex; align-items: center; gap: 10px; touch-action: manipulation;
+  }
+  details.tune > summary::-webkit-details-marker { display: none; }
+  details.tune > summary .what { font-weight: 600; }
+  details.tune > summary .vals { color: var(--dim); font-size: 13px; flex: 1; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  details.tune > summary::after { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--dim); border-bottom: 2px solid var(--dim); transform: rotate(45deg); transition: transform .2s; margin: -4px 4px 0; }
+  details.tune[open] > summary::after { transform: rotate(-135deg); margin-top: 4px; }
+  details.tune .inner { padding: 4px 16px 16px; display: grid; gap: 4px; }
+  details.tune .split { border-top: 1px solid var(--line); margin: 6px 0 12px; }
+  @media (min-width: 480px) { .stations { grid-template-columns: repeat(3, 1fr); } }
+  @media (max-width: 420px) { #play { width: 72px; height: 72px; } }
   @media (hover: none) { .keys { display: none; } }
 </style>
 </head>
@@ -69,11 +104,16 @@
 <main>
   <header><div><h1>duskfm</h1><div class="sub">music from the other side</div></div><span class="ver" id="ver"></span></header>
 
+  <section aria-label="Stations">
+    <div class="stations" id="presets"></div>
+    <div class="row seasons" id="moods" aria-label="Season"></div>
+  </section>
+
   <section class="card" aria-label="Now playing">
     <div class="now">
       <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playicon" d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg></button>
       <div>
-        <div class="label" id="label">press play</div>
+        <div class="label" id="label">tap a station, or play</div>
         <div class="band" id="band">from the other side</div>
         <div class="meta"><span class="pill" id="section">—</span><span class="pill" id="tempo">—</span></div>
       </div>
@@ -87,25 +127,23 @@
     <div id="err" role="alert"></div>
   </section>
 
-  <section class="card" aria-label="The dials">
-    <div class="dial"><div class="ends"><span>lo-fi</span><b id="stylename"></b><span>synthwave</span></div>
-      <input type="range" id="style" min="0" max="1" step="0.01" aria-label="Style"></div>
-    <div class="dial"><div class="ends"><span>ambient</span><b id="energyname"></b><span>driving</span></div>
-      <input type="range" id="energy" min="0" max="1" step="0.01" aria-label="Energy"></div>
-    <div class="dial"><div class="ends"><span>dusty</span><b id="sheenname"></b><span>sheen</span></div>
-      <input type="range" id="sheen" min="0" max="1" step="0.05" aria-label="Sheen"></div>
-    <div class="dial"><div class="ends"><span>no breath</span><b id="breathname"></b><span>expressive</span></div>
-      <input type="range" id="breath" min="0" max="1" step="0.05" aria-label="Breath: breaths, gasps and moans around the tune"></div>
-  </section>
-
-  <section class="card"><h2>Presets</h2><div class="row" id="presets"></div></section>
-  <section class="card"><h2>Season</h2><div class="row" id="moods"></div></section>
-
-  <section class="card two">
-    <div class="dial"><div class="ends"><span>Volume</span><b id="volv"></b></div><input type="range" id="volume" min="0" max="1" step="0.01" aria-label="Volume"></div>
-    <div class="dial"><div class="ends"><span>Rain</span><b id="rainv"></b></div><input type="range" id="rain" min="0" max="1" step="0.05" aria-label="Rain"></div>
-    <div class="dial"><div class="ends"><span>Boost</span><b id="boostv"></b></div><input type="range" id="boost" min="0" max="18" step="1" aria-label="Boost"></div>
-  </section>
+  <details class="card tune" id="tune">
+    <summary><span class="what">Tune it</span><span class="vals" id="tunevals"></span></summary>
+    <div class="inner">
+      <div class="dial"><div class="ends"><span>lo-fi</span><b id="stylename"></b><span>synthwave</span></div>
+        <input type="range" id="style" min="0" max="1" step="0.01" aria-label="Style"></div>
+      <div class="dial"><div class="ends"><span>ambient</span><b id="energyname"></b><span>driving</span></div>
+        <input type="range" id="energy" min="0" max="1" step="0.01" aria-label="Energy"></div>
+      <div class="dial"><div class="ends"><span>dusty</span><b id="sheenname"></b><span>sheen</span></div>
+        <input type="range" id="sheen" min="0" max="1" step="0.05" aria-label="Sheen"></div>
+      <div class="dial"><div class="ends"><span>no breath</span><b id="breathname"></b><span>expressive</span></div>
+        <input type="range" id="breath" min="0" max="1" step="0.05" aria-label="Breath: breaths, gasps and moans around the tune"></div>
+      <div class="split"></div>
+      <div class="dial"><div class="ends"><span>Volume</span><b id="volv"></b></div><input type="range" id="volume" min="0" max="1" step="0.01" aria-label="Volume"></div>
+      <div class="dial"><div class="ends"><span>Rain</span><b id="rainv"></b></div><input type="range" id="rain" min="0" max="1" step="0.05" aria-label="Rain"></div>
+      <div class="dial"><div class="ends"><span>Boost</span><b id="boostv"></b></div><input type="range" id="boost" min="0" max="18" step="1" aria-label="Boost"></div>
+    </div>
+  </details>
 
   <div class="foot">
     <span id="seed" role="button" tabindex="0" style="cursor:pointer" title="This station's code: its seed and its dials. Tap to copy a link that tunes it again (in this version of duskfm)"></span><span id="perf" title="How fast this device makes the music (it needs more than 1x to keep playing), and how much of it has come in ahead of time"></span>

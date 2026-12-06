@@ -286,6 +286,10 @@
     $("volume").value = S.volume; $("volv").textContent = Math.round(S.volume * 100) + "%";
     $("rain").value = S.rain; $("rainv").textContent = S.rain ? Math.round(S.rain * 100) + "%" : "off";
     $("boost").value = S.boost; $("boostv").textContent = S.boost ? "+" + S.boost + " dB" : "off";
+    const fl = S.flavour && Object.keys(FLAVOURS).find((k) => FLAVOURS[k] === S.flavour);
+    $("tunevals").textContent = [fl ? PRESET_NAMES[fl] : styleName(S.style, S.energy), $("energyname").textContent + " energy", $("sheenname").textContent,
+      S.breath >= 0.03 ? $("breathname").textContent : "", S.rain ? "rain " + $("rainv").textContent : "", S.boost ? "boost " + $("boostv").textContent : ""]
+      .filter(Boolean).join(" · ");
     for (const b of $("presets").children) {
       const [s, e] = PRESETS[b.dataset.p];
       b.setAttribute("aria-pressed", String(Math.abs(s - S.style) < 0.005 && Math.abs(e - S.energy) < 0.005 && (FLAVOURS[b.dataset.p] || null) === (S.flavour || null)));
@@ -329,17 +333,33 @@
     setTimeout(() => { $("diag").textContent = "Copy diagnostics"; }, 1500);
   }
 
+  // a style's colours: the lo-fi, chillwave and synthwave palettes blended as the page blends them by the dial
+  function styleColours(st) {
+    const w = { lofi: Math.max(0, 1 - st / 0.5), chill: 1 - Math.abs(st - 0.5) / 0.5, synth: Math.max(0, (st - 0.5) / 0.5) }, out = {};
+    for (const x of ["glow", "glow2", "card"]) out[x] = hex([0, 1, 2].map((i) => Object.entries(w).reduce((a, [k, v]) => a + v * palRGB[k][x][i], 0)));
+    return out;
+  }
+  const TAGLINES = { lofi: "dusty beats", chillhop: "head-nod", chillwave: "hazy dusk", synthwave: "neon night", nightdrive: "open highway",
+    ambient: "drift away", chiptune: "8-bit", vaporwave: "the mall at 3am", darkwave: "cold and driving", dubstep: "the drop" };
+
   function build() {
     themeLoop();
     $("seed").onclick = shareCode;
     $("diag").onclick = copyDiag;
     $("ver").textContent = "v" + VERSION;
-    for (const [k] of Object.entries(PRESETS)) {
-      const b = document.createElement("button");
-      b.className = "chip"; b.textContent = PRESET_NAMES[k]; b.dataset.p = k;
-      b.onclick = () => preset(k);
+    for (const [k, [st]] of Object.entries(PRESETS)) {     // a tile in its own scene's colours; a tap tunes in and plays
+      const b = document.createElement("button"), pal = FLAVOURS[k] ? PAL[FL_PAL[FLAVOURS[k]]] : styleColours(st);
+      b.className = "station"; b.dataset.p = k;
+      b.style.setProperty("--a", pal.glow); b.style.setProperty("--b", pal.glow2); b.style.setProperty("--c", pal.card);
+      const n = document.createElement("span"), t = document.createElement("span");
+      n.className = "n"; n.textContent = PRESET_NAMES[k]; t.className = "t"; t.textContent = TAGLINES[k] || "";
+      b.append(n, t);
+      b.onclick = () => { preset(k); if (!playing) start(); };
       $("presets").appendChild(b);
     }
+    const tune = $("tune");                          // the dials stay open or folded as you left them
+    try { tune.open = localStorage.getItem("duskfm-tune") === "open"; } catch (e) { /* fine */ }
+    tune.addEventListener("toggle", () => { try { localStorage.setItem("duskfm-tune", tune.open ? "open" : ""); } catch (e) { /* fine */ } });
     for (const m of [null, ...MOODS]) {
       const b = document.createElement("button");
       b.className = "chip"; b.textContent = m || "none"; b.dataset.m = m || "";

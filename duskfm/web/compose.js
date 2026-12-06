@@ -142,6 +142,11 @@
     felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead",
     pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio", voice: "singer",
   };
+  // a flavour's own voices, for the now-playing line (it names what actually plays, not the band it re-voiced)
+  const VOICES = { besselkeys: "Bessel keys", choir: "machine choir", strings: "string machine", panflute: "pan flute", reed: "Lorenz reed",
+    fretless: "fretless bass", pickbass: "pick bass", folder: "wavefolder bass", chiplead: "pulse lead", chiparp: "chip arpeggio",
+    chitri: "triangle bass", wobble: "wobble", growl: "growl", reese: "reese", talker: "talker", screech: "screech", laser: "lasers",
+    felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", voice: "singer", pad: "pads" };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
 
   // Moods lay over whatever the dials say
@@ -712,7 +717,7 @@
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
       if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);
-      const label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo)} BPM · ` +
+      let label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo)} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
       if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes, voicing));
@@ -730,7 +735,12 @@
         if (this.lineup && this.lineup.roles.folder) for (const x of evs) if (x.inst === "bass") x.inst = "folder";
       }
       this.clockS += 4 * beat;
-      if (this.flavour) ({ evs, stutter } = this.flavoured(evs, stutter, s, i, full, beat));
+      if (this.flavour) {
+        ({ evs, stutter } = this.flavoured(evs, stutter, s, i, full, beat));
+        const own = [...new Set(evs.map((x) => VOICES[x.inst]).filter(Boolean))];   // what this flavour plays, then the rest
+        const rest = this.flavour === "chip" ? [] : band.filter((k) => !Object.values(NAMES).includes(k) && k !== "arpeggio");
+        label = label.slice(0, label.lastIndexOf(" · ") + 3) + [...own, ...rest.filter((k) => !own.includes(k))].join(", ");
+      }
       return { stutter, sweep, flavour: this.flavour, events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
         texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
           wind: get(this.air, "wind", 0.0), waves: get(this.air, "waves", 0.0), tone: ms.tone, room: ms.room } };
