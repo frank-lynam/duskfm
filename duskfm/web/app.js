@@ -34,6 +34,34 @@
   const queued = [];                                 // {src, start, end}
   let lastState = null, rate = 0;                   // how many times real time the engine renders here (smoothed)
 
+  /* Diagnostics: what happened, kept on the device (the last 200 lines, in localStorage), so a stop on a phone can be
+     told afterwards: the footer's "copy diagnostics" puts it on the clipboard. And a watchdog: an engine that hasn't
+     answered for 10 s while the music runs dry is restarted where it was. */
+  const LOGKEY = "duskfm-log";
+  const diag = (() => { try { return JSON.parse(localStorage.getItem(LOGKEY) || "[]"); } catch (e) { return []; } })();
+  function note(text) {
+    const ahead = ctx && !holding ? (nextTime - ctx.currentTime).toFixed(1) : "-";
+    diag.push(`${new Date().toISOString().slice(5, 19)} ${text} [${playing ? "playing" : "paused"}, ctx ${ctx ? ctx.state : "none"}, ` +
+              `ahead ${ahead}s, rate ${rate ? rate.toFixed(1) : "?"}x, pending ${pending}]`);
+    if (diag.length > 200) diag.splice(0, diag.length - 200);
+    try { localStorage.setItem(LOGKEY, JSON.stringify(diag)); } catch (e) { /* full or private: the copy in memory still works */ }
+  }
+  let pendingSince = 0;
+  function restartEngine(why) {
+    note("restarting the engine: " + why);
+    try { worker.terminate(); } catch (e) { /* gone already */ }
+    worker = makeWorker();
+    worker.postMessage({ op: "start", settings: { ...settings(), seed: lastState ? lastState.seed : S.seed } });
+    gen++; pending = false; pump();
+  }
+  setInterval(() => {
+    if (!worker || !playing) return;
+    if (pending && performance.now() - pendingSince > 10000 && (!ctx || holding || nextTime - ctx.currentTime < 3))
+      restartEngine(`no bar for ${((performance.now() - pendingSince) / 1000).toFixed(0)} s`);
+    if (ctx && ctx.state !== "running" && !document.hidden) { note("audio was " + ctx.state + ": resuming"); ctx.resume(); }
+  }, 2000);
+  document.addEventListener("visibilitychange", () => note(document.hidden ? "page hidden" : "page shown"));
+
   function styleName(st, e) {
     if (e < 0.12) return "ambient";
     if (st < 0.3) return e > 0.6 ? "chillhop" : "lo-fi";
@@ -48,7 +76,8 @@
     const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
     const w = new Worker(url);
     w.onmessage = onWorker;
-    w.onerror = (e) => showError("The engine stopped: " + (e.message || e));
+    w.onerror = (e) => { note("engine crashed: " + (e.message || e)); showError("The engine stopped: " + (e.message || e) + " (restarting it)");
+                         setTimeout(() => restartEngine("it crashed"), 500); };
     return w;
   }
 
@@ -56,6 +85,7 @@
 
   function setupAudio() {
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
+    ctx.onstatechange = () => note("audio " + ctx.state);
     gain = ctx.createGain();
     gain.gain.value = S.volume * S.volume;
     analyser = ctx.createAnalyser();
@@ -93,6 +123,7 @@
   /* The engine starts as the page loads: it has music ready before play is pressed (only the speakers wait for a
      tap), so play starts from a full buffer instead of stuttering while a slow device catches up. */
   function boot() {
+    note(`page opened: duskfm ${VERSION}, ${navigator.userAgent.slice(0, 80)}`);
     worker = makeWorker();
     worker.postMessage({ op: "start", settings: { ...settings(), seed: S.seed, slow: num(hash.get("slow"), 1) } });
     setInterval(pump, 250);
@@ -115,8 +146,9 @@
     }
     ctx.resume();
     const out = $("out");
-    if (out.srcObject || out.src) out.play().catch(() => {});
+    if (out.srcObject || out.src) out.play().catch((e) => note("the audio element wouldn't play: " + e));
     playing = true;
+    note("play");
     ui();
     release();
     pump();
@@ -135,6 +167,7 @@
   }
 
   function pause() {
+    note("pause");
     playing = false;
     if (ctx) ctx.suspend();
     const out = $("out");
@@ -142,7 +175,7 @@
     ui();
   }
 
-  function request() { pending = true; worker.postMessage({ op: "bar", id: gen }); }
+  function request() { pending = true; pendingSince = performance.now(); worker.postMessage({ op: "bar", id: gen }); }
 
   function pump() {
     if (pending || !worker) return;
@@ -155,7 +188,7 @@
 
   function onWorker(m) {
     const msg = m.data;
-    if (msg.op === "error") { pending = false; showError("The engine hit a problem: " + msg.message); return; }
+    if (msg.op === "error") { pending = false; note("engine error: " + msg.message); showError("The engine hit a problem: " + msg.message); return; }
     if (msg.op !== "bar") return;
     pending = false;
     if (msg.ms > 0) {
@@ -179,7 +212,9 @@
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(gain);
-    if (playing && nextTime > 0 && nextTime < ctx.currentTime - 0.01) dropouts++;   // it ran dry: a gap was heard
+    if (playing && nextTime > 0 && nextTime < ctx.currentTime - 0.01) {    // it ran dry: a gap was heard
+      dropouts++; note(`dropout: ran dry ${(ctx.currentTime - nextTime).toFixed(1)} s`);
+    }
     const at = Math.max(nextTime, ctx.currentTime + 0.05);
     src.start(at);
     const item = { src, start: at, end: at + n / SR };
@@ -193,6 +228,7 @@
   /* a new song: what's queued is dropped, except the bar that's sounding and the one after it (so there's music to
      play while the new song is made: the change lands a bar later, without a gap) */
   function flush() {
+    note("new song (flush)");
     gen++;
     pending = false;
     if (!ctx || holding) { ready = []; pump(); return; }
@@ -209,6 +245,7 @@
   }
 
   function send(change) {
+    note("set " + JSON.stringify(change));
     if (worker) worker.postMessage({ op: "set", settings: change });
     keep();
   }
@@ -285,9 +322,17 @@
     setTimeout(() => { $("seed").textContent = was; }, 1500);
   }
 
+  async function copyDiag() {                         // the diagnostics log, with where things stand now
+    const st = window.duskfm.status(), text = `duskfm ${VERSION} diagnostics\nnow: ${JSON.stringify(st)}\n` + diag.join("\n");
+    try { await navigator.clipboard.writeText(text); $("diag").textContent = "copied"; }
+    catch (e) { showError(text); $("diag").textContent = "shown above"; }   // no clipboard here: select it by hand
+    setTimeout(() => { $("diag").textContent = "Copy diagnostics"; }, 1500);
+  }
+
   function build() {
     themeLoop();
     $("seed").onclick = shareCode;
+    $("diag").onclick = copyDiag;
     $("ver").textContent = "v" + VERSION;
     for (const [k] of Object.entries(PRESETS)) {
       const b = document.createElement("button");
@@ -569,6 +614,6 @@
   build();
   boot();
   // what's going on, for tests and the curious (read-only)
-  window.duskfm = { status: () => ({ playing, started, queued: queued.length, ready: readySecs(), ahead: ctx && !holding ? nextTime - ctx.currentTime : 0, holding, dropouts, rate,
+  window.duskfm = { diagnostics: () => diag.slice(), status: () => ({ playing, started, queued: queued.length, ready: readySecs(), ahead: ctx && !holding ? nextTime - ctx.currentTime : 0, holding, dropouts, rate,
     state: lastState, settings: { ...S }, rate, time: ctx ? ctx.currentTime : 0 }) };
 })();
