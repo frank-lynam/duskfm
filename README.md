@@ -50,7 +50,7 @@ Python, or to a phone, and open it in a browser. It makes the music right there,
 the same songs, dials, presets, seasons, rain and boost, with lock-screen controls on a phone.
 
 The page leads with the stations: a tile for each preset, in its own colours, the one on air lit; a tap tunes in
-and plays. The seasons sit under them, then what's playing (naming the voices actually heard), and the dials fold
+and plays. The seasons sit under them, then a clear view of the scene, then what's playing (naming the voices actually heard), and the dials fold
 away under **Tune it**, whose line says where they sit (it stays open or shut as you left it).
 
 For a phone, `duskfm --app site/` writes the player as an installable web app (the page, a service worker, a
@@ -183,6 +183,11 @@ under pixel stars, a checkerboard floor under a turning wireframe pyramid, a sky
 on the hard hits, and an oscilloscope showing the wobble itself. Move the dial and the colours and scenes glide into
 each other; the scenes swell with the kick and move at the song's tempo (held still if you've asked your device for
 reduced motion).
+
+The scene is the page's whole background: the cards float over it as frosted glass, with a clear window above
+what's playing where each scene centres (it follows as you scroll). And the page takes the leading scene's skin:
+soft and serif at lo-fi, neon-edged italics at synthwave, square pixel-shadowed monospace for chiptune, a 90s
+window's title bar on every card for vaporwave, sharp and spaced for darkwave, heavy and glowing for dubstep.
 
 ## Retro-future, toward synthwave
 

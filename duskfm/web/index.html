@@ -28,7 +28,8 @@
     background: linear-gradient(90deg, var(--glow), var(--glow2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .ver { color: var(--dim); font-size: 13px; }
   .sub { color: var(--dim); font-size: 13px; letter-spacing: 0.06em; margin-top: 2px; }
-  .card { background: color-mix(in srgb, var(--card) 88%, transparent); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
+  .card { background: color-mix(in srgb, var(--card) 72%, transparent); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px;
+    -webkit-backdrop-filter: blur(14px) saturate(1.2); backdrop-filter: blur(14px) saturate(1.2); }
   .now { display: grid; grid-template-columns: auto 1fr; gap: 16px; align-items: center; }
   #play {
     width: 84px; height: 84px; border-radius: 50%; border: 0; cursor: pointer; color: #1a1426;
@@ -39,10 +40,17 @@
   #play svg { width: 34px; height: 34px; }
   #play:focus-visible, button:focus-visible, input:focus-visible { outline: 2px solid var(--text); outline-offset: 3px; }
   .label { font-size: 17px; font-weight: 600; min-height: 1.4em; }
-  .band { color: var(--dim); font-size: 14px; min-height: 1.4em; overflow-wrap: anywhere; }
+  .band { color: var(--dim); font-size: 14px; line-height: 1.4; height: 2.8em; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
   .meta { display: flex; gap: 8px; margin-top: 6px; flex-wrap: wrap; }
   .pill { font-size: 12px; color: var(--dim); border: 1px solid var(--line); border-radius: 99px; padding: 2px 9px; }
-  canvas { width: 100%; height: 48px; display: block; margin-top: 12px; }
+  /* the scene is the whole background: fixed behind everything, the page floating on it */
+  #viz { position: fixed; inset: 0; width: 100vw; height: 100vh; height: 100dvh; display: block; z-index: 0; pointer-events: none; }
+  body::before { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--bg) 55%, transparent) 0%, transparent 30%, transparent 70%, color-mix(in srgb, var(--bg) 60%, transparent) 100%); }
+  main { position: relative; z-index: 1; }
+  .window { height: 30vh; height: 30dvh; min-height: 150px; }      /* a clear view of the scene */
+  .onair { background: color-mix(in srgb, var(--card) 38%, transparent); }
+  .onair .label, .onair .band { text-shadow: 0 1px 10px rgba(0,0,0,.55); }
   .row { display: flex; gap: 8px; flex-wrap: wrap; }
   .chip {
     border: 1px solid var(--line); background: var(--bg2); color: var(--text); border-radius: 99px;
@@ -72,6 +80,7 @@
     transition: transform .12s, box-shadow .25s, border-color .25s;
   }
   .station:active { transform: scale(0.97); }
+  .station { -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px); }
   .station .n { font-size: 17px; font-weight: 650; letter-spacing: 0.01em; text-shadow: 0 1px 8px rgba(0,0,0,.45); }
   .station .t { font-size: 12px; opacity: .78; }
   .station[aria-pressed="true"] { border-color: var(--a); box-shadow: 0 0 0 2px var(--a), 0 8px 28px color-mix(in srgb, var(--a) 35%, transparent); }
@@ -97,11 +106,41 @@
   details.tune .inner { padding: 4px 16px 16px; display: grid; gap: 4px; }
   details.tune .split { border-top: 1px solid var(--line); margin: 6px 0 12px; }
   @media (min-width: 480px) { .stations { grid-template-columns: repeat(3, 1fr); } }
+  /* a skin per style (body[data-skin], following the scene on screen): the page changes with the music */
+  body, .card, .station, .chip, h1 { transition: border-radius .4s, box-shadow .4s, letter-spacing .4s; }
+  [data-skin="lofi"] { --radius: 24px; }
+  [data-skin="lofi"] h1, [data-skin="lofi"] .station .n, [data-skin="lofi"] .label { font-family: Georgia, "Iowan Old Style", serif; font-weight: 600; }
+  [data-skin="lofi"] .card { box-shadow: 0 10px 30px rgba(0,0,0,.35); }
+  [data-skin="synth"] h1 { font-style: italic; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; filter: drop-shadow(0 0 8px var(--glow)); }
+  [data-skin="synth"] .card, [data-skin="synth"] .station[aria-pressed="true"] { box-shadow: 0 0 0 1px var(--glow), 0 0 22px color-mix(in srgb, var(--glow) 40%, transparent), inset 0 0 18px color-mix(in srgb, var(--glow2) 12%, transparent); }
+  [data-skin="synth"] .station .n, [data-skin="synth"] .label { font-style: italic; text-transform: uppercase; letter-spacing: .05em; }
+  [data-skin="chip"] { --radius: 0px; }
+  [data-skin="chip"] body, [data-skin="chip"] main, [data-skin="chip"] button, [data-skin="chip"] .label { font-family: ui-monospace, "Courier New", monospace; }
+  [data-skin="chip"] .card, [data-skin="chip"] .station, [data-skin="chip"] .chip, [data-skin="chip"] #play { border-radius: 0; border-width: 2px; box-shadow: 4px 4px 0 var(--line); }
+  [data-skin="chip"] h1, [data-skin="chip"] .station .n { text-transform: uppercase; letter-spacing: .08em; }
+  [data-skin="vapor"] { --radius: 2px; }
+  [data-skin="vapor"] h1, [data-skin="vapor"] .station .n, [data-skin="vapor"] .label, [data-skin="vapor"] .what { font-family: "Times New Roman", Times, serif; font-style: italic; letter-spacing: .04em; }
+  [data-skin="vapor"] .card, [data-skin="vapor"] .station { border-radius: 2px; }
+  [data-skin="vapor"] .card { padding-top: 34px; position: relative; }
+  [data-skin="vapor"] details.tune.card { padding-top: 20px; }
+  [data-skin="vapor"] .card::before { content: "\25A1  \2013  \00D7"; position: absolute; top: 0; left: 0; right: 0; height: 20px; padding: 0 8px; text-align: right;
+    font: 12px/20px ui-monospace, monospace; color: #fff; background: linear-gradient(90deg, var(--glow), var(--glow2)); letter-spacing: .3em; }
+  [data-skin="dark"] { --radius: 3px; }
+  [data-skin="dark"] h1 { text-transform: uppercase; letter-spacing: .18em; font-weight: 300; }
+  [data-skin="dark"] .station .n, [data-skin="dark"] .label, [data-skin="dark"] .what { text-transform: uppercase; letter-spacing: .09em; font-weight: 500; }
+  [data-skin="dark"] .card, [data-skin="dark"] .station, [data-skin="dark"] .chip { border-radius: 3px; }
+  [data-skin="dark"] h1 { background: none; color: var(--glow); }
+  [data-skin="dub"] { --radius: 8px; }
+  [data-skin="dub"] h1, [data-skin="dub"] .station .n, [data-skin="dub"] .label, [data-skin="dub"] .what { text-transform: uppercase; font-weight: 900; letter-spacing: .02em; }
+  [data-skin="dub"] .card, [data-skin="dub"] .station { border-width: 2px; border-color: var(--glow); }
+  [data-skin="dub"] .station[aria-pressed="true"], [data-skin="dub"] #play { box-shadow: 0 0 0 3px var(--glow), 0 0 30px var(--glow); }
+  @media (prefers-reduced-motion: reduce) { body, .card, .station, .chip, h1 { transition: none; } }
   @media (max-width: 420px) { #play { width: 72px; height: 72px; } }
   @media (hover: none) { .keys { display: none; } }
 </style>
 </head>
 <body>
+<canvas id="viz" aria-hidden="true"></canvas>
 <main>
   <header><div><h1>duskfm</h1><div class="sub">music from the other side</div></div><span class="ver" id="ver"></span></header>
 
@@ -110,7 +149,9 @@
     <div class="row seasons" id="moods" aria-label="Season"></div>
   </section>
 
-  <section class="card" aria-label="Now playing">
+  <div class="window" aria-hidden="true"></div>
+
+  <section class="card onair" aria-label="Now playing">
     <div class="now">
       <button id="play" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="playicon" d="M7 4.5v15l13-7.5z" fill="currentColor"/></svg></button>
       <div>
@@ -119,8 +160,7 @@
         <div class="meta"><span class="pill" id="section">—</span><span class="pill" id="tempo">—</span></div>
       </div>
     </div>
-    <canvas id="viz" aria-hidden="true"></canvas>
-    <div class="row" style="margin-top:10px">
+    <div class="row" style="margin-top:12px">
       <button class="chip" id="lift" title="A build, then the lift drops (again during the build: longer)">Lift</button>
       <button class="chip" id="next">Next song</button>
       <button class="chip" id="drift" aria-pressed="false">Drift</button>

@@ -479,20 +479,20 @@
      at 33 1/3. Chillwave: a sun sinking into waves that swell with the bass. Synthwave: the outrun sun and grid.
      Chiptune: pixel bars under pixel stars. Vaporwave: a checkerboard floor, a wireframe pyramid turning, scanlines.
      Darkwave: a skyline under a red sun, lightning on the hard hits. Dubstep: an oscilloscope, the wobble itself.
-     The canvas grows to hold the scene. Reduced motion: things hold still. */
+     The canvas is the page's whole background, and the page takes the leading scene's skin. Reduced motion: things hold still. */
   function draw() {
-    const cv = $("viz"), g = cv.getContext("2d");
+    const cv = $("viz"), g = cv.getContext("2d"), win = document.querySelector(".window");
     const bins = new Uint8Array(analyser.frequencyBinCount), wave = new Float32Array(scope.fftSize);
     let scopeGain = 4;
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const H = { lofi: 60, chill: 130, synth: 160, chip: 140, vapor: 160, dark: 150, dub: 130 };
     const shown = { lofi: 0, chill: 0, synth: 0, chip: 0, vapor: 0, dark: 0, dub: 0 };
+    let fy = 0, fh = 200;                            // the clear window's middle and height on screen: each scene centres on it
     let scroll = 0, floor = 0, kickAvg = 0, pulse = 0, hit = 0, last = performance.now(), clock = 0, spin = 0;
     const css = (k) => (theme ? hex(theme[k]) : PAL.chill[k]);
     const skyline = Array.from({ length: 28 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1));
     const stars = Array.from({ length: 40 }, (_, i) => [Math.abs(Math.sin(i * 78.233) * 9631.7) % 1, Math.abs(Math.sin(i * 39.425) * 1731.3) % 1]);
     const bars = (w, h, x0, alpha) => {
-      const n = 48, grad = g.createLinearGradient(x0, 0, w, 0), bw = (w - x0) / n, barH = Math.min(h, 48);
+      const n = 48, grad = g.createLinearGradient(x0, 0, w, 0), bw = (w - x0) / n, barH = Math.min(h, Math.max(48, h * 0.28));
       grad.addColorStop(0, css("glow")); grad.addColorStop(1, css("glow2")); g.fillStyle = grad;
       for (let i = 0; i < n; i++) {
         const lo = Math.floor(Math.pow(i / n, 2) * bins.length * 0.5), hi = Math.max(lo + 1, Math.floor(Math.pow((i + 1) / n, 2) * bins.length * 0.5));
@@ -504,7 +504,7 @@
     };
     const SCENES = {
       lofi(w, h, a) {                                // the record, then the bars beside it
-        const r = Math.min(26, h / 2 - 3), cx = r + 4, cy = h / 2;
+        const r = Math.min(w * 0.3, fh * 0.42), cx = w / 2, cy = fy;
         g.globalAlpha = a;
         g.fillStyle = "#0c0a09"; g.beginPath(); g.arc(cx, cy, r, 0, 2 * Math.PI); g.fill();
         g.strokeStyle = css("line"); g.lineWidth = 0.6;
@@ -513,10 +513,10 @@
         g.beginPath(); g.arc(cx, cy, r * 0.8, spin, spin + 0.6); g.stroke();
         g.fillStyle = css("glow"); g.beginPath(); g.arc(cx, cy, r * 0.32, 0, 2 * Math.PI); g.fill();
         g.fillStyle = "#0c0a09"; g.beginPath(); g.arc(cx, cy, 2, 0, 2 * Math.PI); g.fill();
-        bars(w, h, 2 * r + 14, a);
+        bars(w, h, 0, a);
       },
       chill(w, h, a) {                               // a pastel sun sinking into waves
-        const hz = h * 0.5, r = Math.min(w * 0.14, hz * 0.85) * (1 + 0.04 * pulse);
+        const hz = fy + fh * 0.15, r = Math.min(w * 0.3, fh * 0.55) * (1 + 0.04 * pulse);
         g.globalAlpha = a;
         const sun = g.createRadialGradient(w / 2, hz, r * 0.2, w / 2, hz, r * 1.6);
         sun.addColorStop(0, css("glow")); sun.addColorStop(0.55, css("glow2")); sun.addColorStop(1, "rgba(0,0,0,0)");
@@ -533,7 +533,7 @@
         for (let k = 0; k < 7; k++) { const y = hz + 4 + k * 6, half = r * (0.9 - k * 0.11) * (0.8 + 0.2 * Math.sin(clock * 3 + k)); g.fillRect(w / 2 - half, y, 2 * half, 1.5); }
       },
       synth(w, h, a) {                               // the outrun sun and grid
-        const horizon = h * 0.56, cx = w / 2, r = Math.min(w * 0.22, horizon * 0.92) * (1 + 0.06 * pulse);
+        const horizon = fy + fh * 0.3, cx = w / 2, r = Math.min(w * 0.36, fh * 0.75) * (1 + 0.06 * pulse);
         g.globalAlpha = a;
         const sun = g.createLinearGradient(0, horizon - r, 0, horizon);
         sun.addColorStop(0, "#ffd36b"); sun.addColorStop(0.55, css("glow")); sun.addColorStop(1, css("glow2") === "#26d6ff" ? "#ff5fa2" : css("glow"));
@@ -562,7 +562,7 @@
         }
       },
       vapor(w, h, a) {                               // the checkerboard floor, a wireframe pyramid turning, scanlines
-        const hz = h * 0.48; g.globalAlpha = a;
+        const hz = Math.min(h * 0.9, fy + fh * 0.3); g.globalAlpha = a;
         const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, "rgba(0,0,0,0)"); sky.addColorStop(1, css("glow")); g.globalAlpha = a * 0.5; g.fillStyle = sky; g.fillRect(0, 0, w, hz);
         g.globalAlpha = a;
         g.save(); g.beginPath(); g.rect(0, hz, w, h - hz); g.clip();
@@ -577,7 +577,7 @@
           }
         }
         g.restore();
-        const ang = clock * 0.5, cx = w / 2, cy = hz * 0.55, s2 = Math.min(w, h) * 0.22 * (1 + 0.05 * pulse);
+        const ang = clock * 0.5, cx = w / 2, cy = fy - fh * 0.05, s2 = Math.min(w * 0.3, fh * 0.45) * (1 + 0.05 * pulse);
         const P3 = [[0, -1, 0], [-1, 0.7, -1], [1, 0.7, -1], [1, 0.7, 1], [-1, 0.7, 1]].map(([x, y, z]) => { const X = x * Math.cos(ang) - z * Math.sin(ang), Z = x * Math.sin(ang) + z * Math.cos(ang), k = 3 / (4 + Z); return [cx + X * s2 * k, cy + y * s2 * k * 0.8]; });
         g.globalAlpha = a; g.strokeStyle = css("text"); g.lineWidth = 1.2;
         g.beginPath(); for (const [i, j] of [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [4, 1]]) { g.moveTo(...P3[i]); g.lineTo(...P3[j]); } g.stroke();
@@ -587,11 +587,12 @@
       dark(w, h, a) {                                // a skyline under a red sun, lightning on the hard hits
         const hz = h * 0.78; g.globalAlpha = a;
         const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, "rgba(0,0,0,0)"); sky.addColorStop(1, css("glow")); g.globalAlpha = a * 0.55; g.fillStyle = sky; g.fillRect(0, 0, w, hz);
-        g.globalAlpha = a; g.fillStyle = css("glow"); g.beginPath(); g.arc(w * 0.62, hz, Math.min(w, h) * 0.32 * (1 + 0.05 * pulse), Math.PI, 0); g.fill();
+        g.globalAlpha = a; g.fillStyle = css("glow"); g.beginPath(); g.arc(w * 0.62, fy + fh * 0.35, Math.min(w * 0.32, fh * 0.6) * (1 + 0.05 * pulse), Math.PI, 0); g.fill();
         if (hit > 0.7) { g.globalAlpha = a * 0.5 * hit; g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, hz); }
         const bw = w / skyline.length; g.globalAlpha = a; g.fillStyle = "#050203";
-        skyline.forEach((bh, i) => g.fillRect(i * bw, h - bh * h * 0.75, bw + 1, bh * h * 0.75));
-        skyline.forEach((bh, i) => { for (let y = h - bh * h * 0.75 + 5; y < h - 4; y += 7) for (let x = i * bw + 3; x < (i + 1) * bw - 3; x += 6) { const on = Math.sin(x * 13.1 + y * 7.7 + Math.floor(clock * 0.7 + x) * 3.3) > 0.55; if (on) { g.fillStyle = css("glow2"); g.globalAlpha = a * 0.6; g.fillRect(x, y, 2, 2); } } });
+        const city = Math.max(h * 0.2, (h - fy - fh * 0.2) * 0.95);          // the towers rise to just under the sun
+        skyline.forEach((bh, i) => g.fillRect(i * bw, h - bh * city, bw + 1, bh * city));
+        skyline.forEach((bh, i) => { for (let y = h - bh * city + 5; y < h - 4; y += 7) for (let x = i * bw + 3; x < (i + 1) * bw - 3; x += 6) { const on = Math.sin(x * 13.1 + y * 7.7 + Math.floor(clock * 0.7 + x) * 3.3) > 0.55; if (on) { g.fillStyle = css("glow2"); g.globalAlpha = a * 0.6; g.fillRect(x, y, 2, 2); } } });
       },
       dub(w, h, a) {                                 // the oscilloscope: the waveform, the wobble itself
         let peak = 0; for (let i = 0; i < wave.length; i += 8) peak = Math.max(peak, Math.abs(wave[i]));
@@ -610,11 +611,11 @@
       if (document.hidden) return;
       const now = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
       const target = sceneWeights(), ease = Math.min(1, dt * 2.2);
-      let cssH = 0, total = 0;
-      for (const k of Object.keys(shown)) { shown[k] += (target[k] - shown[k]) * ease; if (shown[k] < 0.003) shown[k] = 0; cssH += shown[k] * H[k]; total += shown[k]; }
-      cssH = Math.round(total > 0 ? cssH / total : 48);
-      if (cv.style.height !== cssH + "px") cv.style.height = cssH + "px";
-      const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1;
+      for (const k of Object.keys(shown)) { shown[k] += (target[k] - shown[k]) * ease; if (shown[k] < 0.003) shown[k] = 0; }
+      let top = "chill", most = 0; for (const k of Object.keys(shown)) if (shown[k] > most) { most = shown[k]; top = k; }
+      if (document.documentElement.dataset.skin !== top) document.documentElement.dataset.skin = top;   // the page's skin follows the scene
+      const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1, wr = win.getBoundingClientRect();
+      fh = wr.height; fy = Math.max(fh * 0.4, Math.min(h - fh * 0.4, wr.top + fh / 2));   // follows the page as it scrolls, never off screen
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);
