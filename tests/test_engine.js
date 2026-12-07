@@ -531,6 +531,23 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`the kick stands clear of the bass (the low end's peaks ${punch.toFixed(1)} dB over its usual level; real lo-fi ~9, the old mix 6)`, punch > 7.5);
 }
 {
+  // the owner: "the kick is dominating too much in synthwave and night drive". The kick against the rest of the band,
+  // by what each voice puts out: synthwave and night drive's sits below lo-fi's (it was 3 dB above it)
+  const real = synth.render;
+  const kickVsBand = (style, energy) => {
+    let k = 0, rest = 0;
+    synth.render = (inst, ...a) => { const y = real(inst, ...a); let e = 0;
+      if (Array.isArray(y)) for (let i = 0; i < y[0].length; i++) e += (y[0][i] ** 2 + y[1][i] ** 2) / 2; else for (let i = 0; i < y.length; i++) e += y[i] ** 2;
+      if (inst === "kick") k += e; else rest += e; return y; };
+    for (const seed of [3, 8]) { const st = new D.Station({ seed, style, energy }); for (let b = 0; b < 16; b++) st.bar(); }
+    synth.render = real;
+    return 10 * Math.log10(k / rest);
+  };
+  const lofi = kickVsBand(0.0, 0.45), sw = kickVsBand(0.92, 0.6), nd = kickVsBand(1.0, 0.85);
+  check(`the kick sits back in synthwave (${sw.toFixed(1)} dB under the band) and night drive (${nd.toFixed(1)}), below lo-fi's (${lofi.toFixed(1)})`,
+    sw < lofi - 2 && nd < lofi - 3, [lofi, sw, nd]);
+}
+{
   const quiet = bars(8, { seed: 3 }), loud = bars(8, { seed: 3, boost: 12 });
   const q = rmsDb(quiet.L.subarray(SR * 4)), l = rmsDb(loud.L.subarray(SR * 4));
   check(`boost: louder (${q.toFixed(1)} -> ${l.toFixed(1)} dBFS) and still never past full scale`, l > q + 5 && maxAbs(both(loud)) <= 0.97);

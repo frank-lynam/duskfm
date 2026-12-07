@@ -139,7 +139,7 @@
       if (this.duck.length < n) { const d = F(n); d.set(this.duck); this.duck = d; }
       const duck = this.duck.subarray(0, n);
       for (const [k, depth] of Object.entries(DUCK)) {
-        const dd = fl === "dub" ? (k === "bass" ? 0.55 : 0.45) : Math.min(0.8, depth * (1 + st * 0.5) * (k === "bass" ? 1 : 1 + 0.8 * sw));   // dubstep: everything ducks hard under the kick   // synthwave: the pads and chords pump, the bass holds
+        const dd = fl === "dub" ? (k === "bass" ? 0.55 : 0.45) : Math.min(0.8, depth * (1 + st * 0.5) * (k === "bass" ? 1 : 1 + 0.3 * sw));   // dubstep: everything ducks hard under the kick   // synthwave: the pads and chords pump (gently: a hard pump made the kick dominate), the bass holds
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix[k][c][i] *= 1 - dd * duck[i];
       }
       this.duck = this.duck.slice(n);

@@ -692,7 +692,7 @@
       acc += 50 + (45 + style * 25) * Math.exp(-t[i] * 70);
       const body = Math.sin((TAU * acc) / SR) * Math.exp(-t[i] * (8 - style * 2.5));
       const x = (body + shell[i] + click[i] * Math.exp(-t[i] * 300) * (0.04 + style * 0.08)) * (1.6 + style);
-      out[i] = (Math.tanh(x * (1 + 0.4 * sw) + 0.15) - tb) * vel * 0.6;   // synthwave: a harder punch, not a louder one
+      out[i] = (Math.tanh(x * (1 + 0.4 * sw) + 0.15) - tb) * vel * 0.6 * (1 - 0.6 * sw);   // synthwave: a harder punch, and a quieter one (it was dominating: -8 dB at the top)
     }
     return out;
   }
