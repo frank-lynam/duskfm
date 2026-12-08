@@ -689,10 +689,11 @@
     let acc = 0;
     const tb = Math.tanh(0.15);
     for (let i = 0; i < n; i++) {
-      acc += 50 + (45 + style * 25) * Math.exp(-t[i] * 70);
-      const body = Math.sin((TAU * acc) / SR) * Math.exp(-t[i] * (8 - style * 2.5));
-      const x = (body + shell[i] + click[i] * Math.exp(-t[i] * 300) * (0.04 + style * 0.08)) * (1.6 + style);
-      out[i] = (Math.tanh(x * (1 + 0.4 * sw) + 0.15) - tb) * vel * 0.6 * (1 - 0.6 * sw);   // synthwave: a harder punch, and a quieter one (it was dominating: -8 dB at the top)
+      acc += 50 + (45 + style * 25 * (1 - 0.5 * sw)) * Math.exp(-t[i] * (70 - 25 * sw));
+      const body = Math.sin((TAU * acc) / SR) * Math.exp(-t[i] * (8 - style * 2.5 + 3 * sw));
+      const x = (body + shell[i] * (1 - 0.5 * sw) + click[i] * Math.exp(-t[i] * 300) * (0.04 + style * 0.08) * (1 - 0.8 * sw)) * (1.6 + style) * (1 - 0.55 * sw);
+      const fade = sw > 0 ? Math.min(1, t[i] / (0.0015 + 0.004 * sw)) : 1;
+      out[i] = (Math.tanh(x + 0.15) - tb) * fade * vel * 0.6 * (1 - 0.55 * sw);   // synthwave: round and soft (a sine that's barely driven, a gentle front, a shorter boom), and quieter: a squashed, square kick read as aggressive however quiet
     }
     return out;
   }
@@ -707,7 +708,7 @@
       hit[i] = (head[i] * 0.55 + w * 0.6) * Math.min(t[i] / 0.006, 1);
     }
     if (style > 0.7) {
-      const m = int(0.5 * SR), ir = noise(m);
+      const m = int(0.5 * SR), ir = lowpass(noise(m), 3200);      // a dark room: a white-noise one hissed like a crash cymbal
       for (let i = 0; i < m; i++) ir[i] *= Math.exp((-i / SR) * 6);
       const room = fftconvolve(hit, ir);
       const sw = D.synthness(style), gate = 0.25 + 0.12 * sw;     // synthwave's snare: a big room, cut off hard
@@ -715,12 +716,12 @@
         const clap = bandpass(noise(n), 900, 2600);
         for (let i = 0; i < n; i++) {
           const tt = t[i], e = [0, 0.011, 0.022].reduce((a, d) => a + (tt >= d ? Math.exp(-(tt - d) * (d === 0.022 ? 18 : 120)) : 0), 0);
-          hit[i] += clap[i] * e * 0.55 * sw;
+          hit[i] += clap[i] * e * 0.3 * sw;
         }
       }
-      for (let i = 0; i < n; i++) hit[i] = (hit[i] + room[i] * 0.06 * (1 + 1.5 * sw)) * Math.min(1, Math.max(0, 1 - (t[i] - gate) / 0.06));   // (the room is loud: a little goes a long way)
+      for (let i = 0; i < n; i++) hit[i] = (hit[i] + room[i] * 0.06 * (1 + 0.5 * sw)) * Math.min(1, Math.max(0, 1 - (t[i] - gate) / 0.06));   // (the room is loud: a little goes a long way)
     }
-    return scale(hit, vel * (style < 0.4 ? 0.68 : 0.9));
+    return scale(hit, vel * (style < 0.4 ? 0.68 : 0.9) * (1 - 0.5 * D.synthness(style)));   // synthwave's was the loudest thing in the band
   }
 
   function hat(vel, style, sheen = 0) {

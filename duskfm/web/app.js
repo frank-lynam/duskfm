@@ -532,7 +532,7 @@
         g.globalAlpha = a * 0.6; g.fillStyle = css("glow");        // its reflection, glinting
         for (let k = 0; k < 7; k++) { const y = hz + 4 + k * 6, half = r * (0.9 - k * 0.11) * (0.8 + 0.2 * Math.sin(clock * 3 + k)); g.fillRect(w / 2 - half, y, 2 * half, 1.5); }
       },
-      synth(w, h, a) {                               // the outrun sun and grid
+      synth(w, h, a) {                               // the outrun sun and grid (its lines come toward you, like a road)
         const horizon = fy + fh * 0.3, cx = w / 2, r = Math.min(w * 0.36, fh * 0.75) * (1 + 0.06 * pulse);
         g.globalAlpha = a;
         const sun = g.createLinearGradient(0, horizon - r, 0, horizon);
@@ -546,7 +546,7 @@
         g.strokeStyle = css("glow"); g.globalAlpha = a * (0.45 + 0.55 * Math.min(1, pulse)); g.lineWidth = 1; g.shadowColor = css("glow"); g.shadowBlur = 6 * a;
         g.beginPath();
         for (let k = -10; k <= 10; k++) { g.moveTo(cx + k * w * 0.02, horizon); g.lineTo(cx + k * w * 0.22, h); }
-        for (let k = 0; k < 9; k++) { const z = (k + 1 - scroll) / 9, y = horizon + (h - horizon) * Math.pow(z, 2.2); g.moveTo(0, y); g.lineTo(w, y); }
+        for (let k = 0; k < 9; k++) { const z = (k + scroll) / 9, y = horizon + (h - horizon) * Math.pow(z, 2.2); g.moveTo(0, y); g.lineTo(w, y); }
         g.stroke(); g.restore();
         g.globalAlpha = a * 0.9; g.fillStyle = css("glow2"); g.fillRect(0, horizon - 0.5, w, 1);
       },

@@ -127,8 +127,10 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     hi += bandShare(sw, 3000, SR) / bandShare(sw, 200, SR);
     top += bandShare(sw, 6000, SR);
   }
-  // (it was 1.5-1.9 times clearer when lo-fi's bass drowned its middle; with the bass a backing, lo-fi's own colour shows)
-  check(`lo-fi's music is no brighter than synthwave's (synthwave has ${(hi / lo).toFixed(2)} times its share above 3 kHz, of what's above 200 Hz; songs vary)`, hi > lo * 0.8, [lo, hi]);
+  // (it was 1.5-1.9 times clearer when lo-fi's bass drowned its middle; with the bass a backing, lo-fi's own colour shows.
+  // Most of synthwave's treble was its snare's hissing room and clap, which the house heard as loud cymbals: with that
+  // gone (1.15.2) it sits about half as bright as lo-fi above 3 kHz, smooth rather than dull; under 0.4 would be dull)
+  check(`synthwave is smooth, not dull (${(hi / lo).toFixed(2)} times lo-fi's share above 3 kHz, of what's above 200 Hz; songs vary)`, hi > lo * 0.4, [lo, hi]);
   check(`nothing shrill: under 1% of the energy above 6 kHz, even at synthwave (${(top / 8 * 100).toFixed(3)}%)`, top / 8 < 0.01, top);
 }
 {
@@ -534,11 +536,11 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   // the owner: "the kick is dominating too much in synthwave and night drive". The kick against the rest of the band,
   // by what each voice puts out: synthwave and night drive's sits below lo-fi's (it was 3 dB above it)
   const real = synth.render;
-  const kickVsBand = (style, energy) => {
+  const kickVsBand = (style, energy, which = "kick") => {
     let k = 0, rest = 0;
     synth.render = (inst, ...a) => { const y = real(inst, ...a); let e = 0;
       if (Array.isArray(y)) for (let i = 0; i < y[0].length; i++) e += (y[0][i] ** 2 + y[1][i] ** 2) / 2; else for (let i = 0; i < y.length; i++) e += y[i] ** 2;
-      if (inst === "kick") k += e; else rest += e; return y; };
+      if (inst === which) k += e; else rest += e; return y; };
     for (const seed of [3, 8]) { const st = new D.Station({ seed, style, energy }); for (let b = 0; b < 16; b++) st.bar(); }
     synth.render = real;
     return 10 * Math.log10(k / rest);
@@ -546,6 +548,10 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const lofi = kickVsBand(0.0, 0.45), sw = kickVsBand(0.92, 0.6), nd = kickVsBand(1.0, 0.85);
   check(`the kick sits back in synthwave (${sw.toFixed(1)} dB under the band) and night drive (${nd.toFixed(1)}), below lo-fi's (${lofi.toFixed(1)})`,
     sw < lofi - 2 && nd < lofi - 3, [lofi, sw, nd]);
+  // the owner: "it sounds like cymbals, they're really loud": it was synthwave's snare (its hissing room and clap),
+  // the loudest voice in the band at -3 dB. It backs the band now
+  const snSw = kickVsBand(0.92, 0.6, "snare"), snNd = kickVsBand(1.0, 0.85, "snare");
+  check(`synthwave's snare backs the band (${snSw.toFixed(1)} dB; night drive ${snNd.toFixed(1)}; it was -3)`, snSw < -8 && snNd < -8, [snSw, snNd]);
 }
 {
   const quiet = bars(8, { seed: 3 }), loud = bars(8, { seed: 3, boost: 12 });

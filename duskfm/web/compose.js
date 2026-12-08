@@ -536,7 +536,7 @@
         kit.hat_inst = "shaker"; kit.ghost = [];
       } else {
         const sw = synthness(this.style);          // the top of the dial: four on the floor sooner, 16th hats more
-        kit = { kick: r.choice(e > 0.6 - 0.15 * sw ? KICKS.four : KICKS.synth), kick_vel: 0.95, late: 0.0, back: "snare", back_vel: 0.7 };
+        kit = { kick: r.choice(e > 0.6 - 0.15 * sw ? KICKS.four : KICKS.synth), kick_vel: 0.95 - 0.15 * sw, late: 0.0, back: "snare", back_vel: 0.7 };
         kit.hat = r.choice(e < 0.8 - 0.3 * sw ? ["off", "8"] : ["16", "16", "off"]);
         kit.hat_inst = "hat"; kit.ghost = [];
       }

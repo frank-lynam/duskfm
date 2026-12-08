@@ -126,7 +126,7 @@
         const at = int(e.t * SR);
         if (Array.isArray(mono)) { bus.add2(mono, at); continue; }
         bus.add(mono, at, e.pan);
-        if (e.inst === "kick" || e.inst === "dubkick") this.pump(at, e.vel);
+        if (e.inst === "kick" || e.inst === "dubkick") this.pump(at, e.vel, fl === "dub" ? 0 : sw);
         if (e.inst === "lead" || e.inst === "arp" || e.inst === "voice") {                     // dotted-8th echoes
           const dark = synth.lowpass(mono, 2000);
           for (const [k, g] of [[1, 0.32], [2, 0.15]]) bus.add(dark, at + int(k * 0.75 * beat * SR), k === 1 ? -e.pan : e.pan, g);
@@ -139,7 +139,7 @@
       if (this.duck.length < n) { const d = F(n); d.set(this.duck); this.duck = d; }
       const duck = this.duck.subarray(0, n);
       for (const [k, depth] of Object.entries(DUCK)) {
-        const dd = fl === "dub" ? (k === "bass" ? 0.55 : 0.45) : Math.min(0.8, depth * (1 + st * 0.5) * (k === "bass" ? 1 : 1 + 0.3 * sw));   // dubstep: everything ducks hard under the kick   // synthwave: the pads and chords pump (gently: a hard pump made the kick dominate), the bass holds
+        const dd = fl === "dub" ? (k === "bass" ? 0.55 : 0.45) : Math.min(0.8, depth * (1 + st * 0.5) * (1 - 0.45 * sw));   // dubstep: everything ducks hard under the kick   // synthwave: a soft breath, not a pump (a hard duck on every four-on-the-floor kick read as aggressive)
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix[k][c][i] *= 1 - dd * duck[i];
       }
       this.duck = this.duck.slice(n);
@@ -276,8 +276,8 @@
       return [D.lfilter(b, a, x[0], this.shelf[0]), D.lfilter(b, a, x[1], this.shelf[1])];
     }
 
-    pump(at, vel) {
-      const a = int(0.004 * SR), h = int(0.03 * SR), r = int(0.2 * SR), g = Math.min(1.0, vel * 1.2), len = a + h + r;
+    pump(at, vel, sw = 0) {                          // synthwave: it swells in and out instead of snapping
+      const a = int((0.004 + 0.03 * sw) * SR), h = int(0.03 * SR), r = int((0.2 + 0.1 * sw) * SR), g = Math.min(1.0, vel * 1.2), len = a + h + r;
       if (at + len > this.duck.length) { const d = F(at + len); d.set(this.duck); this.duck = d; }
       for (let i = 0; i < len; i++) {
         const v = (i < a ? (a > 1 ? i / (a - 1) : 1) : i < a + h ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (i - a - h)) / (r - 1))) * g;
