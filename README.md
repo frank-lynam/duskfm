@@ -141,7 +141,10 @@ voices, so a flavour isn't one sound:
   a voice for each part, not each note); a 4-bit stepped triangle for the bass; drums from a 15-bit linear-feedback
   shift register (its long mode for the snare, its short metallic mode for the hats); about 130 BPM; dry, and
   crushed to a few bits at half the sample rate. A song's lead is the classic (25% narrowing to 12.5%), a hollow
-  50% square, or a thin 12.5% with a stepped, hand-written vibrato.
+  50% square, or a thin 12.5% with a stepped, hand-written vibrato, sometimes with its echo (the lead again, an 8th
+  late, quieter). The wave channel (32 steps of 4 bits, each song its own shape: a soft saw, hollow, bell or organ)
+  plays the counter-lines and, in some songs, the bass; pulse plucks the bleeps; the sweep unit the risers and zaps;
+  the triangle the toms.
 - **vaporwave**: slowed (about 0.78 of the tempo) and pitched down three semitones, the chords on FM keys, an 80s
   machine choir ("aah": saws through three vowel formants) or a string machine (saws through a three-delay ensemble
   chorus), the tune on the Lorenz reed (its saxophone) or a pan flute (a breathy near-sine with a chiff), the bass
@@ -161,6 +164,17 @@ voices, so a flavour isn't one sound:
   ducks hard under the kick. A pure sub outside the drops. Lift builds into a drop.
 
 Any other preset goes back to plain duskfm; the dials still move within a flavour.
+
+## No two songs alike
+
+Each song has its own shape and its own band, not only its own chords. A form: the classic (intro, grooves, a
+breakdown, the lift), a verse that comes back, one with a bridge (new chords and a tune of its own), a slow burn that
+starts with a few parts and adds the rest, one that drops straight into the lift, a short sketch, or a jam with a
+stretch of no tune. A density: some songs are a few parts, some many, and the parts come and go by section. Its own
+pace (a few BPM either side), groove (four on the floor or with a pickup, syncopated, half-time with the backbeat on
+three, broken; straight, galloping, triplet or sparse hats), bass (pumping, octaves, syncopated, long notes, a gallop),
+and chord rhythm (whole notes, a 3-3-2, off-beats, stabs). Ambient songs have forms of their own, and most a tune
+drifting over them (only its long notes, softly).
 
 ## A set, not separate songs
 

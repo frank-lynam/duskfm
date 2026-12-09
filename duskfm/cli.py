@@ -247,7 +247,7 @@ def render_file(a) -> int:
                 block = st.bar()[: (total - done) * 4]
                 frames = len(block) // 4
                 left = total - done
-                g0, g1 = min(1.0, left / fade), min(1.0, (left - frames) / fade)     # fade out at the end
+                g0, g1 = min(1.0, left / fade) ** 2, min(1.0, (left - frames) / fade) ** 2     # fade out at the end (squared: as the ear hears a fade)
                 w.writeframes(scaled(block, a.volume / 100 * g0, a.volume / 100 * g1))
                 done += frames
                 print(f"\r{a.output}: {done / SR / 60:5.1f} of {total / SR / 60:.1f} min  {st.label}   ", end="", flush=True)

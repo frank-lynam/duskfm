@@ -136,7 +136,7 @@
 
   // The band: who can play what, by where the style dial is [lo, hi]
   const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0] };
-  const COMPS = { felt: [0.0, 0.62], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
+  const COMPS = { felt: [0.0, 1.0], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
   const WEIGHT = { felt: 3.0, organ: 0.4 };       // the organ: now and then, not every other song
   const NAMES = {
     felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead",
@@ -145,7 +145,7 @@
   // a flavour's own voices, for the now-playing line (it names what actually plays, not the band it re-voiced)
   const VOICES = { besselkeys: "Bessel keys", choir: "machine choir", strings: "string machine", panflute: "pan flute", reed: "Lorenz reed",
     fretless: "fretless bass", pickbass: "pick bass", folder: "wavefolder bass", chiplead: "pulse lead", chiparp: "chip arpeggio",
-    chitri: "triangle bass", wobble: "wobble", growl: "growl", reese: "reese", talker: "talker", screech: "screech", laser: "lasers",
+    chitri: "triangle bass", chipwave: "wave channel", chiwbass: "wave bass", chipbell: "pulse plucks", chipsweep: "sweeps", chiptom: "triangle toms", wobble: "wobble", growl: "growl", reese: "reese", talker: "talker", screech: "screech", laser: "lasers",
     felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", voice: "singer", pad: "pads" };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
 
@@ -178,6 +178,12 @@
     chill: [[[0, 2], [0, 2]], [[0, 1.5, 2], [0, 2]], [[0, 2], [0, 2, 3.5]], [[0, 2.5], [0, 1.5, 2.5]]],
     synth: [[[0, 2], [0, 2, 3.5]], [[0, 1.5, 2], [0, 1.5, 2, 3.5]], [[0, 2], [0, 2]]],
     four: [[[0, 1, 2, 3], [0, 1, 2, 3]]],
+    // half time: the snare on three only (kit.backs), the kick spread out under it
+    half: [[[0], [0, 2.5]], [[0, 0.75], [0, 2.75]], [[0, 1.5], [0]], [[0, 3.5], [0, 2.5, 3.25]]],
+    // broken: the kick off the grid, a breakbeat's shuffle (the snare stays on two and four)
+    broken: [[[0, 1.75, 2.5], [0, 0.75, 2.5]], [[0, 0.75, 2.25], [0, 1.5, 2.75]], [[0, 2.25, 2.75], [0, 1.25, 2.5]]],
+    // four on the floor with a pickup: the floor, and an extra kick before the next bar
+    fourplus: [[[0, 1, 2, 3], [0, 1, 2, 3, 3.5]], [[0, 1, 2, 3, 3.75], [0, 1, 2, 3]]],
   };
   const range = (n) => [...Array(n).keys()];
   const HATS = {   // [beat, how hard], one bar
@@ -187,6 +193,9 @@
     "8+": range(8).map((k) => [k * 0.5, k % 2 === 0 ? 0.42 : 0.26]).concat([[3.75, 0.18]]),
     skip: [[0.5, 0.3], [1, 0.4], [1.5, 0.28], [2.5, 0.3], [3, 0.4], [3.5, 0.28]],
     16: range(16).map((k) => [k * 0.25, [0.42, 0.13, 0.27, 0.13][k % 4]]),
+    gallop: range(4).flatMap((k) => [[k, 0.4], [k + 0.5, 0.25], [k + 0.75, 0.3]]),
+    trip: range(12).map((k) => [k / 3, k % 3 === 0 ? 0.4 : 0.2]),
+    sparse: [[0.5, 0.35], [1.5, 0.35], [2.5, 0.35], [3.5, 0.35]],
   };
   const STATEMENTS = [
     [[0, 1.5], [1.5, 0.5], [2, 1.5]],
@@ -281,7 +290,8 @@
       const lo = 72 + this.style * 22 + 6 * sw, hi = 84 + this.style * 26 + 10 * sw;
       const fl = FLAVOURS[this.flavour];
       if (fl && fl.fixed) return round1(this.r.uniform(fl.fixed[0], fl.fixed[1]));
-      return round1((this.r.uniform(lo, hi) + this.energy * (4 + 8 * sw)) * this.moodset.tempo * (fl ? fl.tempo : 1));
+      const pace = this.r.choice([0.88, 0.93, 1, 1, 1, 1.07, 1.13]);   // each song its own pace: a style's songs differed by a few BPM
+      return round1((this.r.uniform(lo, hi) + this.energy * (4 + 8 * sw)) * pace * this.moodset.tempo * (fl ? fl.tempo : 1));
     }
 
     driftStep() {
@@ -309,7 +319,7 @@
       const tonic = mode === "major" ? this.tonic : (this.tonic + 9) % 12;
       const fits = (table) => {
         const out = {};
-        for (const [k, [lo, hi]] of Object.entries(table)) if (lo <= st && st <= hi) out[k] = get(WEIGHT, k, 1.0) * get(m.band, k, 1.0);
+        for (const [k, [lo, hi]] of Object.entries(table)) if (lo <= st && st <= hi) out[k] = get(WEIGHT, k, 1.0) * get(m.band, k, 1.0) * (k === "felt" && st > 0.62 ? 0.12 : 1);   // a piano ballad now and then at the synth end
         return out;
       };
       const pick = (d) => { const ks = sortedKeys(d); return r.choices(ks, ks.map((k) => d[k])); };
@@ -327,44 +337,89 @@
       if (leadA === "organ" || leadB === "organ") delete comps.organ;
       const comp = Object.keys(comps).length ? pick(comps) : st > 0.5 ? "poly" : "felt";
       let rhythm;
-      if (comp === "poly") rhythm = eArr > 0.5 ? r.choice(["whole", "332"]) : "whole";
+      if (comp === "poly") rhythm = eArr > 0.5 ? r.choice(["whole", "332", "off", "stab", "and3"]) : r.choice(["whole", "whole", "and3"]);
       else rhythm = eArr >= 0.35 ? r.choice(["whole", "and3", "and2", "push", "push"]) : "whole";
       const feel = st < 0.35 ? "lofi" : st < 0.7 ? "chill" : "synth";
       const vamp = r.random() < 0.7 * sh;     // with sheen, most songs sway between two chords
       const kit = this.makeKit(feel, eArr);
-      const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]) };
+      const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]),
+        // the synth end's bass: it used to pump 8ths (16ths when driving) in every song
+        style: r.choice(["pump", "pump", "octave", "sync", "long", "gallop"]) };
       const low = leadA === "voice" || leadB === "voice" ? 2 : 0;   // her songs' tunes sit a little lower (she sings them an octave up)
       const phrases = this.makePhrases(tonic, mode, vamp ? [prog[0], prog[0], prog[1], prog[1]] : prog, low);
       const song = { family, mode, prog, vamp, sheen: sh, style: st, energy: e, mood: this.mood, comp, rhythm, kit, bass,
         leads: [leadA, leadB], phrases, plan: [], pick: r.choice(PICKS) };
 
-      const sec = (kind, bars, { drums = false, tune = null, ooh = 0.0, arp = 0.0, hats = false } = {}) => {
-        const lead = tune === "B" ? leadB : leadA;
-        const s = { family, mode, prog, bars, kind, comp, leadInst: lead, drums: drums && e > 0.12, melody: tune !== null,
-          tune, hats: hats && e > 0.3, leadsTo: null };
-        s.ooh = (st > 0.3 || m.voices > 1.2) && r.random() < ooh * m.voices;
-        s.arp = st > 0.45 && eArr > 0.25 && r.random() < arp * m.arp * (1 + synthness(st));
+      /* A song's character: how full it is (density: which of the optional parts it has at all), and its shape (a
+         form: sections, their lengths, where the tunes go, how the parts build). These, more than the chords, are
+         what makes one song not sound like the last: every song used to have the same shape and the same parts. */
+      const ch = { density: r.uniform(0.3, 1.0), pad: r.random() < 0.7, ooh: r.uniform(0.3, 1.6), arp: r.uniform(0.2, 1.8), drift: e <= 0.05 && r.random() < 0.6 };
+      song.char = ch;
+      const sec = (kind, bars, { drums = false, tune = null, ooh = 0.0, arp = 0.0, hats = false, layer = 1, bridge = false } = {}) => {
+        const lead = tune === "B" ? leadB : tune === "C" ? leadB : leadA;
+        const s = { family, mode, prog: bridge ? song.bridge : prog, bars, kind, comp, leadInst: lead, drums: drums && e > 0.12, melody: tune !== null,
+          tune, hats: hats && e > 0.3, leadsTo: null, layer, bridge };
+        s.ooh = (st > 0.3 || m.voices > 1.2) && r.random() < ooh * ch.ooh * m.voices * layer;
+        s.arp = st > 0.45 && eArr > 0.25 && r.random() < arp * ch.arp * m.arp * (1 + synthness(st)) * layer;
+        s.pad = ch.pad && layer > 0.3 || kind === "breakdown" && r.random() < 0.6;
         return s;
       };
+      // the bridge: another progression of the family (its own tune, C), for contrast in the forms that have one
+      const others = FAMILIES[family].filter((p) => p[1] !== prog && p[0] === mode);
+      song.bridge = others.length ? r.choice(others)[1] : prog.slice(2).concat(prog.slice(0, 2));
+      const cph = this.makePhrases(tonic, mode, song.bridge, low);
+      Object.assign(phrases, { C: cph.A, C2: cph.A2 });
       const mixed = e >= 0.45;                        // a set, not separate songs: the beat carries through the handover
-      const plan = [sec("intro", 4, { hats: true, drums: mixed && this.songsDone > 0 })];
+      const into = mixed && this.songsDone > 0;
+      const plan = [];
       if (e > 0.12) {
-        plan.push(sec("groove", 8, { drums: true, tune: "A", arp: 0.3 }));
-        if (r.random() < 0.75) {
-          const tune = r.choice(["B", "B", "B", null]);
-          plan.push(sec("groove", 8, { drums: true, tune, ooh: 0.3, arp: 0.4 }));
-        }
-        { const bars = r.choice([4, 8]), tune = r.choice(["A", "B", null]), hats = r.random() < 0.5;
-          plan.push(sec("breakdown", bars, { tune, ooh: 0.5, hats })); }
-        { const bars = r.choice([8, 8, 16]);
-          plan.push(sec("lift", bars, { drums: true, tune: "A", ooh: 0.3, arp: 0.3 + st * 0.5 })); }
-      } else {
-        plan.push(sec("breakdown", 8, { tune: "A", ooh: 0.5 }), sec("breakdown", 8, { ooh: 0.5 }), sec("breakdown", 8, { tune: "B", ooh: 0.5 }));
+        const n48 = () => r.choice([4, 8]), n816 = () => r.choice([8, 8, 16]);
+        const FORMS = {
+          classic: () => [sec("intro", 4, { hats: true, drums: into }), sec("groove", 8, { drums: true, tune: "A", arp: 0.3 }),
+            ...(r.random() < 0.75 ? [sec("groove", 8, { drums: true, tune: r.choice(["B", "B", null]), ooh: 0.3, arp: 0.4 })] : []),
+            sec("breakdown", n48(), { tune: r.choice(["A", "B", null]), ooh: 0.5, hats: r.random() < 0.5 }),
+            sec("lift", n816(), { drums: true, tune: "A", ooh: 0.3, arp: 0.3 + st * 0.5 })],
+          verse: () => [sec("intro", 4, { hats: true, drums: into }), sec("groove", 8, { drums: true, tune: "A", layer: 0.6 }),
+            sec("lift", 8, { drums: true, tune: "B", ooh: 0.5, arp: 0.5 }), sec("groove", 8, { drums: true, tune: "A", layer: 0.7, arp: 0.2 }),
+            sec("lift", 8, { drums: true, tune: "B", ooh: 0.6, arp: 0.6 }), sec("breakdown", 4, { tune: null, ooh: 0.5 }),
+            sec("lift", 8, { drums: true, tune: "B", ooh: 0.6, arp: 0.7 })],
+          bridge: () => [sec("intro", r.choice([2, 4]), { hats: true, drums: into }), sec("groove", 8, { drums: true, tune: "A", arp: 0.3 }),
+            sec("groove", 8, { drums: true, tune: "A", arp: 0.4, ooh: 0.3 }), sec("groove", 8, { drums: true, tune: "C", bridge: true, ooh: 0.6, arp: 0.2, layer: 0.8 }),
+            sec("lift", 8, { drums: true, tune: "A", ooh: 0.4, arp: 0.6 })],
+          slowburn: () => [sec("intro", 8, { hats: false, layer: 0.2 }), sec("groove", 8, { drums: true, tune: null, layer: 0.35 }),
+            sec("groove", 8, { drums: true, tune: "A", layer: 0.55, arp: 0.3 }), sec("groove", 8, { drums: true, tune: "B", layer: 0.75, ooh: 0.4, arp: 0.5 }),
+            sec("lift", 16, { drums: true, tune: "A", layer: 1, ooh: 0.6, arp: 0.8 })],
+          dropfirst: () => [sec("intro", 2, { hats: true, drums: into }), sec("lift", 8, { drums: true, tune: "A", arp: 0.5 }),
+            sec("breakdown", 8, { tune: "B", ooh: 0.6, layer: 0.5 }), sec("groove", 8, { drums: true, tune: null, arp: 0.4, layer: 0.7 }),
+            sec("lift", 8, { drums: true, tune: "A", ooh: 0.4, arp: 0.6 })],
+          sketch: () => [sec("intro", 2, { hats: true, drums: into }), sec("groove", 8, { drums: true, tune: "A" }), sec("groove", 8, { drums: true, tune: "B", ooh: 0.3 })],
+          jam: () => [sec("intro", 4, { hats: true, drums: into }), sec("groove", 8, { drums: true, tune: "A", arp: 0.3 }), sec("groove", 8, { drums: true, tune: null, arp: 0.5, layer: 0.8 }),
+            sec("breakdown", 8, { tune: "B", ooh: 0.5, layer: 0.5 }), sec("groove", 8, { drums: true, tune: "C", bridge: true, arp: 0.4 }),
+            sec("groove", 8, { drums: true, tune: "B", ooh: 0.4, arp: 0.5 }), sec("lift", 16, { drums: true, tune: "A", ooh: 0.5, arp: 0.8 })],
+        };
+        const names = Object.keys(FORMS), weights = { classic: 3, verse: 2, bridge: 2, slowburn: 1.5 + (1 - e), dropfirst: 0.5 + e * 2, sketch: 1, jam: 1 };
+        let form = r.choices(names, names.map((k) => weights[k] * (k === this.lastForm ? 0.2 : 1)));
+        song.form = form; this.lastForm = form;
+        plan.push(...FORMS[form]());
+        plan.push(sec("outro", form === "slowburn" ? 8 : form === "sketch" ? 2 : 4, { hats: true, drums: mixed }));
+      } else {                                        // ambient: drifting sections, of a few shapes and lengths
+        const AMB = {
+          three: () => [sec("breakdown", 8, { tune: "A", ooh: 0.5 }), sec("breakdown", 8, { ooh: 0.5 }), sec("breakdown", 8, { tune: "B", ooh: 0.5 })],
+          long: () => [sec("breakdown", 16, { tune: "A", ooh: 0.6 }), sec("breakdown", 16, { tune: "C", bridge: true, ooh: 0.6 })],
+          bloom: () => [sec("breakdown", 4, { layer: 0.2 }), sec("breakdown", 8, { tune: "A", layer: 0.5 }), sec("breakdown", 8, { tune: "B", layer: 0.8, ooh: 0.7 }),
+            sec("breakdown", 8, { tune: "A", layer: 1, ooh: 0.9 }), sec("breakdown", 4, { layer: 0.3 })],
+          still: () => [sec("breakdown", 12, { ooh: 0.8, layer: 0.6 }), sec("breakdown", 8, { tune: "A", layer: 0.4 })],
+          wander: () => [sec("breakdown", 8, { tune: "A" }), sec("breakdown", 8, { tune: "C", bridge: true, ooh: 0.5 }), sec("breakdown", 8, { tune: "B" }),
+            sec("breakdown", 8, { tune: "A", ooh: 0.7 })],
+        };
+        const names = Object.keys(AMB);
+        const form = r.choice(names.filter((k) => k !== this.lastForm));
+        song.form = form; this.lastForm = form;
+        plan.push(sec("intro", r.choice([2, 4, 8]), { hats: true }), ...AMB[form](), sec("outro", r.choice([2, 4, 8]), { hats: true }));
       }
-      plan.push(sec("outro", 4, { hats: true, drums: mixed }));
       // a third of the songs with a lift lift it a whole step (the key change), and stay up for the outro
-      const liftAt = plan.findIndex((x) => x.kind === "lift");
-      const top = Math.max(...[...phrases.A, ...phrases.A2].flat().map((x) => x[2]), 0);   // (the tune stays at or under C5)
+      const liftAt = plan.map((x) => x.kind).lastIndexOf("lift");     // (the last lift: a song that drops first keeps its key till then)
+      const top = Math.max(...Object.values(phrases).flat(2).map((x) => x[2]), 0);   // (every tune stays at or under C5, key change and all)
       if (liftAt >= 0 && r.random() < 0.35 && top + 2 <= 72) for (const x of plan.slice(liftAt)) x.shift = 2;
       // the next song comes in a related key (a fourth or a fifth away, the same, or a step up), led into from the
       // outro's last chord (its dominant)
@@ -384,13 +439,27 @@
       if (f === "chip") {
         const LEAD = new Set(["lead", "eguitar", "voice", "reed", "phaselead", "lissajous", "theremin", "arp", "bell"]);
         const DRUM = { kick: "chikick", snare: "chinoise", rim: "chinoise", hat: "chihat", shaker: "chihat", heart: "chikick", crumple: "chinoise", bubble: "chihat", chirptom: "chinoise" };
-        const KEEP = new Set(["euclidpluck", "computer", "shepard"]), out = [], groups = new Map();
+        // the console's other channels, so a chip song has more than a lead, an arpeggio and a triangle: the ensemble's
+        // counter-lines on the wave channel (each song its own wave shape), its plucks and bleeps as pulse plucks, its
+        // risers and zaps on the sweep unit, its toms on the triangle; the bass on the triangle or the wave channel;
+        // and, in some songs, the lead's echo (the composers' trick: the lead again, an 8th late, quieter)
+        DRUM.chirptom = "chiptom";
+        const COUNTER = new Set(["bell", "phaselead", "lissajous", "theremin", "reed", "harp", "besselkeys"]), PLUCK = new Set(["euclidpluck", "computer", "bubble"]);
+        const SWEEP = { shepard: true, doppler: false, laser: false, bounce: false };
+        const wave = this.pickFor("chipwave", ["saw", "hollow", "bell", "organ"]), lowv = this.pickFor("chipbass", ["chitri", "chitri", "chiwbass"]);
+        const echo = this.pickFor("chipecho", [false, true, true]), out = [], groups = new Map();
         for (const e of evs) {
           if (CHORDS.has(e.inst)) { const k = Math.round(e.t * 20); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
-          else if (LEAD.has(e.inst)) out.push({ ...e, inst: "chiplead", opt: { ...(e.opt || {}), voice: this.pickFor("chiplead", ["classic", "half", "thin"]) } });
-          else if (e.inst === "bass" || e.inst === "folder") out.push({ ...e, inst: "chitri" });
-          else if (DRUM[e.inst]) out.push({ ...e, inst: DRUM[e.inst] });
-          else if (KEEP.has(e.inst)) out.push(e);
+          else if (COUNTER.has(e.inst)) out.push({ ...e, inst: "chipwave", note: e.note > 76 ? e.note - 12 : e.note, opt: { shape: wave } });
+          else if (LEAD.has(e.inst)) {
+            const x = { ...e, inst: "chiplead", opt: { ...(e.opt || {}), voice: this.pickFor("chiplead", ["classic", "half", "thin"]) } };
+            out.push(x);
+            if (echo && e.inst !== "arp") out.push({ ...x, t: x.t + beat / 2, vel: x.vel * 0.4, pan: -0.3 });
+          }
+          else if (e.inst === "bass" || e.inst === "folder") out.push({ ...e, inst: lowv });
+          else if (DRUM[e.inst]) out.push({ ...e, inst: DRUM[e.inst], note: e.inst === "chirptom" ? e.note + 12 : e.note });
+          else if (PLUCK.has(e.inst)) out.push({ ...e, inst: "chipbell", note: Math.min(e.note, 96) });
+          else if (e.inst in SWEEP) out.push({ ...e, inst: "chipsweep", note: SWEEP[e.inst] ? 60 : 84, dur: SWEEP[e.inst] ? e.dur : 0.4, opt: { up: SWEEP[e.inst] } });
         }
         for (const g of groups.values()) {
           const chord = g.map((e) => e.note).sort((a, b) => a - b), t = Math.min(...g.map((e) => e.t));
@@ -523,23 +592,28 @@
       const r = this.r;
       if (e === undefined || e === null) e = this.energy;
       let kit;
+      const groove = (table) => { const ks = Object.keys(table); return r.choices(ks, ks.map((k) => table[k])); };
       if (feel === "lofi") {
-        kit = { kick: r.choice(KICKS[e < 0.4 ? "soft" : "lofi"]), kick_vel: 0.85, late: 0.012 };
+        kit = { kick: r.choice(KICKS[e < 0.4 ? "soft" : groove({ lofi: 4, half: 1, broken: 1 })]), kick_vel: 0.85, late: 0.012 };
         kit.back = e < 0.4 && r.random() < 0.6 ? "rim" : "snare";
         kit.back_vel = 0.68;
-        kit.hat = r.choice(e < 0.3 ? ["4", "off"] : e > 0.75 ? ["16", "8+"] : ["8", "8", "off", "8+", "skip"]);
+        kit.hat = r.choice(e < 0.3 ? ["4", "off", "sparse"] : e > 0.75 ? ["16", "8+", "trip"] : ["8", "8", "off", "8+", "skip", "trip", "gallop"]);
         kit.hat_inst = "hat";
         kit.ghost = e > 0.45 ? r.choice([[], [3.75], [1.75], [2.25]]) : [];
       } else if (feel === "chill") {
-        kit = { kick: r.choice(e < 0.4 ? KICKS.chill.slice(0, 1) : KICKS.chill), kick_vel: 0.7, late: 0.004, back: "rim", back_vel: 0.5 };
-        kit.hat = r.choice(e < 0.5 ? ["8", "off"] : ["16", "8", "8+"]);
+        kit = { kick: r.choice(e < 0.4 ? [...KICKS.chill.slice(0, 1), ...KICKS.soft, ...KICKS.half.slice(0, 2)] : KICKS[groove({ chill: 4, half: 1.5, broken: 1, synth: 1 })]), kick_vel: 0.7, late: 0.004,
+          back: "rim", back_vel: 0.5 };
+        kit.hat = r.choice(e < 0.5 ? ["8", "off", "sparse", "trip"] : ["16", "8", "8+", "gallop", "skip"]);
         kit.hat_inst = "shaker"; kit.ghost = [];
       } else {
         const sw = synthness(this.style);          // the top of the dial: four on the floor sooner, 16th hats more
-        kit = { kick: r.choice(e > 0.6 - 0.15 * sw ? KICKS.four : KICKS.synth), kick_vel: 0.95 - 0.15 * sw, late: 0.0, back: "snare", back_vel: 0.7 };
-        kit.hat = r.choice(e < 0.8 - 0.3 * sw ? ["off", "8"] : ["16", "16", "off"]);
-        kit.hat_inst = "hat"; kit.ghost = [];
+        // the top of the dial: four on the floor most often, but not always (it was every song: two grooves in thirty)
+        const four = e > 0.6 - 0.15 * sw ? 3 : 0.5;
+        kit = { kick: r.choice(KICKS[groove({ four, fourplus: four * 0.4, synth: 2, half: 1, broken: 0.8 })]), kick_vel: 0.95 - 0.15 * sw, late: 0.0, back: "snare", back_vel: 0.7 };
+        kit.hat = r.choice(e < 0.8 - 0.3 * sw ? ["off", "8", "skip", "gallop"] : ["16", "16", "off", "gallop", "8+"]);
+        kit.hat_inst = "hat"; kit.ghost = r.random() < 0.3 ? [r.choice([1.75, 3.25, 2.75])] : [];
       }
+      kit.backs = KICKS.half.includes(kit.kick) ? [2] : [1, 3];      // half time: the backbeat on three
       kit.turn = r.choice(e > 0.5 ? ["pickup", "drop", "fill"] : ["pickup", "drop"]);
       const soft = 0.7 + 0.3 * Math.min(1.0, Math.max(0.0, (e - 0.12) / 0.33));
       if (e < 0.3 && kit.back === "snare") { kit.back = "rim"; kit.back_vel = Math.min(kit.back_vel, 0.6); }
@@ -658,7 +732,8 @@
         evs = evs.concat(this.guitarPart(at, beat, voicing, s.comp, full ? e : Math.min(e, 0.3), fade, root, quality));
       } else {
         const rhythm = full ? song.rhythm : "whole";
-        const hits = { whole: [0.0], and3: [0.0, 2.5], and2: [0.0, 1.5], 332: [0.0, 1.5, 3.0], push: this.pushed ? [2.0] : [0.0] }[rhythm];
+        const hits = { whole: [0.0], and3: [0.0, 2.5], and2: [0.0, 1.5], 332: [0.0, 1.5, 3.0], push: this.pushed ? [2.0] : [0.0],
+          off: [0.5, 1.5, 2.5, 3.5], stab: [0.0, 0.75, 1.5, 2.5, 3.0] }[rhythm];
         const plays = hits.map((hb, k) => [hb, (k + 1 < hits.length ? hits[k + 1] : 4.0) - hb, voicing, k === 0 ? 1.0 : 0.85]);
         this.pushed = false;
         if (rhythm === "push" && i % 2 === 0 && !last && nxt) {
@@ -682,7 +757,7 @@
           evs.push(ev(0.05 * n, "ooh", note, 4 * beat, 0.3 * fade * (p === null || p.ooh ? 1.0 : Math.min(1.0, 0.4 + 0.3 * i)), (n - 0.5) * 0.8));
         });
       }
-      if (st > 0.25 || e < 0.2) {
+      if ((st > 0.25 || e < 0.2) && s.pad !== false) {
         (st > 0.6 ? voicing.slice(0, 4) : [voicing[0], voicing[2]]).forEach((note, n) => {
           evs.push(ev(0.0, "pad", note, 4 * beat, 0.42 * fade * (0.5 + st * 0.7), (n - 1.5) * 0.4));
         });
@@ -695,28 +770,32 @@
         evs = evs.concat(kit);
       }
       const tuneNotes = [];
-      if (s.tune && e > 0.05 && !(s.kind === "breakdown" && last)) {
+      // at the bottom of the dial most songs still have a tune, drifting: only its long notes, softly, on the song's own lead
+      // (it used to have none, so every ambient song was the felt piano and the pad)
+      const drift = e <= 0.05 && song.char && song.char.drift;
+      if (s.tune && (e > 0.05 || drift) && !(s.kind === "breakdown" && last)) {
         const newVoice = p === null || !p.melody || p.leadInst !== s.leadInst;
         const lf = newVoice ? Math.min(1.0, 0.75 + 0.25 * i) : 1.0;
         for (const [b, length, note, loud] of song.phrases[s.tune + (Math.floor(i / 4) % 2 ? "2" : "")][i % 4]) {
+          if (drift && length < 1) continue;
           const t = at(b, 0.012 * (1 - st), 0.003);
           const nt = note + (s.shift || 0);           // (a key change carries the tune up with it)
           tuneNotes.push([t, length * beat * 0.95, nt]);
           const up = s.leadInst === "voice" ? 12 : 0;      // she sings an octave up, where a soprano's voice floats
-          evs.push(ev(t, s.leadInst, nt + up, length * beat * 0.95, (loud + r.uniform(-0.02, 0.02)) * lf, 0.12));
+          evs.push(ev(t, s.leadInst, nt + up, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1), 0.12));
         }
       }
       if (s.arp) {
         const af = p === null || p.arp ? 1.0 : Math.min(1.0, 0.4 + 0.3 * i);
         evs = evs.concat(this.arp(beat, voicing, e).map((a) => ev(a.t, a.inst, a.note, a.dur, a.vel * af * fade, a.pan)));
       }
-      const band = s.tune && e > 0.05 ? [NAMES[s.leadInst]] : [];
+      const band = s.tune && (e > 0.05 || drift) ? [NAMES[s.leadInst]] : [];
       if (!band.includes(NAMES[s.comp])) band.push(NAMES[s.comp]);
       if (s.ooh) band.push("voices");
       if (s.arp) band.push("arpeggio");
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
-      if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);
+      if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);   // (all the song's parts, not this bar's)
       let label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo)} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
@@ -781,6 +860,11 @@
           if (L.roles.bed && pick(0.3)) L.roles.bed = "breathchoir";
           L.x = 0.2 + 0.6 * g.random();                // the computer's logistic map, from here
         }
+        // the order the parts join in, as a section's layer rises (a slow burn adds them one by one); the song's density
+        // says how many it keeps at all (a sparse song is a few parts, a dense one many). Drawn from brng, the line-up's own
+        L.order = Object.keys(L.roles).map((k) => [k, g.random()]).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+        for (const k of L.order.splice(Math.max(1, Math.round(L.order.length * ((song.char && song.char.density) || 1))))) delete L.roles[k];
+        L.most = L.order.length;
         const NICE = { breathorgan: "breath organ", mandelbrot: "Mandelbrot shimmer", whisper: "Mandelbrot whisper", rule110: "Rule 110 organ", sierpinski: "Sierpinski organ",
           life: "Life choir", collatz: "Collatz glitter", farey: "Farey cluster", bifurcation: "bifurcation organ", reed: "Lorenz reed", bell: "golden bell", clockwork: "clockwork", breathseq: "breath sequencer",
           phaselead: "phase-distortion lead", lissajous: "Lissajous lead", theremin: "theremin", computer: "the computer thinking",
@@ -800,7 +884,8 @@
         this.lineup = L;
       }
       const L = this.lineup, R = L.roles, k = s.kind, full = k === "groove" || k === "lift";
-      const on = (role, kinds) => R[role] && kinds.includes(k) && (k === "lift" || i >= Math.min(L.entry[role], s.bars - 1));
+      const allowed = Math.max(1, Math.round(L.most * (s.layer ?? 1)));
+      const on = (role, kinds) => R[role] && L.order.indexOf(role) < allowed && kinds.includes(k) && (k === "lift" || i >= Math.min(L.entry[role], s.bars - 1));
       const chord = voicing.slice();
       if (on("bed", ["intro", "groove", "breakdown", "lift", "outro"])) put(0, R.bed, chord[0], 4 * beat, 0.9 * fade, 0, { chord });
       if (on("glass", ["breakdown", "lift", "outro"]) && i % 2 === 0) put(T(0.5), "glass", chord[0], 8 * beat, 0.8 * fade, 0, { chord: chord.map((n) => n + 12) });
@@ -906,6 +991,15 @@
       const low = (n) => 36 + (n % 12) - (36 + (n % 12) > 43 ? 12 : 0);
       const base = low(root);
       const sw = synthness(st);
+      const bs = song.bass.style || "pump";
+      if (sw > 0.5 && e > 0.25 && full && bs !== "pump") {   // the song's own bass: octaves, syncopation, long notes, a gallop
+        const fifth = base + 7 <= 47 ? base + 7 : base - 5;
+        const H = { octave: range(8).map((k) => [k * 0.5, base + (k % 2 ? 12 : 0), 0.42, k % 2 ? 0.65 : 0.85]),
+          sync: [[0, base, 0.7, 0.9], [0.75, base, 0.5, 0.7], [1.5, base + 12, 0.4, 0.7], [2.5, base, 0.7, 0.85], [3.25, fifth, 0.5, 0.7]],
+          long: [[0, base, 1.9, 0.9], [2, nxt && low(nxt[0]) !== base ? fifth : base, 1.9, 0.75]],
+          gallop: range(4).flatMap((k) => [[k, base, 0.45, 0.9], [k + 0.5, base, 0.2, 0.6], [k + 0.75, k % 2 ? base + 12 : base, 0.2, 0.65]]) }[bs];
+        return H.map(([b, note, len, v]) => ev(at(b, 0.0, 0.001), "bass", note, len * beat, v));
+      }
       if (sw > 0.5 && e > 0.25 && full) {             // the synthwave bass: it pumps, 8ths (16ths when it drives), an octave up each beat's end
         const steps = e > 0.72 ? 16 : 8, len = 4 / steps;
         return range(steps).map((k) => ev(at(k * len, 0.0, 0.001), "bass",
@@ -1005,7 +1099,7 @@
       kicks.forEach((b, n) => {
         if (!(turn === "drop" && b >= 2.5)) out.push(ev(at(b, 0.0, 0.0015), "kick", 60, 0.25, kit.kick_vel * (n === 0 ? 1.0 : 0.85)));
       });
-      for (const b of [1, 3]) out.push(ev(at(b, kit.late, 0.002), kit.back, 60, 0.25, kit.back_vel));
+      for (const b of kit.backs || [1, 3]) out.push(ev(at(b, kit.late, 0.002), kit.back, 60, 0.25, kit.back_vel));
       for (const b of kit.ghost) if (turn === null) out.push(ev(at(b, 0.0, 0.003), "snare", 60, 0.25, 0.2));
       if (turn === "pickup") {
         if (!kicks.includes(3.5)) out.push(ev(at(3.5, 0.0, 0.0015), "kick", 60, 0.25, kit.kick_vel * 0.7));

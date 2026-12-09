@@ -405,6 +405,34 @@
     for (let i = 0; i < n; i++) y[i] *= Math.round(15 * Math.exp(-i / SR * (hat ? 60 : 18))) / 15;
     return mono2(y);
   }
+  // the wave channel: 32 steps of 4 bits, a shape the song chooses (a soft saw, a hollow, a bell-ish one), for its
+  // counter-lines and, in some songs, the bass
+  const WAVES = { saw: (x) => 1 - 2 * x, hollow: (x) => (x < 0.25 || (x >= 0.5 && x < 0.75) ? 1 : -1) * 0.8,
+    bell: (x) => Math.sin(TAU * x) * 0.7 + Math.sin(TAU * 3 * x) * 0.3, organ: (x) => Math.sin(TAU * x) * 0.6 + Math.sin(TAU * 2 * x) * 0.4 };
+  function chipWave(f, dur, shape) {
+    const w = WAVES[shape] || WAVES.saw, table = Array.from({ length: 32 }, (_, k) => Math.round((w(k / 32) + 1) * 7.5) / 7.5 - 1);
+    const n = Math.trunc((dur + 0.03) * SR), hold = Math.trunc(dur * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) { ph = (ph + f / SR) % 1; y[i] = table[Math.floor(ph * 32)] * (i < hold ? 1 : Math.max(0, 1 - (i - hold) / (0.03 * SR))) * (i < 0.003 * SR ? i / (0.003 * SR) : 1); }
+    return mono2(y);
+  }
+  // a pluck: a 12.5% pulse that decays in volume steps, fast (the arpeggios and the bleeps)
+  function chipBell(f) {
+    const n = Math.trunc(0.22 * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) { ph += f / SR; y[i] = pulse(ph, 0.125) * Math.round(15 * Math.exp(-i / SR * 16)) / 15; }
+    return mono2(y);
+  }
+  // the sweep unit: a pulse whose pitch slides up (a riser) or down (a fall, a zap)
+  function chipSweep(f, dur, up) {
+    const n = Math.trunc(dur * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / n, g = up ? Math.pow(2, 2 * t) : Math.pow(2, -3 * t); ph += (f * g) / SR; y[i] = pulse(ph, 0.25) * Math.round(15 * (up ? 0.4 + 0.6 * t : 1 - t)) / 15; }
+    return mono2(y);
+  }
+  // a tom from the triangle: a short drop from its note
+  function chipTom(f) {
+    const n = Math.trunc(0.14 * SR), y = F(n); let ph = 0;
+    for (let i = 0; i < n; i++) { const t = i / SR; ph = (ph + f * (1 + Math.exp(-t * 25)) / SR) % 1; const s4 = Math.floor(ph * 32), v = s4 < 16 ? s4 : 31 - s4; y[i] = (v / 7.5 - 1) * Math.round(15 * Math.exp(-t * 18)) / 15; }
+    return mono2(y);
+  }
   function chipKick() {                          // the triangle, dropping fast: the console's kick
     const n = Math.trunc(0.16 * SR), y = F(n); let ph = 0;
     for (let i = 0; i < n; i++) { const t = i / SR; ph = (ph + 180 * Math.exp(-t * 30) / SR + 45 / SR) % 1; const s4 = Math.floor(ph * 32), v = s4 < 16 ? s4 : 31 - s4; y[i] = (v / 7.5 - 1) * Math.round(15 * Math.exp(-t * 14)) / 15; }
@@ -597,7 +625,7 @@
     harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16,
     besselkeys: 0.14, chebyshev: 0.1, euclidpluck: 0.2, phaselead: 0.18, lissajous: 0.17, theremin: 0.16, folder: 0.5, computer: 0.12,
     chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2,
-    chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.5, growl: 0.45, dubsub: 0.6, dubkick: 0.62, dubsnare: 0.42, impact: 0.55,
+    chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chipwave: 0.2, chiwbass: 0.3, chipbell: 0.12, chipsweep: 0.1, chiptom: 0.35, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.5, growl: 0.45, dubsub: 0.6, dubkick: 0.62, dubsnare: 0.42, impact: 0.55,
     reese: 0.5, talker: 0.45, screech: 0.15, laser: 0.13, choir: 0.12, strings: 0.11, panflute: 0.17, fretless: 0.45, pickbass: 0.36 };
   const BEDS = ["breathorgan", "mandelbrot", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "whisper"];
   function render(kind, note, dur, vel, opt = {}) {
@@ -634,6 +662,10 @@
     else if (kind === "chinoise") out = chipNoise("snare", seed);
     else if (kind === "chihat") out = chipNoise("hat", seed);
     else if (kind === "chikick") out = chipKick();
+    else if (kind === "chipwave" || kind === "chiwbass") out = chipWave(hz(note), dur, kind === "chiwbass" ? "saw" : opt.shape);
+    else if (kind === "chipbell") out = chipBell(hz(note));
+    else if (kind === "chipsweep") out = chipSweep(hz(note), Math.min(dur, 4), !!opt.up);
+    else if (kind === "chiptom") out = chipTom(hz(note));
     else if (kind === "wobble") out = wobble(hz(note), dur, opt.beat || 0.43, opt.rates || [2, 2, 4, 4]);
     else if (kind === "growl") out = growl(hz(note), dur, opt.beat || 0.43, opt.rates || [1, 2, 2, 4]);
     else if (kind === "dubsub") out = dubSub(hz(note), dur);

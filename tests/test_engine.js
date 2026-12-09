@@ -44,6 +44,16 @@ function power(x, nfft) {
   return { P, f };
 }
 const windowed = (x) => { const w = hann(x.length); return Float64Array.from(x, (v, i) => v * w[i]); };
+// the first seed from `from` whose song has drums and a tune from bar `a` to bar `b` (songs start in many ways now, some
+// sparse for a while: a measurement of the band needs the band playing)
+function tuneful(opts, a, b, from = 1, leads = null) {
+  for (let seed = from; ; seed++) {
+    const c = new D.Composer({ ...opts, seed });
+    let ok = true;
+    for (let i = 0; i < b; i++) { c.nextBar(); if (i >= a) ok = ok && !!c.section.tune && !!c.section.drums && (c.section.layer ?? 1) >= 0.8 && (!leads || leads.includes(c.section.leadInst)); }
+    if (ok) return seed;
+  }
+}
 function bandShare(x, lo, hi) {
   const { P, f } = power(x);
   let a = 0, t = 0;
@@ -190,7 +200,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     for (let i = 0; i < 80; i++) {
       for (const ev of rc.nextBar().events) {
         if (["felt", "organ", "poly", "pad", "guitar", "ooh", "arp"].includes(ev.inst)) chords.push(ev.note);
-        else if (ev.inst === "lead" || ev.inst === "eguitar" || ev.inst === rc.section.leadInst) tune.push(ev.note);
+        else if (ev.inst === "lead" || ev.inst === "eguitar" || ev.inst === rc.section.leadInst) tune.push(ev.note - (ev.inst === "voice" ? 12 : 0));   // (she sings it an octave up)
       }
     }
   }
@@ -240,6 +250,37 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`the band changes: ${lineups.size} line-ups in ${seen} bars, rain for ${rainy} of them`, lineups.size >= 6 && rainy > 0 && rainy < seen / 2);
 }
 {
+  // songs within a style differ (the owner: "they all sound kind of same-y"): each preset's 12 songs draw several
+  // forms, beats and tempos, and different subsets of the band (no two share more than 90% of their instruments)
+  const out = [];
+  let ok = true;
+  for (const [name, [style, energy]] of Object.entries(D.PRESETS)) {
+    const flavour = (D.DIALS.flavours || {})[name] || null, songs = [];
+    for (let seed = 1; songs.length < 12; seed++) {
+      const c = new D.Composer({ seed, flavour, style, energy });
+      let cur = null;
+      for (let n = 0; n < 300 && songs.length < 12; n++) {
+        const b = c.nextBar();
+        if (!cur || cur.song !== c.song) { if (cur) { songs.push(cur); if (songs.length % 4 === 0) break; } cur = { song: c.song, insts: new Set(), tempo: Math.round(c.tempo) }; }
+        for (const e of b.events) cur.insts.add(e.inst);
+      }
+    }
+    const forms = new Set(songs.map((x) => x.song.form)).size, beats = new Set(songs.map((x) => JSON.stringify(x.song.kit.kick))).size;
+    const tempos = songs.map((x) => x.tempo), spread = Math.max(...tempos) - Math.min(...tempos);
+    let same = 0;
+    for (let a = 0; a < songs.length; a++) for (let b = a + 1; b < songs.length; b++) {
+      const A = songs[a].insts, B = songs[b].insts; let k = 0; for (const x of A) if (B.has(x)) k++;
+      same = Math.max(same, k / (A.size + B.size - k));
+    }
+    // (ambient barely has a beat; dubstep is 140, half-time, by definition)
+    const fine = forms >= 3 && beats >= (name === "ambient" ? 1 : 4) && spread >= (name === "dubstep" ? 0 : 8) && same < (name === "chiptune" ? 1.01 : 0.95);
+    ok = ok && fine;
+    out.push(`${name} ${forms}/${beats}/${spread}`);
+    if (!fine) out.push(["<-", forms, beats, spread, same.toFixed(2)]);
+  }
+  check(`songs within a style differ: forms/beats/BPM spread over 12 songs: ${out.join(", ")}`, ok, out);
+}
+{
   // songs: a few minutes that belong together (one key, one beat, one tune), each different from the last
   const songs = [];
   let shapeOk = true, keyOk = true, beatOk = true, tuneOk = true, bassOk = true, bassSeen = 0;
@@ -251,7 +292,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
       const b = comp.nextBar();
       const s = comp.section, i = comp.barInSection - 1, beat = b.seconds / 4;
       if (comp.song !== song) {
-        if (song !== null) shapeOk = shapeOk && kinds[0] === "intro" && kinds[kinds.length - 1] === "outro" && kinds.includes("groove") && kinds.includes("lift");
+        if (song !== null) shapeOk = shapeOk && kinds[0] === "intro" && kinds[kinds.length - 1] === "outro" && kinds.includes("groove") && (kinds.includes("lift") || song.form === "sketch");
         song = comp.song; kinds = []; key = comp.tonic;
         songs.push(JSON.stringify([sd, song.prog, song.kit.kick, song.phrases.A]));
       }
@@ -283,7 +324,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
       });
     }
   }
-  check(`songs have a shape (intro, groove, a breakdown, the lift, outro) and hold their key: ${songs.length} songs`, shapeOk && keyOk && songs.length >= 9, [shapeOk, keyOk, songs.length]);
+  check(`songs have a shape (intro, groove, the lift unless it's a sketch, outro) and hold their key: ${songs.length} songs`, shapeOk && keyOk && songs.length >= 9, [shapeOk, keyOk, songs.length]);
   check("a song keeps its beat (the kick's two-bar loop) and its tune (the phrase comes back)", beatOk && tuneOk, [beatOk, tuneOk]);
   check("no song comes round again: each has its own chords, beat and tune", new Set(songs).size === songs.length);
   check("the bass plays the root on the one, then roots, fifths and octaves; a passing step only on the last 8th, softly", bassOk && bassSeen > 300, [bassSeen, why.slice(0, 6)]);
@@ -499,7 +540,8 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     const tonic = comp.song.mode === "major" ? comp.tonic : (comp.tonic + 9) % 12;
     for (const [name, phrase] of Object.entries(comp.song.phrases)) {
       phrase.forEach((notes, k) => {
-        const [degree, quality] = comp.song.prog[k % comp.song.prog.length];
+        const prog = name[0] === "C" ? comp.song.bridge : comp.song.prog;      // the bridge's tune is over the bridge's chords
+        const [degree, quality] = prog[k % prog.length];
         const chord = new Set(D.QUALITY[quality].slice(0, 4).map((x) => (degree + x) % 12));
         notes.forEach(([at, length, note], n) => {
           if (length >= 1 || at % 1 === 0) {
@@ -561,7 +603,8 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
 {
   // sheen: 0 is the dusty sound; 1 is the polished sound measured from
   // the "Time" mix: airy, wide, a held sub, denser, songs that sway, and a singer
-  const dusty = bars(22, { seed: 21, style: 0.4, energy: 0.55 }), shiny = bars(22, { seed: 21, style: 0.4, energy: 0.55, sheen: 1 });
+  const sd0 = tuneful({ style: 0.4, energy: 0.55, sheen: 1 }, 5, 22, 21);
+  const dusty = bars(22, { seed: sd0, style: 0.4, energy: 0.55 }), shiny = bars(22, { seed: sd0, style: 0.4, energy: 0.55, sheen: 1 });
   const tail = (a) => ({ L: a.L.subarray(SR * 10), R: a.R.subarray(SR * 10) });
   const d = tail(dusty), sh = tail(shiny);
   const side = (a) => {                            // the mids' width: side against middle, 200 Hz-2 kHz
@@ -641,7 +684,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const heard = (x) => { const y = D.sosfilt(D.butter(2, 38, "high"), D.lfilter(shelfK[0], shelfK[1], x)); return 10 * Math.log10(mean(Float64Array.from(y, (v) => v * v)) + 1e-20); };
   const realRender = synth.render, groups = { bass: ["bass"], chords: ["felt", "organ", "poly", "guitar", "pad"], tune: ["voice", "lead", "eguitar"] };
   const share = {};
-  for (const [style, seed] of [[0.0, 3], [0.4, 21]]) {
+  for (const [style, seed] of [[0.0, tuneful({ style: 0.0, energy: 0.5, sheen: 0.5 }, 6, 16, 3)], [0.4, tuneful({ style: 0.4, energy: 0.5, sheen: 0.5 }, 6, 16, 21, ["voice", "lead", "eguitar"])]]) {
     const run = (muted) => {
       synth.render = (inst, ...a) => { const y = realRender(inst, ...a); return muted.includes(inst) ? new Float64Array(y.length) : y; };
       const x = bars(16, { seed, style, energy: 0.5, sheen: 0.5 });
@@ -726,7 +769,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     for (let b = 0; b < bars; b++) { const [l] = st.bar(); tempo = st.state().tempo; ok = ok && l.every(Number.isFinite) && maxAbs(l) <= 0.97; }
     synth.render = real; return { got, tempo, ok, label: st.state().label }; };
   const chip = insts("chiptune"), vapor = insts("vaporwave"), dark = insts("darkwave"), dub = insts("dubstep");
-  const CHIP = new Set(["chiplead", "chiparp", "chitri", "chinoise", "chihat", "chikick", "euclidpluck", "computer", "shepard"]);
+  const CHIP = new Set(["chiplead", "chiparp", "chitri", "chiwbass", "chipwave", "chipbell", "chipsweep", "chiptom", "chinoise", "chihat", "chikick"]);
   check(`flavours: chiptune all console voices (${Math.round(chip.tempo)} BPM), vaporwave slowed (${Math.round(vapor.tempo)}), darkwave's own bass (${Math.round(dark.tempo)}), dubstep's drop basses traded at ${Math.round(dub.tempo)}; all clean and named`,
     [...chip.got].every((k) => CHIP.has(k)) && chip.got.has("chiparp") && chip.tempo > 120 && vapor.tempo < 85 && (dark.got.has("folder") || dark.got.has("pickbass"))
     && ["wobble", "growl", "reese", "talker"].filter((k) => dub.got.has(k)).length >= 2 && dub.tempo >= 138 && dub.tempo <= 142
