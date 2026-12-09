@@ -233,7 +233,9 @@ def app_files() -> dict:
     service worker, the manifest, two icons). Opened once, it keeps itself on the phone and plays offline."""
     manifest = {"name": "duskfm", "short_name": "duskfm", "description": "Endless lo-fi to synthwave, made on the spot.",
                 "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#14111f",
-                "theme_color": "#14111f", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
-                                                     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
+                "theme_color": "#14111f", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
+                                                     {"src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable"}]}
+    # ("maskable": the picture fills the square to its edges, so Android shapes it; without it, Android shrinks it
+    # into a white circle)
     return {"index.html": page(installable=True).encode(), "sw.js": (SERVICE_WORKER % __version__).encode(),
             "manifest.webmanifest": json.dumps(manifest, indent=1).encode(), "icon-192.png": _png(192), "icon-512.png": _png(512)}

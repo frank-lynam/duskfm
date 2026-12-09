@@ -6,6 +6,7 @@ plays, serves and explains itself, and nothing breaks without Node. Then the eng
     python3 tests/test_duskfm.py
 """
 import array
+import json
 import math
 import os
 import socket
@@ -128,6 +129,9 @@ r = subprocess.run([sys.executable, "-m", "duskfm", "--app", appdir], capture_ou
 files = sorted(os.listdir(appdir))
 ihtml = open(os.path.join(appdir, "index.html"), encoding="utf-8").read()
 png = open(os.path.join(appdir, "icon-512.png"), "rb").read()
+mani = json.load(open(os.path.join(appdir, "manifest.webmanifest"), encoding="utf-8"))
+check("its icons are maskable (Android shapes them, instead of shrinking them into a white circle)",
+      all("maskable" in i.get("purpose", "") for i in mani["icons"]), mani["icons"])
 check(f"duskfm --app writes an installable web app ({', '.join(files)}): the page links its manifest and service worker",
       r.returncode == 0 and files == ["icon-192.png", "icon-512.png", "index.html", "manifest.webmanifest", "sw.js"]
       and 'rel="manifest"' in ihtml and 'content="sw.js"' in ihtml and png.startswith(b"\x89PNG") and "rel=\"manifest\"" not in html, r.stderr[-300:])
