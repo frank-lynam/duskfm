@@ -621,11 +621,162 @@
     return [L, R];
   }
 
+  /* ---- the cosmos: sounds simulated from real physics (real constants and equations; the household picked them in
+     the lab, and asked for them in the band). Each says what it simulates; each one is a bar or a gesture. ---- */
+  // a damped sine added into a buffer (the struck resonance most of these are made of), by the exact recurrence
+  function ring(buf, i0, f, tau, amp) {
+    if (f >= SR / 2 || i0 >= buf.length) return;
+    const n = Math.min(buf.length - i0, Math.trunc(tau * 5 * SR)), w = (TAU * f) / SR, r = Math.exp(-1 / (tau * SR)), c = 2 * r * Math.cos(w), at = 0.0015 * SR;
+    let y1 = 0, y2 = 0;
+    for (let k = 0; k < n; k++) { const y = k === 1 ? r * Math.sin(w) : c * y1 - r * r * y2; y2 = y1; y1 = y; buf[i0 + k] += amp * (k < at ? (y * k) / at : y); }
+  }
+  // a pulsar: its beam sweeps past `spin` times a beat (the composer spins it down through the song, with nulls as it
+  // nears the death line); each pulse is dispersed by interstellar plasma (delay ∝ DM/f²): a falling chirp
+  const PULSES = new Map();
+  function pulsar(beat, opt, seed) {
+    const r = new D.Noise(seed), dm = opt.dm ?? 0.4, key = dm.toFixed(2);
+    if (!PULSES.has(key)) {
+      const fmax = 7000, fmin = 160, Lc = 0.004 + dm * 0.16, Dd = Lc / (1 / fmin ** 2 - 1 / fmax ** 2), y = F(Math.ceil(Lc * SR) + 8); let ph = 0;
+      for (let k = 0; k < y.length; k++) { const f = Math.sqrt(Dd / (k / SR + Dd / fmax ** 2)); if (f < fmin) break; ph += (TAU * f) / SR; y[k] = Math.sin(ph) * Math.pow(f / fmax, 0.8) * Math.min(1, k / 8); }
+      PULSES.set(key, y);
+    }
+    const tpl = PULSES.get(key), per = beat / (opt.spin || 2), n = Math.trunc((4 * beat + 0.2) * SR), L = F(n), R = F(n);
+    for (let t = 0; t < 4 * beat - 1e-6; t += per) for (const [off, a, pan] of [[0, 1, 0.35], [0.5, 0.3, -0.35]]) {
+      if (r.random() < (opt.nulls || 0)) continue;
+      const i0 = Math.trunc((t + off * per) * SR);
+      for (let k = 0; k < tpl.length && i0 + k < n; k++) { L[i0 + k] += tpl[k] * a * (1 - pan); R[i0 + k] += tpl[k] * a * (1 + pan); }
+    }
+    return [L, R];
+  }
+  // the Sun ringing: its p-modes (Δν = 135 µHz around ν_max = 3090 µHz, degrees l = 0-2 with their small separations, a
+  // Gaussian envelope), sped up so ν_max is the chord's root an octave up; each mode a resonator kicked by convection's noise
+  function sunBed(chord, dur, seed) {
+    const r = new D.Noise(seed), n = Math.trunc((dur + 1.5) * SR), hold = Math.trunc(dur * SR), L = F(n), R = F(n), fmax = hz(chord[0] + 12);
+    const noise = F(n); for (let i = 0; i < n; i++) noise[i] = r.normal();
+    const rr = Math.exp((-Math.PI * 1.2) / SR);
+    let m = 0;
+    for (let k = -4; k <= 4; k++) for (let l = 0; l <= 2; l++) {
+      const x = k + l / 2, f = fmax * (1 + 0.0437 * x - 0.00049 * l * (l + 1)), a = Math.exp(-0.5 * (x / 2.4) ** 2) * [1, 1.5, 0.55][l];
+      if (a < 0.05 || f >= SR / 2) continue;
+      const c = 2 * rr * Math.cos((TAU * f) / SR), off = (m++ * 7919) % n, pan = l === 1 ? (k % 2 ? 0.5 : -0.5) : 0, g = a * Math.sqrt(1 - rr);
+      let y1 = 0, y2 = 0;
+      for (let i = 0, j = off; i < n; i++, j = j + 1 === n ? 0 : j + 1) { const y = c * y1 - rr * rr * y2 + noise[j] * g; y2 = y1; y1 = y; const e = envAR(i, n, hold, 0.6, 0.5); L[i] += y * e * (1 - pan); R[i] += y * e * (1 + pan); }
+    }
+    return [L, R];
+  }
+  // sunlight sweeping out across Saturn's rings (the real profile: C ring, the opaque B ring, the Cassini Division, the A
+  // ring with the Encke and Keeler gaps): each ringlet rings at its Kepler frequency (∝ r^-1.5), snapped to the chord,
+  // as loud as the light it scatters (1 - e^-τ); the far side answers late by its light-time
+  function rings(chord, dur, seed) {
+    const r = new D.Noise(seed), n = Math.trunc((dur + 3) * SR), L = F(n), R = F(n);
+    const tau = (km) => km < 92000 ? 0.12 : km < 117580 ? 1.8 + 1.2 * Math.sin(km / 2300) ** 2 : km < 122170 ? (km > 117600 && km < 117900 ? 0 : 0.12)
+      : (km > 133423 && km < 133745) || (km > 136485 && km < 136527) ? 0 : 0.55;
+    const tones = [];
+    for (const c of chord) for (const o of [12, 24, 36]) tones.push(c + o);
+    const top = hz(chord[0] + 12);
+    for (let j = 0; j < 16; j++) {
+      const km = 74500 + (136775 - 74500) * (j + r.random()) / 16, amp = 1 - Math.exp(-tau(km));
+      if (amp < 0.02) continue;
+      const f = top * Math.pow(km / 136775, -1.5), m = 12 * Math.log2(f / 440) + 69, note = tones.reduce((a, b) => (Math.abs(b - m) < Math.abs(a - m) ? b : a));
+      const at = Math.trunc(dur * 0.5 * (km - 74500) / 62275 * SR), echo = Math.trunc(((0.6 * 2 * km) / 299792) * SR), d = 1.0 + 1.2 * ((km - 74500) / 62275);
+      ring(L, at, hz(note), d, amp * 0.5); ring(L, at, hz(note) * 2.756, d * 0.25, amp * 0.1);
+      ring(R, at + echo, hz(note), d, amp * 0.32); ring(R, at + echo, hz(note) * 2.756, d * 0.25, amp * 0.07);
+    }
+    return [L, R];
+  }
+  // ATP synthase: the rotor's angle in overdamped Langevin dynamics (thermal kicks in a tilted periodic potential); a
+  // soft tick for each of the c-ring's 8 protons a turn, a note each 120° (the three β subunits: the chord's three notes)
+  const GN = (() => { const r = new D.Noise(77), g = F(1 << 16); for (let i = 0; i < g.length; i++) g[i] = r.normal(); return g; })();
+  function atp(chord, beat, seed) {
+    const n = Math.trunc((4 * beat + 0.6) * SR), bar = Math.trunc(4 * beat * SR), L = F(n), R = F(n), sub = 2, dt = 1 / (SR * sub), mu = 9, kick = Math.sqrt(2 * mu * dt);
+    const drive = 5.2 + 1.2 / beat;            // (about two ATP a beat at any tempo)
+    let th = 0, lastTick = 0, lastAtp = 0, gi = seed & 65535;
+    for (let i = 0; i < bar; i++) for (let s2 = 0; s2 < sub; s2++) {
+      th += mu * (drive + 8 * Math.sin(8 * th) + 7.8 * Math.sin(3 * th)) * dt + kick * GN[(gi = (gi + 40503) & 65535)];
+      const tick = Math.floor(th / (TAU / 8)), turn = Math.floor(th / (TAU / 3));
+      if (tick > lastTick) { lastTick = tick; for (let k = 0; k < 200 && i + k < n; k++) { const v = GN[(gi + k * 7) & 65535] * Math.exp(-k / 36) * 0.22; L[i + k] += v * 0.7; R[i + k] += v * 1.3; } }
+      else if (tick < lastTick - 1) lastTick = tick;
+      if (turn > lastAtp) { lastAtp = turn; const f = hz(chord[((turn % 3) + 3) % 3] + 12); ring(L, i, f, 0.3, 0.45); ring(R, i, f, 0.3, 0.45); ring(turn % 2 ? R : L, i, f * 3, 0.07, 0.1); }
+      else if (turn < lastAtp - 1) lastAtp = turn;
+    }
+    return [L, R];
+  }
+  // two black holes merging, as a riser into the drop: general relativity's chirp (f ∝ τ^-3/8; amplitude ∝ f^2/3; unequal
+  // masses add the 3rd and 4th harmonics), lifted octaves so you hear the build, letting go in the last moments, and the
+  // ringdown of the new hole (its spin from the mass ratio; frequency and Q from Kerr fits): the mass is the one whose
+  // ringdown is `note` (a few hundred suns for a bass note). Then echoes off the horizon (Abedi et al.'s speculation),
+  // flipped and fading, an 8th apart: the wub. `dur` is the build, to the downbeat.
+  function merger(note, dur, beat, q) {
+    const eta = q / (1 + q) ** 2, dlt = (q - 1) / (q + 1), af = Math.min(0.95, 2 * Math.sqrt(3) * eta - 3.871 * eta ** 2 + 4.028 * eta ** 3);
+    const Fk = 1.5251 - 1.1568 * Math.pow(1 - af, 0.1292), fq = hz(note), M = Fk / (TAU * 4.925e-6 * fq), Tc = 4.925e-6 * M * Math.pow(eta, 0.6);
+    const Q = 0.7 + 1.4187 * Math.pow(1 - af, -0.499), td = Q / (Math.PI * fq), tIn = (5 / 256) * Math.pow((Math.PI * fq) / 12, -8 / 3) * Math.pow(Tc, -5 / 3);
+    const S = dur / tIn, lift = 8, ringHeard = td * 8 * Math.max(1, S / 4), gap = beat / 2, echoes = 6;
+    const n = Math.trunc((dur + ringHeard + echoes * gap + 0.3) * SR), L = F(n), R = F(n);
+    let ph = 0, iPk = -1, aPk = 0, v = 0;
+    for (let i = 0; i < n; i++) {
+      const th = i / SR, t = th / S;
+      let f, amp;
+      if (iPk < 0) { f = (1 / Math.PI) * Math.pow(5 / (256 * Math.max(1e-7, tIn - t)), 3 / 8) * Math.pow(Tc, -5 / 8); if (f >= fq) { f = fq; iPk = i; } v = Math.cbrt(Math.PI * M * 4.925e-6 * f); amp = Math.pow(f / fq, 2 / 3); aPk = amp; }
+      else { f = fq; amp = 1.8 * aPk * Math.exp(-(th - iPk / SR) / ringHeard); if (th - iPk / SR > ringHeard * 5) break; }
+      const left = iPk < 0 ? dur - th : 0, lf = 1 + (lift - 1) * Math.min(1, left / Math.min(0.6, dur / 3)) ** 1.5;
+      ph += (TAU * f * lf) / SR;
+      const h3 = 1.6 * dlt * v, h4 = 1.2 * (1 - 3 * eta) * v * v;
+      L[i] = amp * 0.84 * (Math.cos(ph) + h3 * Math.cos(1.5 * ph) + h4 * Math.cos(2 * ph)); R[i] = amp * 0.8 * (Math.sin(ph) + h3 * Math.sin(1.5 * ph) + h4 * Math.sin(2 * ph));
+    }
+    if (iPk > 0) {
+      const from = Math.max(0, iPk - Math.trunc(0.05 * SR)), to = Math.min(n, iPk + Math.trunc(ringHeard * 4 * SR)), segL = L.slice(from, to), segR = R.slice(from, to);
+      for (let k = 1; k <= echoes; k++) {
+        const g = 0.8 * Math.pow(-0.62, k), lp = Math.pow(0.55, k), o0 = from + Math.trunc(k * gap * SR); let yl = 0, yr = 0;
+        for (let j = 0; j < segL.length && o0 + j < n; j++) { yl += lp * (segL[j] - yl); yr += lp * (segR[j] - yr); L[o0 + j] += g * yl * 1.6; R[o0 + j] += g * yr * 1.6; }
+      }
+    }
+    const fin = Math.trunc(0.15 * SR); for (let i = 0; i < Math.min(n, fin); i++) { L[i] *= i / fin; R[i] *= i / fin; }
+    return [L, R];
+  }
+  // lake ice singing: a crack's flexural waves (ω = k²√(D/ρh), D = Eh³/12(1-ν²), E = 9 GPa) arrive high first, falling
+  // as 1/t² (the "pew"), and the crack itself later through the air at 343 m/s
+  function ice(h, seed, beat) {
+    const r = new D.Noise(seed), x = 60 * Math.exp(r.random() * 1.8), pan = r.random() * 1.4 - 0.7, H = h / 100;
+    const beta = Math.sqrt((9e9 * H ** 3) / (12 * (1 - 0.33 ** 2)) / (917 * H)), tOf = (f) => x / (2 * Math.sqrt(beta * TAU * f)), ta = tOf(9000), tb = tOf(90);
+    const n = Math.trunc((tb - ta + x / 343 + 0.1) * SR), L = F(n), R = F(n), m = Math.trunc((tb - ta) * SR); let ph = 0;
+    for (let i = 0; i < m; i++) { const t = ta + i / SR, w = (x / (2 * t)) ** 2 / beta; ph += w / SR; const a = Math.pow(w / TAU / 9000, 0.25) * Math.exp((-w / TAU) * x * 1.5e-6) * Math.min(1, i / 30) * Math.min(1, (m - i) / 300); const y = Math.sin(ph) * a; L[i] += y * (1 - pan); R[i] += y * (1 + pan); }
+    const ia = Math.trunc((x / 343 - ta) * SR);
+    for (let k = 0; k < 500 && ia + k < n; k++) { const y = r.normal() * Math.exp(-k / 80) * 0.15; L[ia + k] += y; R[ia + k] += y; }
+    return [L, R];
+  }
+  // fireflies falling into sync: the Kuramoto model, and the beat as a lantern they all see (forced Kuramoto): with sync
+  // near 0 they flash on their own, near 1 they lock to the 8ths. Each flashes its own note of the chord.
+  function fireflies(chord, beat, sync, seed) {
+    const r = new D.Noise(seed), bar = 4 * beat, n = Math.trunc((bar + 0.6) * SR), L = F(n), R = F(n), N = 10, step = 64, w0 = (TAU * 2) / beat;
+    const fl = Array.from({ length: N }, (_, j) => ({ th: r.random() * TAU, w: w0 * (1 + 0.1 * r.normal()), note: chord[j % chord.length] + 24 + (j >= chord.length ? 12 : 0), pan: r.random() * 1.4 - 0.7 }));
+    const K = 2.5 * sync * w0, Kb = 1.5 * sync * w0;
+    for (let i = 0; i < Math.trunc(bar * SR); i += step) {
+      let cx = 0, cy = 0; for (const f of fl) { cx += Math.cos(f.th); cy += Math.sin(f.th); }
+      const Rm = Math.hypot(cx, cy) / N, psi = Math.atan2(cy, cx), lantern = w0 * (i / SR);
+      for (const f of fl) { const was = f.th; f.th += ((f.w + K * Rm * Math.sin(psi - f.th) + Kb * Math.sin(lantern - f.th)) * step) / SR;
+        if (Math.floor(was / TAU) !== Math.floor(f.th / TAU)) { ring(L, i, hz(f.note), 0.1, 0.3 * (1 - f.pan)); ring(R, i, hz(f.note), 0.1, 0.3 * (1 + f.pan)); } }
+    }
+    return [L, R];
+  }
+  // rain on Titan: drops of liquid methane falling slowly through dense nitrogen (g = 1.35, air 5.3 kg/m³) into a methane
+  // sea (450 kg/m³ under 1.5 bar): each trapped bubble rings at its Minnaert frequency √(3γP/ρ)/(2πR), rising as it surfaces
+  function titan(beat, seed, rate) {
+    const r = new D.Noise(seed), bar = 4 * beat, n = Math.trunc((bar + 0.1) * SR), L = F(n), R = F(n), k = Math.sqrt((3 * 1.4 * 146700) / 450) / TAU;
+    for (let t = -Math.log(1 - r.random()) / rate; t < bar; t += -Math.log(1 - r.random()) / rate) {
+      const rd = 0.0013 * Math.exp(r.normal() * 0.4), v = Math.sqrt((8 * rd * 1.352 * 445) / (3 * 5.3 * 0.5)), pan = r.random() * 1.6 - 0.8, i0 = Math.trunc(t * SR);
+      for (let j = 0; j < 140 && i0 + j < n; j++) { const y = r.normal() * Math.exp(-j / 22) * 0.06 * Math.min(1, v); L[i0 + j] += y * (1 - pan); R[i0 + j] += y * (1 + pan); }
+      if (r.random() < 0.55) { const f0 = k / (rd * (0.15 + 0.35 * r.random())), m = Math.trunc(0.06 * SR); let ph = 0;
+        for (let j = 0; j < m && i0 + j < n; j++) { ph += (TAU * f0 * (1 + (0.25 * j) / m)) / SR; const y = Math.sin(ph) * 0.3 * Math.exp(-j / (0.012 * SR)) * Math.min(1, j / 20); L[i0 + j] += y * (1 - pan); R[i0 + j] += y * (1 + pan); } }
+    }
+    return [L, R];
+  }
+
   const LEVEL = { breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
     harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16,
     besselkeys: 0.14, chebyshev: 0.1, euclidpluck: 0.2, phaselead: 0.18, lissajous: 0.17, theremin: 0.16, folder: 0.5, computer: 0.12,
     chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2,
     chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chipwave: 0.2, chiwbass: 0.3, chipbell: 0.12, chipsweep: 0.1, chiptom: 0.35, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.5, growl: 0.45, dubsub: 0.6, dubkick: 0.62, dubsnare: 0.42, impact: 0.55,
+    pulsar: 0.05, sun: 0.078, rings: 0.12, atp: 0.035, merger: 0.55, ice: 0.05, fireflies: 0.16, titan: 0.12,
     reese: 0.5, talker: 0.45, screech: 0.15, laser: 0.13, choir: 0.12, strings: 0.11, panflute: 0.17, fretless: 0.45, pickbass: 0.36 };
   const BEDS = ["breathorgan", "mandelbrot", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "whisper"];
   function render(kind, note, dur, vel, opt = {}) {
@@ -681,6 +832,14 @@
     else if (kind === "panflute") out = panflute(hz(note), dur, opt.from && hz(opt.from), seed);
     else if (kind === "fretless") out = fretless(hz(note), dur, opt.from && hz(opt.from));
     else if (kind === "pickbass") out = pickbass(hz(note), dur, seed);
+    else if (kind === "pulsar") out = pulsar(opt.beat || 0.5, opt, seed);
+    else if (kind === "sun") out = sunBed(chord, dur, seed);
+    else if (kind === "rings") out = rings(chord, dur, seed);
+    else if (kind === "atp") out = atp(chord, opt.beat || 0.5, seed);
+    else if (kind === "merger") out = merger(note, dur, opt.beat || 0.5, opt.q || 2);
+    else if (kind === "ice") out = ice(opt.h || 12, seed, opt.beat || 0.5);
+    else if (kind === "fireflies") out = fireflies(chord, opt.beat || 0.5, opt.sync ?? 0.5, seed);
+    else if (kind === "titan") out = titan(opt.beat || 0.5, seed, opt.rate || 6);
     else return [F(1), F(1)];
     return scale2(out, vel * LEVEL[kind]);
   }

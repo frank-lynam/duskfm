@@ -250,6 +250,27 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`the band changes: ${lineups.size} line-ups in ${seen} bars, rain for ${rainy} of them`, lineups.size >= 6 && rainy > 0 && rainy < seen / 2);
 }
 {
+  // the cosmos (weird.js, simulated from real physics: a pulsar, the Sun's p-modes, Saturn's rings, ATP synthase, two black
+  // holes merging, lake ice, fireflies, rain on Titan): each renders clean and quick, and the band plays them where they fit
+  const W = D.weird, ch = [57, 60, 64, 67], beat = 0.6, NEW = ["pulsar", "sun", "rings", "atp", "merger", "ice", "fireflies", "titan"];
+  let clean = true, slow = 0;
+  for (const [k, note, dur, opt] of [["pulsar", 60, 2.4, { beat, spin: 2, dm: 0.4 }], ["sun", 57, 2.4, { chord: ch }], ["rings", 57, 2.4, { chord: ch }], ["atp", 57, 2.4, { chord: ch, beat }],
+    ["merger", 33, 4.8, { beat, q: 3 }], ["ice", 60, 1, { h: 12, beat }], ["fireflies", 60, 2.4, { chord: ch, beat, sync: 0.9 }], ["titan", 60, 2.4, { beat, rate: 6 }]]) {
+    const t0 = Date.now(), [L, R] = W.render(k, note, dur, 1, { seed: 3, ...opt }); slow = Math.max(slow, Date.now() - t0);
+    clean = clean && L.every(Number.isFinite) && R.every(Number.isFinite) && maxAbs(L) > 0.01 && Math.max(maxAbs(L), maxAbs(R)) <= W.LEVEL[k] + 1e-9;
+  }
+  const where = {};
+  for (const [name, [style, energy]] of Object.entries(D.PRESETS)) {
+    const flavour = (D.DIALS.flavours || {})[name] || null, got = new Set();
+    for (let seed = 1; seed <= 6; seed++) { const c = new D.Composer({ seed, flavour, style, energy }); for (let b = 0; b < 200; b++) for (const e of c.nextBar().events) if (NEW.includes(e.inst)) got.add(e.inst); }
+    where[name] = [...got];
+  }
+  const has = (preset, k) => where[preset].includes(k);
+  check(`the cosmos: eight sounds from real physics, clean (the slowest ${slow} ms), each where it fits (rings at chillwave, fireflies at lo-fi, the merger at synthwave, none in chiptune)`,
+    clean && slow < 400 && has("chillwave", "rings") && has("lofi", "fireflies") && has("synthwave", "merger") && has("ambient", "rings") && where.chiptune.length === 0
+    && NEW.every((k) => Object.values(where).some((w) => w.includes(k))), where);
+}
+{
   // songs within a style differ (the owner: "they all sound kind of same-y"): each preset's 12 songs draw several
   // forms, beats and tempos, and different subsets of the band (no two share more than 90% of their instruments)
   const out = [];

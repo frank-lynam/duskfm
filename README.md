@@ -129,6 +129,16 @@ Alongside the band, always, are players that aren't instruments, built from idea
   and a sequencer of chopped breaths driving the bar, a bouncing ball for a fill, a chord flying past, and a stutter
   into the next section.
 
+And the cosmos, simulated from real physics (real constants and equations, sped up or lifted to where you can hear
+them): the Sun ringing (its p-modes, as helioseismology hears them) as a bed; sunlight sweeping out across Saturn's
+rings (the real profile and gaps, each ringlet at its Kepler frequency, the far side answering a light-time late) in
+the middle of the dial; ATP synthase turning (Langevin dynamics: a tick a proton, a note each 120°) driving the bar
+at the soft end and a pulsar spinning down (each pulse dispersed by interstellar plasma into a falling chirp) at the
+synth end; fireflies falling into sync through an intro (the Kuramoto model, with the beat as their lantern); lake
+ice singing (flexural waves: the "pew"); rain on Titan (methane drops, Minnaert bubbles); and, into the lift at the
+synthwave end, two black holes merging: general relativity's chirp as the riser, the new hole's ringdown on the
+lift's bass root (the mass is chosen so it is), and echoes off the horizon as the wub.
+
 Each song draws its line-up from them, and they come and go by section: a sparse intro, the harp and a driver in the
 grooves, the bed and the glass in a breakdown, everyone in the lift.
 

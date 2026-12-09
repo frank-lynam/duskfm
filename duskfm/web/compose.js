@@ -837,15 +837,23 @@
         const want = (p) => g.random() < Math.min(1, p * B * 1.6);
         const one = (list) => list[Math.floor(g.random() * list.length)];
         const L = { song, names: [], roles: {}, entry: {} };
-        const BEDS = ["breathorgan", "breathorgan", "mandelbrot", "mandelbrot", "whisper", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation"];
+        const BEDS = ["breathorgan", "breathorgan", "mandelbrot", "mandelbrot", "whisper", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "sun"];
         if (want(0.9)) L.roles.bed = one(BEDS);
         if (want(0.7)) L.roles.harp = { pattern: one(["up", "updown", "skip", "chaos"]), oct: one([0, 12, 12]) };
         if (want(0.6)) L.roles.counter = one(["reed", "reed", "bell"]);
         // chaos glass: a signature, so a rare one (about a song in seven at full band), never two songs running
         if (!(this.lineup && this.lineup.roles.glass) && want(0.09)) L.roles.glass = true;
         if (want(0.6)) L.roles.kit = ["heart", "crumple", "bubble"].filter(() => g.random() < 0.65);
-        if (want(0.45)) L.roles.driver = one(["clockwork", "breathseq"]);
-        if (want(0.5)) L.roles.candy = ["bounce", "doppler", "stutter"].filter(() => g.random() < 0.6);
+        if (want(0.45)) L.roles.driver = one(["clockwork", "breathseq", "atp"]);
+        if (want(0.5)) L.roles.candy = ["bounce", "doppler", "stutter", "ice"].filter(() => g.random() < 0.6);
+        // the cosmos (weird.js: simulated from real physics), where each fits: Saturn's rings strummed in the middle of the
+        // dial (chillwave, vaporwave, ambient), fireflies falling into sync through the intros at the soft end, rain on Titan
+        // in the quiet sections anywhere
+        const st0 = this.style;
+        if (st0 > 0.25 && st0 < 0.8 && want(0.3)) L.roles.rings = true;
+        if (st0 < 0.6 && want(0.35)) L.roles.fireflies = true;
+        if (want(0.15)) L.roles.titan = 4 + 8 * g.random();
+        L.iceH = 5 + 25 * g.random();                // (the lake's ice, in cm, for this song)
         const sw = synthness(this.style);          // the synthwave end's retro-futurists (none below style 0.6: no draws)
         if (sw > 0) {
           const pick = (p) => g.random() < p * sw;
@@ -854,8 +862,9 @@
           if (pick(0.35)) L.roles.cheb = true;
           if (L.roles.counter ? pick(1) : pick(0.4)) L.roles.counter = one(["phaselead", "phaselead", "lissajous", "theremin"]);
           if (pick(0.35)) L.roles.folder = true;
-          if (pick(0.6)) L.roles.driver = one(["computer", "computer", "vocobreath"]);
-          if (pick(0.6)) L.roles.riser = true;
+          if (pick(0.6)) L.roles.driver = one(["computer", "computer", "vocobreath", "pulsar"]);
+          if (pick(0.6)) L.roles.riser = one(["shepard", "merger", "merger"]);   // the Shepard tone, or two black holes merging: the bass drop
+          L.spin = one([4, 3, 2]); L.dm = 0.2 + 0.6 * g.random(); L.q = 1 + 4 * g.random(); L.pulses = 0;
           if (pick(0.6)) L.roles.toms = true;
           if (L.roles.bed && pick(0.3)) L.roles.bed = "breathchoir";
           L.x = 0.2 + 0.6 * g.random();                // the computer's logistic map, from here
@@ -868,7 +877,7 @@
         const NICE = { breathorgan: "breath organ", mandelbrot: "Mandelbrot shimmer", whisper: "Mandelbrot whisper", rule110: "Rule 110 organ", sierpinski: "Sierpinski organ",
           life: "Life choir", collatz: "Collatz glitter", farey: "Farey cluster", bifurcation: "bifurcation organ", reed: "Lorenz reed", bell: "golden bell", clockwork: "clockwork", breathseq: "breath sequencer",
           phaselead: "phase-distortion lead", lissajous: "Lissajous lead", theremin: "theremin", computer: "the computer thinking",
-          vocobreath: "the machine breathing", breathchoir: "choir of breaths" };
+          vocobreath: "the machine breathing", breathchoir: "choir of breaths", sun: "the Sun ringing", atp: "ATP synthase", pulsar: "a pulsar" };
         const R = L.roles;
         if (R.bed) L.names.push(NICE[R.bed]);
         if (R.harp) L.names.push("Julia harp");
@@ -880,6 +889,10 @@
         if (R.keys) L.names.push("Bessel keys");
         if (R.cheb) L.names.push("Chebyshev chords");
         if (R.folder) L.names.push("wavefolder bass");
+        if (R.rings) L.names.push("Saturn's rings");
+        if (R.fireflies) L.names.push("fireflies");
+        if (R.titan) L.names.push("rain on Titan");
+        if (R.riser === "merger") L.names.push("black holes merging");
         for (const k of Object.keys(R)) L.entry[k] = g.random() < 0.5 ? 0 : 2;     // a part joins a section at its start or two bars in
         this.lineup = L;
       }
@@ -889,6 +902,10 @@
       const chord = voicing.slice();
       if (on("bed", ["intro", "groove", "breakdown", "lift", "outro"])) put(0, R.bed, chord[0], 4 * beat, 0.9 * fade, 0, { chord });
       if (on("glass", ["breakdown", "lift", "outro"]) && i % 2 === 0) put(T(0.5), "glass", chord[0], 8 * beat, 0.8 * fade, 0, { chord: chord.map((n) => n + 12) });
+      else if (on("rings", ["intro", "breakdown", "lift", "outro"]) && i % 2 === 0) put(0, "rings", chord[0], 2 * beat, 0.8 * fade, 0, { chord });
+      if (on("fireflies", ["intro", "outro"]))         // they find each other (and the beat) through the intro; drift apart in the outro
+        put(0, "fireflies", chord[0], 4 * beat, 0.8 * fade, 0, { chord, beat, sync: k === "intro" ? (i + 1) / s.bars : 1 - i / s.bars });
+      if (on("titan", ["intro", "breakdown", "outro"])) put(0, "titan", 60, 4 * beat, 0.8 * fade, 0, { beat, rate: R.titan });
       if (on("harp", ["groove", "lift"])) {
         const h = R.harp, up = chord.map((n) => n + h.oct), seq = h.pattern === "updown" ? up.concat(up.slice(1, -1).reverse()) : up;
         for (let q = 0; q < 8; q++) {
@@ -909,6 +926,9 @@
             L.x = 3.86 * L.x * (1 - L.x);
             if (L.x > 0.35) put(T(q / 4), "computer", chord[Math.floor(L.x * chord.length) % chord.length] + 24, 0.1, 0.5 + 0.4 * L.x, Math.sin(q * 1.3) * 0.5, { x: L.x });
           }
+        } else if (R.driver === "pulsar") {             // it spins down through the song, skipping more pulses as it goes
+          const step = Math.min(3, Math.floor(L.pulses++ / 16)), spin = [L.spin, L.spin / 2, L.spin / 2, L.spin / 4][step] || 1;
+          put(0, "pulsar", 60, 4 * beat, 0.85, 0, { beat, spin: Math.max(0.5, spin), dm: L.dm, nulls: 0.04 + 0.12 * step });
         } else put(0, R.driver, chord[0], 4 * beat, 0.85, 0, { chord, beat });
       }
       if (on("euclid", ["groove", "lift", "breakdown"])) {   // the Euclid arp: k hits spread evenly over 16 steps, a dotted echo
@@ -922,8 +942,11 @@
       }
       if (on("keys", ["groove", "lift"])) for (const hb of [0, 1.5]) chord.forEach((m, j) => put(T(hb) + 0.004 * j, "besselkeys", m, beat, 0.6 * fade, (j - 1.5) * 0.3));
       if (on("cheb", ["intro", "breakdown", "outro"])) chord.forEach((m, j) => put(0.01 * j, "chebyshev", m, 4 * beat * 0.97, 0.6 * fade, (j - 1.5) * 0.35));
-      if (R.riser && i === Math.max(0, s.bars - 2) && song.plan.length && song.plan[0].kind === "lift")   // up into the lift
-        put(0, "shepard", 60, (s.bars - i) * 4 * beat, 0.8, 0);
+      if (R.riser && i === Math.max(0, s.bars - 2) && song.plan.length && song.plan[0].kind === "lift") {   // up into the lift
+        const nx = song.plan[0], root = ((nx.mode === "major" ? this.tonic : this.tonic + 9) + (nx.shift || 0) + nx.prog[0][0]) % 12;
+        if (R.riser === "merger") put(0, "merger", 28 + D.mod(root - 28, 12), (s.bars - i) * 4 * beat, 0.85, 0, { beat, q: L.q });   // its ringdown is the lift's root
+        else put(0, "shepard", 60, (s.bars - i) * 4 * beat, 0.8, 0);
+      }
       if (R.toms && last && full) for (let j = 0; j < 6; j++) put(T(2.5 + j * 0.25), "chirptom", 52 - 2 * j, 0.4, 0.85, 0.5 - 0.2 * j);
       if (R.kit && full && s.drums) {
         if (R.kit.includes("heart")) for (const kb of kicks) put(T(kb), "heart", 40, 0.4, 0.8, 0);
@@ -933,6 +956,7 @@
       let stutter = false;
       if (R.candy) {
         if (R.candy.includes("bounce") && last && (k === "groove" || k === "breakdown") && g.random() < 0.7) put(T(2), "bounce", 60, 1.6, 0.8, 0);
+        if (R.candy.includes("ice") && (k === "groove" || k === "breakdown") && g.random() < 0.3) put(T(Math.floor(g.random() * 8) / 2), "ice", 60, 1, 0.8, 0, { h: L.iceH, beat });
         if (R.candy.includes("doppler") && i === 0 && (k === "groove" || k === "lift") && g.random() < 0.6) put(0, "doppler", chord[0], 3, 0.8, 0, { chord: chord.map((n) => n + 12) });
         if (R.candy.includes("stutter") && last && full && g.random() < 0.7) stutter = true;
       }
