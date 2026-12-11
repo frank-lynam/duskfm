@@ -293,8 +293,8 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
       const A = songs[a].insts, B = songs[b].insts; let k = 0; for (const x of A) if (B.has(x)) k++;
       same = Math.max(same, k / (A.size + B.size - k));
     }
-    // (ambient barely has a beat; dubstep is 140, half-time, by definition)
-    const fine = forms >= 3 && beats >= (name === "ambient" ? 1 : 4) && spread >= (name === "dubstep" ? 0 : 8) && same < (name === "chiptune" ? 1.01 : 0.95);
+    // (ambient barely has a beat; dubstep is 140, half-time, and drum & bass 174, by definition)
+    const fine = forms >= 3 && beats >= (name === "ambient" ? 1 : 4) && spread >= (name === "dubstep" || name === "dnb" ? 0 : 8) && same < (name === "chiptune" ? 1.01 : 0.95);
     ok = ok && fine;
     out.push(`${name} ${forms}/${beats}/${spread}`);
     if (!fine) out.push(["<-", forms, beats, spread, same.toFixed(2)]);
@@ -796,6 +796,19 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     && ["wobble", "growl", "reese", "talker"].filter((k) => dub.got.has(k)).length >= 2 && dub.tempo >= 138 && dub.tempo <= 142
     && [chip, vapor, dark, dub].every((x) => x.ok) && chip.label.startsWith("chiptune") && dub.label.startsWith("dubstep"),
     [[...chip.got], chip.tempo, vapor.tempo, [...dark.got].includes("folder"), [...dub.got], dub.tempo]);
+}
+{
+  // the two newest: drum & bass, a breakbeat at 172-176 over a band at half that (the label says what the feet feel),
+  // the sub or a reese rolling under it; city pop at 104-118, the slap bass, the DX7, brass stabs
+  const run = (preset, bars = 64) => { const st = new D.Station({ seed: 5 }); st.set({ preset }); const got = new Set(); let ok = true, kicks = 0, secs = 0;
+    const real = synth.render; synth.render = (k, ...a) => { got.add(k); return real(k, ...a); };
+    for (let b = 0; b < bars; b++) { const [l] = st.bar(); secs += l.length / SR; ok = ok && l.every(Number.isFinite) && maxAbs(l) <= 0.97; }
+    synth.render = real; return { got, ok, label: st.state().label, tempo: st.state().tempo }; };
+  const dnb = run("dnb"), city = run("citypop"), bpm = (x) => Number((x.label.match(/(\d+) BPM/) || [])[1]);
+  check(`drum & bass at ${bpm(dnb)} BPM (the band at ${Math.round(dnb.tempo)}) with ${["dubsub", "reese"].filter((k) => dnb.got.has(k)).join(", ")}; city pop at ${bpm(city)} with ${["slapbass", "brass", "besselkeys"].filter((k) => city.got.has(k)).join(", ")}; both clean and named`,
+    dnb.ok && city.ok && bpm(dnb) >= 172 && bpm(dnb) <= 176 && dnb.label.startsWith("drum & bass") && (dnb.got.has("dubsub") || dnb.got.has("reese"))
+    && bpm(city) >= 104 && bpm(city) <= 118 && city.label.startsWith("city pop") && ["slapbass", "brass", "besselkeys"].every((k) => city.got.has(k)),
+    [dnb.label, [...dnb.got], city.label, [...city.got]]);
 }
 {
   // each flavour's songs pick their own voices, so a flavour isn't one sound: across songs, dubstep's drop has more

@@ -134,6 +134,14 @@
   [data-skin="dub"] h1, [data-skin="dub"] .station .n, [data-skin="dub"] .label, [data-skin="dub"] .what { text-transform: uppercase; font-weight: 900; letter-spacing: .02em; }
   [data-skin="dub"] .card, [data-skin="dub"] .station { border-width: 2px; border-color: var(--glow); }
   [data-skin="dub"] .station[aria-pressed="true"], [data-skin="dub"] #play { box-shadow: 0 0 0 3px var(--glow), 0 0 30px var(--glow); }
+  [data-skin="dnb"] { --radius: 14px; }
+  [data-skin="dnb"] h1, [data-skin="dnb"] .station .n, [data-skin="dnb"] .label { font-style: italic; font-weight: 700; letter-spacing: .03em; }
+  [data-skin="dnb"] .card, [data-skin="dnb"] .station { border-color: color-mix(in srgb, var(--glow) 45%, transparent); }
+  [data-skin="dnb"] .station[aria-pressed="true"], [data-skin="dnb"] #play { box-shadow: 0 0 0 1px var(--glow), 0 0 18px color-mix(in srgb, var(--glow) 50%, transparent), 0 0 36px color-mix(in srgb, var(--glow2) 30%, transparent); }
+  [data-skin="city"] { --radius: 18px; }
+  [data-skin="city"] h1, [data-skin="city"] .station .n, [data-skin="city"] .label { font-family: "Avenir Next", Futura, "Trebuchet MS", sans-serif; font-weight: 600; letter-spacing: .04em; }
+  [data-skin="city"] h1 { background: linear-gradient(90deg, var(--glow2), var(--glow)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  [data-skin="city"] .card { box-shadow: 0 10px 28px color-mix(in srgb, var(--glow) 18%, transparent); }
   @media (prefers-reduced-motion: reduce) { body, .card, .station, .chip, h1 { transition: none; } }
   @media (max-width: 420px) { #play { width: 72px; height: 72px; } }
   @media (hover: none) { .keys { display: none; } }

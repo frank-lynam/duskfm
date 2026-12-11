@@ -621,6 +621,38 @@
     return [L, R];
   }
 
+  // ---- city pop's band: the slap bass (the thumb's thwack on a low string: a bright pluck closing fast, the string
+  // stretched sharp for a moment, a click of string on fret; a "pop" is the finger snapping the string up, brighter
+  // and snappier, an octave up) and the brass section (three saws a note, a hair apart, scooping up into pitch, the
+  // filter opening hard and settling back: the "blat"; a stab is a chord of it, short)
+  function slapbass(f, dur, seed, pop) {
+    const n = Math.trunc((dur + 0.12) * SR), hold = Math.trunc(dur * SR), y = F(n), r = new D.Noise(seed), lp = svf(), ck = svf(); let a = 0, ph = 0;
+    const open = pop ? 5200 : 3200, floor = pop ? 1100 : 380, fall = pop ? 14 : 20;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, fr = f * (1 + 0.025 * Math.exp(-t * 70)); a = (a + fr / SR) % 1; ph += (TAU * fr) / SR;
+      const [lo] = lp((2 * a - 1) * 0.9 + Math.sin(ph) * 0.6, floor + open * Math.exp(-t * fall), 0.28);
+      const [, click] = ck((r.random() * 2 - 1) * Math.exp(-t * (pop ? 500 : 900)), pop ? 3200 : 2000, 0.4);
+      y[i] = (Math.tanh(lo * 1.9) + Math.sin(ph) * 0.45 + click * (pop ? 1.6 : 1.0)) * env(i, hold, 0.001, 0.045);
+    }
+    return mono2(y);
+  }
+  function brass(chord, dur, seed) {
+    const n = Math.trunc((dur + 0.3) * SR), hold = Math.trunc(dur * SR), L = F(n), R = F(n), fl = svf(), fr = svf(), r = new D.Noise(seed);
+    const fs = chord.map(hz), det = [0.996, 1, 1.005], ph = F(fs.length * 3).map(() => r.random());
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, scoop = 1 - 0.02 * Math.exp(-t * 28), vib = 1 + 0.003 * Math.sin(TAU * 5.5 * t) * Math.min(1, Math.max(0, t - 0.15) / 0.3);
+      let l = 0, rr = 0;
+      for (let j = 0; j < fs.length; j++) for (let k = 0; k < 3; k++) {
+        const q = j * 3 + k; ph[q] = (ph[q] + (fs[j] * det[k] * scoop * vib) / SR) % 1; const x = 2 * ph[q] - 1;
+        if (k === 0) l += x; else if (k === 2) rr += x; else { l += 0.7 * x; rr += 0.7 * x; }
+      }
+      const cut = 500 + 4300 * Math.min(1, t / 0.025) * (0.5 + 0.5 * Math.exp(-t * 7)), e = env(i, hold, 0.01, 0.1);
+      const [lo] = fl(l, cut, 0.3), [ro] = fr(rr, cut, 0.3);
+      L[i] = Math.tanh(lo * 0.7) * e; R[i] = Math.tanh(ro * 0.7) * e;
+    }
+    return [L, R];
+  }
+
   /* ---- the cosmos: sounds simulated from real physics (real constants and equations; the household picked them in
      the lab, and asked for them in the band). Each says what it simulates; each one is a bar or a gesture. ---- */
   // a damped sine added into a buffer (the struck resonance most of these are made of), by the exact recurrence
@@ -777,7 +809,7 @@
     chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2,
     chiplead: 0.16, chiparp: 0.12, chitri: 0.42, chipwave: 0.2, chiwbass: 0.3, chipbell: 0.12, chipsweep: 0.1, chiptom: 0.35, chinoise: 0.22, chihat: 0.1, chikick: 0.5, wobble: 0.5, growl: 0.45, dubsub: 0.6, dubkick: 0.62, dubsnare: 0.42, impact: 0.55,
     pulsar: 0.05, sun: 0.078, rings: 0.12, atp: 0.035, merger: 0.55, ice: 0.05, fireflies: 0.16, titan: 0.12,
-    reese: 0.5, talker: 0.45, screech: 0.15, laser: 0.13, choir: 0.12, strings: 0.11, panflute: 0.17, fretless: 0.45, pickbass: 0.36 };
+    reese: 0.5, talker: 0.45, screech: 0.15, laser: 0.13, choir: 0.12, strings: 0.11, panflute: 0.17, fretless: 0.45, pickbass: 0.36, slapbass: 0.42, brass: 0.15 };
   const BEDS = ["breathorgan", "mandelbrot", "rule110", "sierpinski", "life", "collatz", "farey", "bifurcation", "whisper"];
   function render(kind, note, dur, vel, opt = {}) {
     const seed = opt.seed ?? 1, chord = opt.chord || [note];
@@ -832,6 +864,8 @@
     else if (kind === "panflute") out = panflute(hz(note), dur, opt.from && hz(opt.from), seed);
     else if (kind === "fretless") out = fretless(hz(note), dur, opt.from && hz(opt.from));
     else if (kind === "pickbass") out = pickbass(hz(note), dur, seed);
+    else if (kind === "slapbass") out = slapbass(hz(note), dur, seed, !!opt.pop);
+    else if (kind === "brass") out = brass(chord, dur, seed);
     else if (kind === "pulsar") out = pulsar(opt.beat || 0.5, opt, seed);
     else if (kind === "sun") out = sunBed(chord, dur, seed);
     else if (kind === "rings") out = rings(chord, dur, seed);

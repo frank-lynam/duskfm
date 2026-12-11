@@ -51,6 +51,13 @@
       ["minor", [[0, "min"], [0, "min"], [1, "maj"], [1, "maj"]]],         // i over bII, the pedal
       ["minor", [[0, "min"], [3, "maj"], [10, "maj"], [1, "maj"]]],        // i III bVII bII
     ],
+    city: [                                                                // city pop: Tokyo, 1983, the top down
+      ["major", [[5, "maj7"], [7, "7"], [4, "m7"], [9, "m7"]]],            // IV V iii vi: the "royal road", J-pop's own
+      ["major", [[5, "maj7"], [4, "7"], [9, "m7"], [0, "7"]]],             // IV III7 vi I7: "Just the Two of Us"
+      ["major", [[2, "m9"], [7, "9"], [0, "maj9"], [9, "m7"]]],            // ii V I vi
+      ["major", [[5, "maj9"], [7, "9"], [4, "m7"], [9, "m9"]]],            // IV V iii vi, softer
+      ["minor", [[0, "m9"], [5, "m9"], [10, "9"], [3, "maj7"]]],           // i iv VII III: the rainy night drive
+    ],
     chip: [                                                                // the console's songs: bright, plain triads
       ["major", [[0, "maj"], [7, "maj"], [9, "min"], [5, "maj"]]],         // I V vi IV
       ["major", [[9, "min"], [5, "maj"], [0, "maj"], [7, "maj"]]],         // vi IV I V
@@ -65,8 +72,12 @@
     vapor: { tempo: 0.78, family: null, transpose: -3 },
     dark: { tempo: 1.0, family: "darkwave" },
     dub: { tempo: 1, family: "darkwave", fixed: [138, 142] },   // dubstep: 140, in half-time
+    // liquid drum & bass: 172-176, but the band plays at half of it (a chord a bar is two of the drummer's bars),
+    // so the composer runs at 86-88 and the breakbeat goes double time over it; the label says what the feet feel
+    dnb: { tempo: 1, family: "lofi", fixed: [86, 88], shows: 2 },
+    city: { tempo: 1, family: "city", fixed: [104, 118] },   // city pop: the disco-funk pocket
   };
-  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep" };
+  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep", dnb: "drum & bass", city: "city pop" };
 
   // How a keyboard player voices each chord: rootless where there's a 7th (the bass has the root)
   const VOICING = {
@@ -145,7 +156,7 @@
   // a flavour's own voices, for the now-playing line (it names what actually plays, not the band it re-voiced)
   const VOICES = { besselkeys: "Bessel keys", choir: "machine choir", strings: "string machine", panflute: "pan flute", reed: "Lorenz reed",
     fretless: "fretless bass", pickbass: "pick bass", folder: "wavefolder bass", chiplead: "pulse lead", chiparp: "chip arpeggio",
-    chitri: "triangle bass", chipwave: "wave channel", chiwbass: "wave bass", chipbell: "pulse plucks", chipsweep: "sweeps", chiptom: "triangle toms", wobble: "wobble", growl: "growl", reese: "reese", talker: "talker", screech: "screech", laser: "lasers",
+    chitri: "triangle bass", chipwave: "wave channel", chiwbass: "wave bass", chipbell: "pulse plucks", chipsweep: "sweeps", chiptom: "triangle toms", wobble: "wobble", growl: "growl", reese: "reese", slapbass: "slap bass", brass: "brass section", dubsub: "sub bass", strings: "strings", choir: "choir", talker: "talker", screech: "screech", laser: "lasers",
     felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", voice: "singer", pad: "pads" };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
 
@@ -488,6 +499,8 @@
         return { evs: evs.map((e) => (e.inst === "bass" || e.inst === "folder" ? { ...e, inst: low } : e.inst === "pad" ? { ...e, inst: wash } : e)), stutter };
       }
       if (f === "dub") return { evs: this.dubstep(evs, s, i, full, beat), stutter };
+      if (f === "dnb") return { evs: this.dnb(evs, s, i, beat), stutter };
+      if (f === "city") return { evs: this.citypop(evs, s, i, beat), stutter };
       return { evs, stutter };
     }
 
@@ -540,6 +553,108 @@
         out.push(ev(at(2), "snare", 60, 0.3, s.kind === "intro" ? 0.4 : 0.6, 0));
         for (let q = 0; q < 4; q++) out.push(ev(at(q), "hat", 60, 0.1, 0.25, 0));
         if (this.energy > 0.08) out.push(ev(0, "dubsub", root, 4 * beat * 0.95, 0.7, 0));
+      }
+      return out;
+    }
+
+    /* Liquid drum & bass. The composer's bar is two of the drummer's (it runs at half the tempo): in the grooves and
+       lifts a breakbeat at double time (two-step, a rolling one, or the amen's shuffle, the song's own), 8th hats
+       with an accent that rolls, ghost snares, a fill every fourth bar; under it a sub bass (or, in some songs, a
+       soft reese) rolling on the root with the kicks. The chords go to the Rhodes or the felt piano, the pads to
+       strings or a choir. Elsewhere: no beat but hats and the sub holding the root, the chords and the tune. */
+    dnb(evs, s, i, beat) {
+      const song = this.song;
+      if (!song.dnbp) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 6151 + 0x1d4b)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
+        // in the drummer's beats (0-4, two of them to a composer's bar): kicks, snares, ghost snares
+        const BREAKS = {
+          twostep: { kick: [0, 2.5], snare: [1, 3], ghost: [1.75, 3.25] },
+          rolling: { kick: [0, 0.75, 2.5], snare: [1, 3], ghost: [2.25, 3.75] },
+          amen: { kick: [0, 0.5, 2.25, 2.5], snare: [1, 1.75, 3, 3.75], ghost: [1.25, 3.5] },
+        };
+        song.dnbp = { brk: BREAKS[pick(["twostep", "twostep", "rolling", "amen"])], g, low: pick(["dubsub", "dubsub", "reese"]),
+          keys: pick(["besselkeys", "besselkeys", "felt"]), wash: pick(["strings", "choir", "pad"]) };
+      }
+      const P = song.dnbp, groove = s.kind === "groove" || s.kind === "lift", half = beat / 2;   // a drummer's beat
+      const DRUMS = new Set(["kick", "snare", "rim", "hat", "shaker", "heart", "crumple", "bubble", "chirptom", "clockwork", "bounce"]);
+      const CH = new Set(["poly", "organ", "guitar", "besselkeys", "felt"]);
+      const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
+      const root = bassNotes.length ? Math.min(...bassNotes) : 40, low = root >= 40 ? root - 12 : root;
+      const out = [];
+      for (const e of evs) {
+        if (e.inst === "bass" || e.inst === "folder") continue;
+        if (DRUMS.has(e.inst)) { if (s.kind === "build" && e.inst === "snare") out.push(e); continue; }   // (the build keeps its roll)
+        out.push(CH.has(e.inst) ? { ...e, inst: P.keys } : e.inst === "pad" ? { ...e, inst: P.wash } : e);
+      }
+      const at = (b) => b * half;
+      if (groove) {
+        for (const h of [0, 4]) {                     // the drummer's two bars in this one
+          const fill = h === 4 && i % 2 === 1 && (i + 1) % (s.kind === "lift" ? 4 : 8) === 0;
+          for (const k of P.brk.kick) out.push(ev(at(h + k), "kick", 36, 0.25, k ? 0.8 : 0.95, 0));
+          for (const k of P.brk.snare) if (!(fill && k >= 3)) out.push(ev(at(h + k), "snare", 60, 0.2, Number.isInteger(k) ? 0.95 : 0.6, 0), ...(Number.isInteger(k) ? [ev(at(h + k), "rim", 60, 0.1, 0.5, 0)] : []));
+          for (const k of P.brk.ghost) out.push(ev(at(h + k), "snare", 60, 0.1, 0.22 + 0.08 * P.g.random(), 0));
+          for (let q = 0; q < 8; q++) out.push(ev(at(h + q / 2), "hat", 60, 0.05, q % 2 ? 0.45 : 0.28 + 0.12 * ((q + i) % 3 === 0), 0.15));
+          if (fill) for (let q = 0; q < 8; q++) out.push(ev(at(h + 3 + q / 8), "snare", 60, 0.08, 0.35 + 0.07 * q, 0));
+          if (h === 0 && i % 4 === 0) out.push(ev(0, "shaker", 60, 0.1, 0.3, 0));
+          // the sub: on the root with the first kick, again with the second (an octave up now and then: it rolls)
+          const x = ev(at(h), P.low, low, at(2.3), 0.9, 0), y = ev(at(h + 2.5), P.low, low + (P.g.random() < 0.25 ? 12 : 0), at(1.4), 0.8, 0);
+          if (P.low === "reese") { x.opt = { beat, rates: [1, 1, 1, 1] }; y.opt = x.opt; }
+          out.push(x, y);
+        }
+      } else if (s.kind !== "intro" || i > 0) {
+        for (let q = 0; q < 8; q++) out.push(ev(at(q), "hat", 60, 0.05, q % 2 ? 0.3 : 0.18, 0.15));
+        if (this.energy > 0.08) out.push(ev(0, "dubsub", low, 4 * beat * 0.95, 0.65, 0));
+      }
+      return out;
+    }
+
+    /* City pop: the band's chords on the DX7 (Bessel keys), the bass slapped (thumb on the root, the octave popped,
+       ghost notes between: a riff the song keeps), disco-funk drums (four on the floor, or the backbeat's funk
+       kick; 16th hats, an open one on the offbeat; the snare doubled with a crack), brass stabs answering the chords
+       on the offbeats, and the song's own tune on a synth lead, the electric guitar or the singer. */
+    citypop(evs, s, i, beat) {
+      const song = this.song;
+      if (!song.city) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 3571 + 0xc17)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
+        // the slap riff in 16ths of the bar: [step, interval, pop?]: thumb on the root, the octave popped, a ghost between
+        const RIFFS = [
+          [[0, 0], [3, 0], [6, 12, 1], [8, 0], [10, 7], [14, 12, 1]],
+          [[0, 0], [2, 0], [4, 12, 1], [7, 0], [8, 0], [10, 12, 1], [12, 10], [14, 12, 1]],
+          [[0, 0], [3, 12, 1], [6, 0], [8, 7], [11, 12, 1], [13, 5], [14, 7]],
+          [[0, 0], [4, 12, 1], [6, 0], [7, 0], [10, 12, 1], [12, 3], [13, 4]],
+        ];
+        const STABS = [[1.5, 3.5], [0.5, 1.5, 3], [1.75, 3.5], [2.5, 3.75]];
+        song.city = { riff: pick(RIFFS), stabs: pick(STABS), four: g.random() < 0.55, g, brass: g.random() < 0.8 };
+      }
+      const C = song.city, groove = s.kind === "groove" || s.kind === "lift", at = (b) => b * beat;
+      const DRUMS = new Set(["kick", "snare", "rim", "hat", "shaker", "heart", "crumple", "bubble", "chirptom", "clockwork", "bounce"]);
+      const CH = new Set(["felt", "poly", "organ", "guitar", "chebyshev"]);
+      const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
+      const root = bassNotes.length ? Math.min(...bassNotes) : 40, low = root >= 46 ? root - 12 : root;
+      const chordNotes = evs.filter((e) => CH.has(e.inst) || e.inst === "besselkeys").map((e) => e.note);
+      const out = [];
+      for (const e of evs) {
+        if (e.inst === "bass" || e.inst === "folder") continue;
+        if (groove && DRUMS.has(e.inst)) continue;
+        out.push(CH.has(e.inst) ? { ...e, inst: "besselkeys" } : e);
+      }
+      if (this.energy > 0.08 && (groove || s.kind !== "intro")) {
+        const riff = groove ? C.riff : C.riff.filter(([q]) => q % 8 === 0);   // outside the groove: just the downbeats
+        for (const [q, iv, pop] of riff) {
+          const x = ev(at(q / 4), "slapbass", low + iv, at(pop ? 0.2 : 0.35), pop ? 0.85 : q % 4 ? 0.7 : 0.95, 0); x.opt = { pop: !!pop }; out.push(x);
+        }
+      }
+      if (groove) {
+        for (let b = 0; b < 4; b++) {
+          if (C.four || b === 0 || b === 2) out.push(ev(at(b), "kick", 36, 0.25, b % 2 ? 0.8 : 0.9, 0));
+          if (b === 1 || b === 3) out.push(ev(at(b), "snare", 60, 0.2, 0.8, 0), ev(at(b), "rim", 60, 0.1, 0.55, 0));
+        }
+        if (!C.four) out.push(ev(at(2.5), "kick", 36, 0.2, 0.7, 0));
+        for (let q = 0; q < 16; q++) out.push(ev(at(q / 4), "hat", 60, q % 4 === 2 ? 0.22 : 0.05, q % 4 === 2 ? 0.5 : q % 2 ? 0.2 : 0.32, 0.2));
+        if (C.brass && chordNotes.length) {
+          const top = [...new Set(chordNotes)].sort((a, b) => a - b).slice(-3).map((n) => (n < 64 ? n + 12 : n));
+          for (const t of C.stabs) { const x = ev(at(t), "brass", top[0], at(0.3), 0.8, 0); x.opt = { chord: top }; out.push(x); }
+        }
       }
       return out;
     }
@@ -796,7 +911,7 @@
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
       if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);   // (all the song's parts, not this bar's)
-      let label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo)} BPM · ` +
+      let label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo * ((FLAVOURS[this.flavour] || {}).shows || 1))} BPM · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
       if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes, voicing));

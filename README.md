@@ -142,9 +142,9 @@ lift's bass root (the mass is chosen so it is), and echoes off the horizon as th
 Each song draws its line-up from them, and they come and go by section: a sparse intro, the harp and a driver in the
 grooves, the bed and the glass in a breakdown, everyone in the lift.
 
-## Past synthwave: chiptune, vaporwave, darkwave, dubstep
+## Past synthwave: chiptune, vaporwave, city pop, darkwave, dubstep, drum & bass
 
-Four presets change how the music is made, not only where the dials sit. Each song of a flavour picks its own
+Six presets change how the music is made, not only where the dials sit. Each song of a flavour picks its own
 voices, so a flavour isn't one sound:
 
 - **chiptune**: the 8-bit console. Pulse-wave leads; chords played as one 32nd-note arpeggio each (the console had
@@ -172,6 +172,18 @@ voices, so a flavour isn't one sound:
   (the growl: FM, its sidebands Bessel's, through a vowel filter morphing o to ee). Some songs add a screech (FM,
   bending down into a ring) answering the riff, and lasers (a sine falling three octaves). Everything
   ducks hard under the kick. A pure sub outside the drops. Lift builds into a drop.
+- **city pop**: Tokyo, 1983, about 104-118 BPM. The chords on the FM electric piano, over the changes the genre
+  loved (IV V iii vi, the "royal road"; IV III7 vi I7, "Just the Two of Us"; ii V I vi); a slap bass (the thumb's
+  thwack: a bright pluck closing fast, the string stretched sharp for a moment, a click of string on fret; the
+  octave popped, brighter and snappier) playing a riff the song keeps, ghost notes between; disco-funk drums (four
+  on the floor, or the funk kick under the backbeat; 16th hats, an open one on each offbeat); and a brass section
+  (three saws a note, scooping up into pitch, the filter opening hard and settling: the blat) stabbing the chords
+  on the offbeats.
+- **drum & bass**: liquid, 172-176 BPM. The band plays at half of it (a chord lasts two of the drummer's bars) and
+  the breakbeat goes double time over it: two-step, a rolling one or the amen's shuffle (each song its own), ghost
+  snares, 8th hats with an accent that rolls, a snare fill every few bars; a sub bass, or in some songs a soft
+  reese, rolling on the root with the kicks; the chords on the electric or felt piano, the pads strings or a choir.
+  Outside the grooves: no beat but the hats, the sub holding the root.
 
 Any other preset goes back to plain duskfm; the dials still move within a flavour.
 
@@ -201,17 +213,21 @@ downbeat. Press it again during the build for a bar more.
 
 The page's colours follow the style: warm browns and amber at lo-fi, the dusk purple at chillwave, deep night with
 hot pink and cyan at synthwave, and a palette of its own for each preset's flavour (8-bit primaries for chiptune,
-pastels for vaporwave, black and red for darkwave, acid green and purple for dubstep). Each has its scene too: a
+pastels for vaporwave, a sunset over navy for city pop, black and red for darkwave, acid green and purple for
+dubstep, cyan and blue for drum & bass). Each has its scene too: a
 record spinning at 33 1/3 beside the bars, a sun sinking into waves, the outrun sun over a neon grid, pixel bars
 under pixel stars, a checkerboard floor under a turning wireframe pyramid, a skyline under a red sun with lightning
-on the hard hits, and an oscilloscope showing the wobble itself. Move the dial and the colours and scenes glide into
+on the hard hits, an oscilloscope showing the wobble itself, Tokyo bay at sunset (a striped sun, the skyline's
+windows lit by the music, the sun rippling on the water, a car crossing the bridge) and a tunnel of rings rushing at
+you (each ring lit by its band of the spectrum). Move the dial and the colours and scenes glide into
 each other; the scenes swell with the kick and move at the song's tempo (held still if you've asked your device for
 reduced motion).
 
 The scene is the page's whole background: the cards float over it as frosted glass, with a clear window above
 what's playing where each scene centres (it follows as you scroll). And the page takes the leading scene's skin:
 soft and serif at lo-fi, neon-edged italics at synthwave, square pixel-shadowed monospace for chiptune, a 90s
-window's title bar on every card for vaporwave, sharp and spaced for darkwave, heavy and glowing for dubstep.
+window's title bar on every card for vaporwave, sharp and spaced for darkwave, heavy and glowing for dubstep, rounded with a sunset title for city pop, italic and
+glowing cyan for drum & bass.
 
 ## Retro-future, toward synthwave
 
@@ -257,7 +273,8 @@ A new mood wraps up the song that's playing and the next is written in it. Leave
 | r | rain: off, light, heavy |
 | d | drift on or off |
 | n | on to the next song |
-| 1–6 | the presets |
+| 1–9, 0 | the first ten presets, in order (`duskfm --help` lists them) |
+| p | the next preset (round all twelve) |
 | space | pause |
 | q | quit (it fades out) |
 

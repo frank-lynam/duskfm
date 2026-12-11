@@ -5,7 +5,7 @@
   /* A station code: the seed and the dials in one string, "5f3a09c2-0073801a00": eight hex digits of seed, then a
      byte each for style, energy, sheen and breath (0-255 for 0-1), then the season (0 none, 1-4 as in dials.js), then the flavour (0 none, 1 chip, 2 vapor, 3 dark, 4 dub).
      It tunes the same station again, in the same version of duskfm. */
-  const DIALS5 = ["style", "energy", "sheen", "breath"], FLAV = [null, "chip", "vapor", "dark", "dub"];
+  const DIALS5 = ["style", "energy", "sheen", "breath"], FLAV = [null, "chip", "vapor", "dark", "dub", "dnb", "city"];
   D.stationCode = (s) => {
     const hex = (v, w) => Math.max(0, Math.round(v)).toString(16).padStart(w, "0").slice(-w);
     const mood = D.DIALS.moods.indexOf(s.mood) + 1;

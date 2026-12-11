@@ -1,7 +1,7 @@
 """duskfm: endless, never-repeating music from lo-fi to synthwave, made on the spot.
 
     duskfm                         lo-fi, in the terminal (the engine runs on Node.js)
-    duskfm synthwave               a preset: lofi, chillhop, chillwave, synthwave, nightdrive, ambient
+    duskfm synthwave               a preset (lofi, synthwave, citypop, dnb... `duskfm --help` lists them)
     duskfm --style 0.3 --energy 0.6 --drift
     duskfm --sheen 1               polished: airy, wide, a held sub, a singer (0 is dusty lo-fi; the default is between)
     duskfm --boost 9 --rain 0.5    louder than the volume alone goes; a rain bed that covers voices
@@ -30,7 +30,7 @@ from .host import NO_NODE, SR, Station, app_files, find_node, info, page
 from .player import Player, scaled
 
 KEYS_HELP = ("keys: ←/→ style (lo-fi ↔ synthwave)  ↑/↓ energy  ,/. sheen  m mood  +/- volume  ]/[ boost  r rain  d drift  n next  "
-             "1-6 presets  space pause  q quit")
+             "1-9 0 presets  p next preset  space pause  q quit")
 
 
 def style_name(style: float, energy: float) -> str:
@@ -63,7 +63,8 @@ def unit(text: str) -> float:
 CODE_RE = re.compile(r"([0-9a-f]{8})-?([0-9a-f]{10})", re.I)
 
 
-FLAVOURS = [None, "chip", "vapor", "dark", "dub"]   # as codes.js numbers them
+FLAVOURS = [None, "chip", "vapor", "dark", "dub", "dnb", "city"]   # as codes.js numbers them
+ROW = "1234567890"                                    # the first ten presets; p steps through them all
 
 
 def seed_or_code(v: str):
@@ -294,6 +295,7 @@ def play(a) -> int:
     keys = Keys() if interactive else None
     started, rain_levels = time.time(), [0.0, 0.35, 0.7]
     presets, moods = info()["presets"], [None, *info()["moods"]]
+    picked = a.preset or "lofi"                      # (p steps on from here)
     print(f"duskfm {__version__} · playing through {player.backend}" + (f"\n{KEYS_HELP}" if interactive else ""))
     try:
         while not player.stopping.is_set():
@@ -332,8 +334,13 @@ def play(a) -> int:
                 st.set(next=True)
             elif k == " ":
                 player.paused = not player.paused
-            elif k and k in "123456":
-                st.set(preset=list(presets)[int(k) - 1])
+            elif k and k in ROW and ROW.index(k) < len(presets):   # 1-9, then 0 for the tenth
+                picked = list(presets)[ROW.index(k)]
+                st.set(preset=picked)
+            elif k == "p":                                         # the next preset, round and round
+                names = list(presets)
+                picked = names[(names.index(picked) + 1) % len(names)] if picked in names else names[0]
+                st.set(preset=picked)
             if interactive:
                 status = (f"\r\x1b[2K{'❚❚ paused · ' if player.paused else ''}{st.label or 'tuning in…'}  "
                           f"style {meter(st.style)}  energy {meter(st.energy)}  sheen {meter(st.sheen)}  {st.mood or 'no mood'}  vol {round(player.volume * 100)}%"
