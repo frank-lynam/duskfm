@@ -811,9 +811,9 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     [dnb.label, [...dnb.got], city.label, [...city.got]]);
 }
 {
-  // alien: no drums and no bass at all; the throat sings one harmonic of the drone (the overtone path), xeno
+  // otherwave: no drums and no bass at all; the throat sings one harmonic of the drone (the overtone path), xeno
   // percussion (modal drums, bars, bowls) plays Euclid and Fibonacci rhythms; 88-100 BPM, clean, named
-  const st = new D.Station({ seed: 9 }); st.set({ preset: "alien" }); const got = new Set(); let ok = true;
+  const st = new D.Station({ seed: 9 }); st.set({ preset: "otherwave" }); const got = new Set(); let ok = true;
   const real = synth.render; synth.render = (k, ...a) => { got.add(k); return real(k, ...a); };
   for (let b = 0; b < 64; b++) { const [l] = st.bar(); ok = ok && l.every(Number.isFinite) && maxAbs(l) <= 0.97; }
   synth.render = real;
@@ -823,8 +823,8 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const f0 = D.midiHz(36), [tl] = D.weird.render("throat", 36, 1.2, 1, { path: [[0, 8]], beat: 0.5, seed: 3 }), seg = tl.subarray(Math.floor(SR * 0.4), Math.floor(SR * 1.0));
   const mag = (f) => { let re = 0, im = 0; for (let n = 0; n < seg.length; n++) { const p = (2 * Math.PI * f * n) / SR, w = 0.5 - 0.5 * Math.cos((2 * Math.PI * n) / (seg.length - 1)); re += seg[n] * w * Math.cos(p); im += seg[n] * w * Math.sin(p); } return Math.hypot(re, im); };
   const sung = mag(8 * f0), side = Math.max(mag(7 * f0), mag(9 * f0));
-  check(`alien at ${bpm} BPM with ${[...got].filter((k) => ["throat", "xeno", "theremin", "lissajous", "phaselead", "bell"].includes(k)).join(", ")}; no ${banned.length ? banned.join(", ") : "drums or bass"}; the throat's 8th harmonic ${(20 * Math.log10(sung / side)).toFixed(0)} dB over its neighbours`,
-    ok && label.startsWith("alien") && bpm >= 88 && bpm <= 100 && got.has("throat") && got.has("xeno") && !banned.length && sung > side * 4,
+  check(`otherwave at ${bpm} BPM with ${[...got].filter((k) => ["throat", "xeno", "theremin", "lissajous", "phaselead", "bell"].includes(k)).join(", ")}; no ${banned.length ? banned.join(", ") : "drums or bass"}; the throat's 8th harmonic ${(20 * Math.log10(sung / side)).toFixed(0)} dB over its neighbours`,
+    ok && label.startsWith("otherwave") && bpm >= 88 && bpm <= 100 && got.has("throat") && got.has("xeno") && !banned.length && sung > side * 4,
     [label, [...got], banned]);
 }
 {

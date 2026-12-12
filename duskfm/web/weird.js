@@ -803,7 +803,7 @@
     return [L, R];
   }
 
-  /* ---- alien: the pulse and the low end of a music from somewhere else ----
+  /* ---- otherwave: the pulse and the low end of a music from somewhere else ----
      The throat bass: a pressed, buzzing drone on the root (a saw and a narrow pulse through the throat's own low formant),
      and over it one harmonic at a time made to sing by a very sharp resonance, the way Tuvan throat singers do (khoomei,
      sygyt): the melody is the drone's own overtones, the 7th, 11th and 13th among them, pitches no piano has. path:

@@ -63,7 +63,7 @@ def unit(text: str) -> float:
 CODE_RE = re.compile(r"([0-9a-f]{8})-?([0-9a-f]{10})", re.I)
 
 
-FLAVOURS = [None, "chip", "vapor", "dark", "dub", "dnb", "city", "alien"]   # as codes.js numbers them
+FLAVOURS = [None, "chip", "vapor", "dark", "dub", "dnb", "city", "otherwave"]   # as codes.js numbers them
 ROW = "1234567890"                                    # the first ten presets; p steps through them all
 
 

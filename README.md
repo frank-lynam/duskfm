@@ -142,7 +142,7 @@ lift's bass root (the mass is chosen so it is), and echoes off the horizon as th
 Each song draws its line-up from them, and they come and go by section: a sparse intro, the harp and a driver in the
 grooves, the bed and the glass in a breakdown, everyone in the lift.
 
-## Past synthwave: chiptune, vaporwave, city pop, darkwave, dubstep, drum & bass, alien
+## Past synthwave: chiptune, vaporwave, city pop, darkwave, dubstep, drum & bass, otherwave
 
 Seven presets change how the music is made, not only where the dials sit. Each song of a flavour picks its own
 voices, so a flavour isn't one sound:
@@ -184,7 +184,7 @@ voices, so a flavour isn't one sound:
   snares, 8th hats with an accent that rolls, a snare fill every few bars; a sub bass, or in some songs a soft
   reese, rolling on the root with the kicks; the chords on the electric or felt piano, the pads strings or a choir.
   Outside the grooves: no beat but the hats, the sub holding the root.
-- **alien**: from somewhere else, 88-100 BPM, and no drums or bass at all. Under it a throat sings: one drone
+- **otherwave**: from elsewhere, 88-100 BPM, and no drums or bass at all. Under it a throat sings: one drone
   whose filters pick out a single overtone at a time (the 6th to the 13th, the 7th and 11th off any piano), walking
   a four-note motif in its four forms (as written, backwards, upside down, both) and following the tune when there
   is one. The rhythm is xeno percussion, struck modes rather than drums: a membrane tuned to the Bessel zeros, bars,
@@ -224,12 +224,12 @@ downbeat. Press it again during the build for a bar more.
 The page's colours follow the style: warm browns and amber at lo-fi, the dusk purple at chillwave, deep night with
 hot pink and cyan at synthwave, and a palette of its own for each preset's flavour (8-bit primaries for chiptune,
 pastels for vaporwave, a sunset over navy for city pop, black and red for darkwave, acid green and purple for
-dubstep, cyan and blue for drum & bass, phosphor green and violet for alien). Each has its scene too: a
+dubstep, cyan and blue for drum & bass, phosphor green and violet for otherwave). Each has its scene too: a
 record spinning at 33 1/3 beside the bars, a sun sinking into waves, the outrun sun over a neon grid, pixel bars
 under pixel stars, a checkerboard floor under a turning wireframe pyramid, a skyline under a red sun with lightning
 on the hard hits, an oscilloscope showing the wobble itself, Tokyo bay at sunset (a striped sun, the skyline's
 windows lit by the music, the sun rippling on the water, a car crossing the bridge) and a tunnel of rings rushing at
-you (each ring lit by its band of the spectrum), and for alien the overtone ladder: twelve strings, each standing
+you (each ring lit by its band of the spectrum), and for otherwave the overtone ladder: twelve strings, each standing
 in its own harmonic, nodes marked, lit by its part of the spectrum. Move the dial and the colours and scenes glide into
 each other; the scenes swell with the kick and move at the song's tempo (held still if you've asked your device for
 reduced motion).
@@ -238,7 +238,7 @@ The scene is the page's whole background: the cards float over it as frosted gla
 what's playing where each scene centres (it follows as you scroll). And the page takes the leading scene's skin:
 soft and serif at lo-fi, neon-edged italics at synthwave, square pixel-shadowed monospace for chiptune, a 90s
 window's title bar on every card for vaporwave, sharp and spaced for darkwave, heavy and glowing for dubstep, rounded with a sunset title for city pop, italic and
-glowing cyan for drum & bass, lowercase spaced monospace with a phosphor glow for alien.
+glowing cyan for drum & bass, lowercase spaced monospace with a phosphor glow for otherwave.
 
 ## Retro-future, toward synthwave
 

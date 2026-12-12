@@ -58,7 +58,7 @@
       ["major", [[5, "maj9"], [7, "9"], [4, "m7"], [9, "m9"]]],            // IV V iii vi, softer
       ["minor", [[0, "m9"], [5, "m9"], [10, "9"], [3, "maj7"]]],           // i iv VII III: the rainy night drive
     ],
-    alien: [                                                               // the film composers' "otherworldly": chromatic mediants and symmetric cycles
+    otherwave: [                                                               // the film composers' "otherworldly": chromatic mediants and symmetric cycles
       ["major", [[0, "maj"], [4, "maj"], [8, "maj"], [4, "maj"]]],         // major triads a major third apart (the hexatonic cycle)
       ["major", [[0, "maj"], [8, "maj"], [3, "maj"], [11, "maj"]]],        // chromatic mediants: I bVI bIII VII
       ["minor", [[0, "min"], [6, "min"], [0, "min"], [6, "min"]]],         // minor triads a tritone apart
@@ -84,9 +84,9 @@
     // so the composer runs at 86-88 and the breakbeat goes double time over it; the label says what the feet feel
     dnb: { tempo: 1, family: "lofi", fixed: [86, 88], shows: 2 },
     city: { tempo: 1, family: "city", fixed: [104, 118] },   // city pop: the disco-funk pocket
-    alien: { tempo: 1, family: "alien", fixed: [88, 100] },  // alien: no kit and no bass guitar; see alien()
+    otherwave: { tempo: 1, family: "otherwave", fixed: [88, 100] },  // otherwave: no kit and no bass guitar; see otherwave()
   };
-  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep", dnb: "drum & bass", city: "city pop", alien: "alien" };
+  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep", dnb: "drum & bass", city: "city pop", otherwave: "otherwave" };
 
   // How a keyboard player voices each chord: rootless where there's a 7th (the bass has the root)
   const VOICING = {
@@ -511,7 +511,7 @@
       if (f === "dub") return { evs: this.dubstep(evs, s, i, full, beat), stutter };
       if (f === "dnb") return { evs: this.dnb(evs, s, i, beat), stutter };
       if (f === "city") return { evs: this.citypop(evs, s, i, beat), stutter };
-      if (f === "alien") return { evs: this.alien(evs, s, i, beat), stutter };
+      if (f === "otherwave") return { evs: this.otherwave(evs, s, i, beat), stutter };
       return { evs, stutter };
     }
 
@@ -670,7 +670,7 @@
       return out;
     }
 
-    /* Alien: the drums and the bass guitar go; the pulse and the low end are rebuilt from the strange instruments.
+    /* Otherwave: the drums and the bass guitar go; the pulse and the low end are rebuilt from the strange instruments.
        - The low end is a throat singer (weird.js `throat`): a drone on the root, and over it a melody of the drone's own
          harmonics, 6 to 13 (the 7th, 11th and 13th are pitches no piano has). The song's four-step motif is worked as a
          twelve-tone composer would, a form a bar: as written, backwards (retrograde), upside down (inversion: harmonic
@@ -683,9 +683,9 @@
          marks the big arrivals.
        - The tune goes to a theremin, a Lissajous lead, the phase-distortion lead or the golden bell; the chords to
          Chebyshev chords or the Bessel keys; the pads to the choir. Each song draws its own from its randomness. */
-    alien(evs, s, i, beat) {
+    otherwave(evs, s, i, beat) {
       const song = this.song;
-      if (!song.alienp) {
+      if (!song.otherwavep) {
         const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 4271 + 0xa11e)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
         const cyc = pick([[5, 2], [7, 3], [9, 4], [11, 4], [13, 5]]), cyc2 = pick([[7, 2], [9, 5], [11, 5], [13, 4], [5, 3]].filter((c) => c[0] !== cyc[0]));
         // the Fibonacci word (a -> ab, b -> a): its letters as gaps of 3 and 2 16ths (or 5 and 3, slower)
@@ -693,12 +693,12 @@
         const [la, lb] = pick([[3, 2], [3, 2], [5, 3]]), fib = []; let at = 0;
         for (const c of w) { fib.push([at, c === "a"]); at += c === "a" ? la : lb; }
         const H = [6, 7, 8, 8, 9, 9, 10, 10, 11, 12, 12, 13];
-        song.alienp = { g, mat: 0.8 + 0.45 * g.random(), cyc, cyc2, fib, fi: 0, step: 0, bars: 0,
+        song.otherwavep = { g, mat: 0.8 + 0.45 * g.random(), cyc, cyc2, fib, fi: 0, step: 0, bars: 0,
           plate: Array.from({ length: 12 }, () => g.random() < 0.5), motif: Array.from({ length: 4 }, () => pick(H)),
           when: pick([[0, 1, 2, 3], [0, 1.5, 2, 3], [0, 0.75, 2, 2.5], [0, 2, 2.5, 3.5]]), drum: pick([38, 40, 43, 45]),
           lead: pick(["theremin", "theremin", "lissajous", "phaselead", "bell"]), keys: pick(["chebyshev", "besselkeys", "besselkeys"]) };
       }
-      const P = song.alienp, full = s.kind === "groove" || s.kind === "lift", build = s.kind === "build";
+      const P = song.otherwavep, full = s.kind === "groove" || s.kind === "lift", build = s.kind === "build";
       const GONE = new Set(["kick", "snare", "rim", "hat", "shaker", "bass", "folder", "heart", "crumple", "dubkick", "dubsnare"]);
       const CH = new Set(["felt", "poly", "organ", "guitar"]), TUNE = new Set(["lead", "eguitar", "felt", "guitar", "organ"]);
       if (!this.slideFrom) this.slideFrom = {};

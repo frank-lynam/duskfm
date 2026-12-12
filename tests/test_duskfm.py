@@ -119,7 +119,7 @@ check("volume and fades in plain Python", array.array("h", half).tolist() == [50
       and glide[0] == 1000 and glide[-1] < 300 and list(glide) == sorted(glide, reverse=True))
 
 r = subprocess.run([sys.executable, "-m", "duskfm", "--help"], capture_output=True, text=True, cwd=ROOT)
-check("duskfm --help names the presets (all thirteen: city pop, drum & bass and alien too), the keys (p steps through them) and the page",
+check("duskfm --help names the presets (all thirteen: city pop, drum & bass and otherwave too), the keys (p steps through them) and the page",
       all(k in r.stdout for k in presets) and len(presets) == 13 and "p next preset" in r.stdout and "keys:" in r.stdout
       and "--page" in r.stdout, r.stderr[-300:])
 pg = os.path.join(tempfile.mkdtemp(), "p.html")
