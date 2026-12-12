@@ -803,7 +803,50 @@
     return [L, R];
   }
 
-  const LEVEL = { breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
+  /* ---- alien: the pulse and the low end of a music from somewhere else ----
+     The throat bass: a pressed, buzzing drone on the root (a saw and a narrow pulse through the throat's own low formant),
+     and over it one harmonic at a time made to sing by a very sharp resonance, the way Tuvan throat singers do (khoomei,
+     sygyt): the melody is the drone's own overtones, the 7th, 11th and 13th among them, pitches no piano has. path:
+     [[beat, harmonic], ...]; the resonance glides between them. */
+  function throat(f0, dur, beat, path, seed) {
+    const r = new D.Noise(seed), n = Math.trunc((dur + 0.5) * SR), hold = Math.trunc(dur * SR), L = F(n), R = F(n), d = Math.trunc(0.007 * SR);
+    const body = svf(), sing = svf(), sing2 = svf(), dl = F(d + 1);
+    let ph = 0, k = path.length ? path[0][1] : 8, jit = 0, sub = 0;
+    for (let i = 0; i < n; i++) {
+      if (i % 64 === 0) { jit += (r.normal() * 0.002 - jit) * 0.1; for (const [b, h] of path) if (b * beat * SR <= i) k = h; }
+      const f = f0 * (1 + jit); ph += f / SR; if (ph >= 1) ph -= 1;
+      const dt = f / SR, saw = 2 * ph - 1 - (ph < dt ? (ph / dt) * 2 - (ph / dt) ** 2 - 1 : ph > 1 - dt ? ((ph - 1) / dt) ** 2 + 2 * ((ph - 1) / dt) + 1 : 0);
+      const buzz = saw * 0.7 + (ph < 0.18 ? 0.5 : -0.11);
+      sub += (Math.sin(TAU * ph) - sub) * 0.5;
+      const kk = (sing.k ?? k) + (k - (sing.k ?? k)) * 0.0016; sing.k = kk;          // the tongue gliding to the next harmonic
+      const [lo, mid] = body(buzz, 380, 1.1);
+      const [, hi] = sing(buzz, kk * f, 0.035), [, hi2] = sing2(hi, kk * f, 0.08);    // two passes: a whistle-sharp peak
+      const e = envAR(i, n, hold, 0.06, 0.25), dry = (lo * 0.35 + mid * 0.25 + sub * 0.5) * e, top = hi2 * 2.6 * e;
+      dl[i % (d + 1)] = top;
+      L[i] = dry + top; R[i] = dry + dl[(i + 1) % (d + 1)] * 0.92;
+    }
+    return [L, R];
+  }
+  /* Xeno percussion: struck things with their real modes (a stretched membrane's Bessel zeros, a free bar, a singing bowl,
+     a small plate), each song's material stretching the ratios (mode^mat), so every song's drums are made of something
+     else. Rung by the exact recurrence, with a mallet's click; the membrane's tension drops as it's hit (the pitch falls). */
+  const XENO = {
+    drum: { m: [1, 1.594, 2.136, 2.296, 2.653, 2.918, 3.156, 3.501], tau: [0.42, 0.3, 0.22, 0.2, 0.15, 0.13, 0.11, 0.09], a: [1, 0.6, 0.45, 0.35, 0.3, 0.24, 0.2, 0.15], click: 0.25 },
+    bar: { m: [1, 2.756, 5.404, 8.933], tau: [0.55, 0.22, 0.1, 0.05], a: [1, 0.45, 0.28, 0.14], click: 0.35 },
+    bowl: { m: [1, 1.004, 2.71, 2.72, 5.15, 8.2, 11.6], tau: [3.2, 3.0, 1.6, 1.5, 0.9, 0.5, 0.3], a: [1, 0.8, 0.5, 0.4, 0.3, 0.18, 0.1], click: 0.1 },
+    tick: { m: [1, 1.42, 2.17, 2.94, 3.71, 4.5], tau: [0.07, 0.05, 0.04, 0.03, 0.025, 0.02], a: [1, 0.8, 0.6, 0.5, 0.4, 0.3], click: 0.6 },
+  };
+  function xeno(kind, f, seed, mat, pan) {
+    const X = XENO[kind] || XENO.drum, r = new D.Noise(seed), long = Math.max(...X.tau), n = Math.trunc((long * 4 + 0.05) * SR), y = F(n);
+    X.m.forEach((m, j) => ring(y, 0, f * Math.pow(m, mat), X.tau[j] * (0.9 + 0.2 * r.random()), X.a[j]));
+    for (let k = 0; k < 0.004 * SR; k++) y[k] += r.normal() * X.click * Math.exp(-k / (0.0008 * SR));   // the mallet
+    if (kind === "drum") { let p = 0; for (let k = 0; k < 0.18 * SR && k < n; k++) { p += (TAU * f * (1 + 0.6 * Math.exp(-k / (0.025 * SR)))) / SR; y[k] += Math.sin(p) * 0.9 * Math.exp(-k / (0.09 * SR)); } }
+    const L = F(n), R = F(n), gl = Math.cos(((pan + 1) * Math.PI) / 4), gr = Math.sin(((pan + 1) * Math.PI) / 4);
+    for (let i = 0; i < n; i++) { L[i] = y[i] * gl; R[i] = y[i] * gr; }
+    return [L, R];
+  }
+
+  const LEVEL = { throat: 0.5, xeno: 0.42, breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
     harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16,
     besselkeys: 0.14, chebyshev: 0.1, euclidpluck: 0.2, phaselead: 0.18, lissajous: 0.17, theremin: 0.16, folder: 0.5, computer: 0.12,
     chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2,
@@ -874,6 +917,8 @@
     else if (kind === "ice") out = ice(opt.h || 12, seed, opt.beat || 0.5);
     else if (kind === "fireflies") out = fireflies(chord, opt.beat || 0.5, opt.sync ?? 0.5, seed);
     else if (kind === "titan") out = titan(opt.beat || 0.5, seed, opt.rate || 6);
+    else if (kind === "throat") out = throat(hz(note), dur, opt.beat || 0.5, opt.path || [[0, 8]], seed);
+    else if (kind === "xeno") out = xeno(opt.kind || "drum", hz(note), seed, opt.mat ?? 1, opt.pan ?? 0);
     else return [F(1), F(1)];
     return scale2(out, vel * LEVEL[kind]);
   }

@@ -13,7 +13,7 @@
     harp: "melo", bell: "melo", reed: "melo", glass: "melo", doppler: "melo", bubble: "drums", crumple: "drums", bounce: "drums", heart: "drums", clockwork: "drums", breathseq: "drums",
     besselkeys: "keys", chebyshev: "pad", euclidpluck: "melo", phaselead: "melo", lissajous: "melo", theremin: "melo", folder: "bass",
     computer: "melo", chirptom: "drums", shepard: "pad", vocobreath: "melo", breathchoir: "pad", vocoded: "melo",
-    chiplead: "melo", chiparp: "keys", chitri: "bass", chiwbass: "bass", chipwave: "melo", chipbell: "keys", chipsweep: "melo", chiptom: "drums", chinoise: "drums", chihat: "drums", chikick: "drums", wobble: "bass", growl: "bass", dubsub: "bass", dubkick: "drums", dubsnare: "drums", impact: "drums", reese: "bass", talker: "bass", screech: "melo", laser: "melo", choir: "pad", strings: "pad", panflute: "melo", fretless: "bass", pickbass: "bass", slapbass: "bass", brass: "melo", pulsar: "drums", sun: "pad", rings: "melo", atp: "drums", merger: "bass", ice: "melo", fireflies: "melo", titan: "drums", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums" };
+    chiplead: "melo", chiparp: "keys", chitri: "bass", chiwbass: "bass", chipwave: "melo", chipbell: "keys", chipsweep: "melo", chiptom: "drums", chinoise: "drums", chihat: "drums", chikick: "drums", wobble: "bass", growl: "bass", dubsub: "bass", dubkick: "drums", dubsnare: "drums", impact: "drums", reese: "bass", talker: "bass", screech: "melo", laser: "melo", choir: "pad", strings: "pad", panflute: "melo", fretless: "bass", pickbass: "bass", slapbass: "bass", brass: "melo", pulsar: "drums", sun: "pad", rings: "melo", atp: "drums", merger: "bass", ice: "melo", fireflies: "melo", titan: "drums", kick: "drums", snare: "drums", hat: "drums", rim: "drums", shaker: "drums", throat: "bass", xeno: "drums" };
   const BUSES = ["keys", "pad", "melo", "drums", "bass"];
   const DUCK = { keys: 0.15, pad: 0.22, melo: 0.1, bass: 0.22 };      // how far each gives way to the kick (gently)
   const DRIVE = 0.55;                                                // into the tape: hot enough to warm, not to squash
@@ -156,10 +156,10 @@
       if (fl === "dark" || fl === "dub") for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) mix.bass[c][i] = Math.tanh(mix.bass[c][i] * (fl === "dub" ? 2.8 : 2.2)) / 1.6;   // a distorted bass
       if (sh > 0) for (const k of ["keys", "melo", "pad"]) mix[k] = this.widen(k, mix[k], (k === "pad" ? 0.5 : 0.8) * sh);
       this.djSweep(mix, bar.sweep || 0, n);
-      const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7 + 0.25 * sw, drums: 1.0 - st * 0.05, bass: 0.25 + 0.6 * sw };   // synthwave: the bass and drums drive   // a backing, driving: under the chords and the tune (it was the loudest thing, by 5-6 dB)
+      const level = { keys: 0.7, pad: 0.6 + st * 0.1, melo: 0.7 + 0.25 * sw, drums: 1.0 - st * 0.05, bass: fl === "alien" ? 0.6 : 0.25 + 0.6 * sw };   // (the throat singer is the alien's bass and half its tune)   // synthwave: the bass and drums drive   // a backing, driving: under the chords and the tune (it was the loudest thing, by 5-6 dB)
       const dry = stereo(n), send = stereo(n);
       for (const k of BUSES) {
-        const g = level[k], s = g * (SENDS[k] + (k !== "bass" ? st * 0.18 + (k === "drums" ? 0 : 0.08 * sw) : 0)) * (fl === "chip" ? 0.2 : fl === "vapor" ? 2.2 : 1);
+        const g = level[k], s = g * (SENDS[k] + (k !== "bass" ? st * 0.18 + (k === "drums" ? 0 : 0.08 * sw) : 0)) * (fl === "chip" ? 0.2 : fl === "vapor" ? 2.2 : fl === "alien" ? 1.7 : 1);   // alien: a much bigger space
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) { dry[c][i] += mix[k][c][i] * g; send[c][i] += mix[k][c][i] * s; }
       }
       if (bar.stutter) this.stutter(dry, beat);
@@ -167,13 +167,13 @@
       const tx = bar.texture;
       this.room += ((tx.room ?? 1.0) - this.room) * 0.2;
       this.tone += ((tx.tone ?? 0.0) - this.tone) * 0.2;
-      const wg = (0.32 + st * 0.35) * this.room * (fl === "vapor" ? 1.6 : 1);
+      const wg = (0.32 + st * 0.35) * this.room * (fl === "vapor" ? 1.6 : fl === "alien" ? 1.3 : 1);
       let out = stereo(n);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = dry[c][i] + wet[c][i] * wg;
       const dusty = Math.max(1800.0, 4200 + Math.pow(st, 1.4) * 3800 + 5000 * sw + this.tone);
       const warmAt = dusty + sh * (Math.max(6000, 11000 + st * 3000 + this.tone) - dusty);   // sheen opens the top
       this.warm.set(fl === "vapor" ? Math.min(warmAt, 4500) : fl === "chip" ? 16000 : warmAt);  // vaporwave: the muffled mall
-      out = this.tape.run(this.warm.run(out), fl === "vapor" ? 1.0 : fl === "chip" ? 0 : 0.15 * (1 - sw) + lofi * 0.85);   // synthwave: no tape wobble; vaporwave: all of it
+      out = this.tape.run(this.warm.run(out), fl === "vapor" ? 1.0 : fl === "chip" || fl === "alien" ? 0 : 0.15 * (1 - sw) + lofi * 0.85);   // (alien: no tape, no dust: clean, cold space)   // synthwave: no tape wobble; vaporwave: all of it
       if (sh > 0) out = this.air(out, 15 * sh);
       const drive = DRIVE * (1.0 + lofi * 0.3) * (fl === "dark" ? 1.6 : fl === "dub" ? 1.4 : 1);
       for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = Math.tanh(out[c][i] * drive) / DRIVE;
@@ -185,7 +185,7 @@
         for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] += bed[c][i] * ramp(a0, a1, i);
       };
       const dust = this.dustOverride !== null && this.dustOverride !== undefined ? this.dustOverride
-        : fl === "chip" ? 0 : fl === "vapor" ? 0.4 : 0.25 * (1 - sw) + lofi * 0.75;
+        : fl === "chip" || fl === "alien" ? 0 : fl === "vapor" ? 0.4 : 0.25 * (1 - sw) + lofi * 0.75;
       addBed(this.dust.run(n, dust * (1 - 0.55 * sh)), tex.dust[0], tex.dust[1]);
       const r0 = Math.max(this.rain, tex.rain[0]), r1 = Math.max(this.rain, tex.rain[1]);
       if (Math.max(r0, r1) > 0.001) addBed(this.rainbed.run(n, 1.0), r0, r1);

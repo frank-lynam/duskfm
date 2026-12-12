@@ -341,7 +341,7 @@
   }
   const TAGLINES = { lofi: "dusty beats", chillhop: "head-nod", chillwave: "hazy dusk", synthwave: "neon night", nightdrive: "open highway",
     ambient: "drift away", chiptune: "8-bit", vaporwave: "the mall at 3am", darkwave: "cold and driving", dubstep: "the drop",
-    citypop: "Tokyo, 1983", dnb: "rolling at 174" };
+    citypop: "Tokyo, 1983", dnb: "rolling at 174", alien: "from somewhere else" };
 
   function build() {
     themeLoop();
@@ -440,9 +440,10 @@
     dark:  { bg: "#0b0608", bg2: "#160b0f", card: "#1a0d12", line: "#40181f", text: "#f6e6e8", dim: "#b38d94", glow: "#ff2a3a", glow2: "#ff7a3a", cool: "#9a2040", sky: "#3a0a12" },
     dub:   { bg: "#060906", bg2: "#0e150e", card: "#111a11", line: "#25401f", text: "#ecffe6", dim: "#a0c296", glow: "#a8ff1a", glow2: "#c04dff", cool: "#00ffc8", sky: "#14301a" },
     dnb:   { bg: "#050d14", bg2: "#0a1824", card: "#0d1f2e", line: "#1d4a5e", text: "#e6f8ff", dim: "#8fb8c8", glow: "#2ee6d6", glow2: "#4d8bff", cool: "#9b7bff", sky: "#0b2a3a" },
+    alien: { bg: "#03100e", bg2: "#071c19", card: "#0a2420", line: "#1b4a42", text: "#e6fff6", dim: "#8fc4b6", glow: "#6dffb8", glow2: "#b27dff", cool: "#3fd8ff", sky: "#0a2a2a" },
     city:  { bg: "#10122a", bg2: "#1a1c3e", card: "#1f2148", line: "#3e3f7a", text: "#fff4ec", dim: "#c9b8d6", glow: "#ff7e67", glow2: "#ffc94d", cool: "#4fd6c8", sky: "#3b2a66" },
   };
-  const FL_PAL = { chip: "chip", vapor: "vapor", dark: "dark", dub: "dub", dnb: "dnb", city: "city" };
+  const FL_PAL = { chip: "chip", vapor: "vapor", dark: "dark", dub: "dub", dnb: "dnb", city: "city", alien: "alien" };
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const hex = (c) => "#" + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
   const KEYS = Object.keys(PAL.lofi), palRGB = {};
@@ -451,7 +452,7 @@
   function sceneWeights() {
     const st = Math.min(1, Math.max(0, S.style)), w = { lofi: Math.max(0, 1 - st / 0.5), chill: 1 - Math.abs(st - 0.5) / 0.5, synth: Math.max(0, (st - 0.5) / 0.5) };
     const fl = FL_PAL[S.flavour];
-    for (const k of ["chip", "vapor", "dark", "dub", "dnb", "city"]) w[k] = 0;
+    for (const k of ["chip", "vapor", "dark", "dub", "dnb", "city", "alien"]) w[k] = 0;
     if (fl) { for (const k of Object.keys(w)) w[k] = 0; w[fl] = 1; }
     return w;
   }
@@ -483,13 +484,14 @@
      Chiptune: pixel bars under pixel stars. Vaporwave: a checkerboard floor, a wireframe pyramid turning, scanlines.
      Darkwave: a skyline under a red sun, lightning on the hard hits. Dubstep: an oscilloscope, the wobble itself.
      Drum & bass: a tunnel of rings rushing at you. City pop: Tokyo bay at sunset, the skyline lit by the music.
+     Alien: the overtone ladder, twelve strings each standing in its own harmonic (the throat singer's), lit by the music.
      The canvas is the page's whole background, and the page takes the leading scene's skin. Reduced motion: things hold still. */
   function draw() {
     const cv = $("viz"), g = cv.getContext("2d"), win = document.querySelector(".window");
     const bins = new Uint8Array(analyser.frequencyBinCount), wave = new Float32Array(scope.fftSize);
     let scopeGain = 4;
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const shown = { lofi: 0, chill: 0, synth: 0, chip: 0, vapor: 0, dark: 0, dub: 0, dnb: 0, city: 0 };
+    const shown = { lofi: 0, chill: 0, synth: 0, chip: 0, vapor: 0, dark: 0, dub: 0, dnb: 0, city: 0, alien: 0 };
     let fy = 0, fh = 200;                            // the clear window's middle and height on screen: each scene centres on it
     let scroll = 0, floor = 0, kickAvg = 0, pulse = 0, hit = 0, last = performance.now(), clock = 0, spin = 0;
     const css = (k) => (theme ? hex(theme[k]) : PAL.chill[k]);
@@ -620,6 +622,21 @@
         }
         g.shadowBlur = 0; g.globalAlpha = a * (0.25 + 0.5 * pulse); g.fillStyle = css("cool");
         g.beginPath(); g.arc(cx, cy, 3 + 10 * pulse, 0, 2 * Math.PI); g.fill();   // the far end of the tunnel
+      },
+      alien(w, h, a) {                               // the overtone ladder: string k stands in its k-th mode, lit by its band
+        const N = 12, top = fy - fh * 0.42, gap = (fh * 0.84) / (N - 1), x0 = w * 0.08, x1 = w * 0.92;
+        for (let k = 1; k <= N; k++) {
+          const y = top + (k - 1) * gap, v = bins[Math.min(bins.length - 1, Math.floor(((k + 1) / (N + 2)) * bins.length * 0.35))] / 255;
+          const amp = gap * 0.45 * (0.15 + v) * (still ? 0.6 : Math.sin(clock * (1.5 + k * 0.35)));
+          g.globalAlpha = a * (0.25 + 0.7 * v); g.strokeStyle = k === 7 || k === 11 ? css("glow2") : css("glow");
+          g.lineWidth = 1 + 1.5 * v; g.shadowColor = g.strokeStyle; g.shadowBlur = 10 * a * v;
+          g.beginPath();
+          for (let s2 = 0; s2 <= 96; s2++) { const t = s2 / 96, x = x0 + (x1 - x0) * t; g.lineTo(x, y + amp * Math.sin(Math.PI * k * t)); }
+          g.stroke();
+          g.globalAlpha = a * 0.5; g.fillStyle = css("cool");          // the nodes: where the string stands still
+          for (let j = 1; j < k; j++) g.fillRect(x0 + ((x1 - x0) * j) / k - 1, y - 1, 2, 2);
+        }
+        g.shadowBlur = 0;
       },
       city(w, h, a) {                                // Tokyo bay at sunset: the striped sun, the skyline lit by the music, the water
         const horizon = fy + fh * 0.25, cx = w / 2, r = Math.min(w * 0.3, fh * 0.6);

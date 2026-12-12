@@ -58,6 +58,14 @@
       ["major", [[5, "maj9"], [7, "9"], [4, "m7"], [9, "m9"]]],            // IV V iii vi, softer
       ["minor", [[0, "m9"], [5, "m9"], [10, "9"], [3, "maj7"]]],           // i iv VII III: the rainy night drive
     ],
+    alien: [                                                               // the film composers' "otherworldly": chromatic mediants and symmetric cycles
+      ["major", [[0, "maj"], [4, "maj"], [8, "maj"], [4, "maj"]]],         // major triads a major third apart (the hexatonic cycle)
+      ["major", [[0, "maj"], [8, "maj"], [3, "maj"], [11, "maj"]]],        // chromatic mediants: I bVI bIII VII
+      ["minor", [[0, "min"], [6, "min"], [0, "min"], [6, "min"]]],         // minor triads a tritone apart
+      ["minor", [[0, "min"], [8, "min"], [4, "min"], [0, "min"]]],         // minor triads round the major-third cycle
+      ["major", [[0, "maj"], [3, "maj"], [6, "maj"], [9, "maj"]]],         // the minor-third cycle (octatonic)
+      ["major", [[0, "sus2"], [2, "sus2"], [10, "sus2"], [0, "sus4"]]],    // quartal drift
+    ],
     chip: [                                                                // the console's songs: bright, plain triads
       ["major", [[0, "maj"], [7, "maj"], [9, "min"], [5, "maj"]]],         // I V vi IV
       ["major", [[9, "min"], [5, "maj"], [0, "maj"], [7, "maj"]]],         // vi IV I V
@@ -76,8 +84,9 @@
     // so the composer runs at 86-88 and the breakbeat goes double time over it; the label says what the feet feel
     dnb: { tempo: 1, family: "lofi", fixed: [86, 88], shows: 2 },
     city: { tempo: 1, family: "city", fixed: [104, 118] },   // city pop: the disco-funk pocket
+    alien: { tempo: 1, family: "alien", fixed: [88, 100] },  // alien: no kit and no bass guitar; see alien()
   };
-  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep", dnb: "drum & bass", city: "city pop" };
+  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep", dnb: "drum & bass", city: "city pop", alien: "alien" };
 
   // How a keyboard player voices each chord: rootless where there's a 7th (the bass has the root)
   const VOICING = {
@@ -157,7 +166,8 @@
   const VOICES = { besselkeys: "Bessel keys", choir: "machine choir", strings: "string machine", panflute: "pan flute", reed: "Lorenz reed",
     fretless: "fretless bass", pickbass: "pick bass", folder: "wavefolder bass", chiplead: "pulse lead", chiparp: "chip arpeggio",
     chitri: "triangle bass", chipwave: "wave channel", chiwbass: "wave bass", chipbell: "pulse plucks", chipsweep: "sweeps", chiptom: "triangle toms", wobble: "wobble", growl: "growl", reese: "reese", slapbass: "slap bass", brass: "brass section", dubsub: "sub bass", strings: "strings", choir: "choir", talker: "talker", screech: "screech", laser: "lasers",
-    felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", voice: "singer", pad: "pads" };
+    felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", voice: "singer", pad: "pads",
+    throat: "overtone throat bass", xeno: "xeno percussion", theremin: "theremin", lissajous: "Lissajous lead", phaselead: "phase-distortion lead", chebyshev: "Chebyshev chords", bell: "golden bell", harp: "Julia harp" };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
 
   // Moods lay over whatever the dials say
@@ -501,6 +511,7 @@
       if (f === "dub") return { evs: this.dubstep(evs, s, i, full, beat), stutter };
       if (f === "dnb") return { evs: this.dnb(evs, s, i, beat), stutter };
       if (f === "city") return { evs: this.citypop(evs, s, i, beat), stutter };
+      if (f === "alien") return { evs: this.alien(evs, s, i, beat), stutter };
       return { evs, stutter };
     }
 
@@ -656,6 +667,102 @@
           for (const t of C.stabs) { const x = ev(at(t), "brass", top[0], at(0.3), 0.8, 0); x.opt = { chord: top }; out.push(x); }
         }
       }
+      return out;
+    }
+
+    /* Alien: the drums and the bass guitar go; the pulse and the low end are rebuilt from the strange instruments.
+       - The low end is a throat singer (weird.js `throat`): a drone on the root, and over it a melody of the drone's own
+         harmonics, 6 to 13 (the 7th, 11th and 13th are pitches no piano has). The song's four-step motif is worked as a
+         twelve-tone composer would, a form a bar: as written, backwards (retrograde), upside down (inversion: harmonic
+         h becomes 19 - h, so 6 and 13 trade places), and upside down backwards; under the tune it sinks to the low harmonics.
+       - The pulse has no backbeat. Struck things (`xeno`: a membrane, a bar, a bowl, a plate, of the song's material):
+         the low drum on a Fibonacci rhythm (long and short gaps in the Fibonacci word's order: it never repeats, and never
+         wanders), two Euclidean cycles whose lengths don't divide the bar (5, 7, 9, 11 or 13 steps: polymeter, so they
+         slide against the bar and each other and only meet again much later), and a plate figure played twice, the
+         copy slipping a quarter step a bar further behind (Reich's phasing), until they line up again. A bowl, the gong,
+         marks the big arrivals.
+       - The tune goes to a theremin, a Lissajous lead, the phase-distortion lead or the golden bell; the chords to
+         Chebyshev chords or the Bessel keys; the pads to the choir. Each song draws its own from its randomness. */
+    alien(evs, s, i, beat) {
+      const song = this.song;
+      if (!song.alienp) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 4271 + 0xa11e)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
+        const cyc = pick([[5, 2], [7, 3], [9, 4], [11, 4], [13, 5]]), cyc2 = pick([[7, 2], [9, 5], [11, 5], [13, 4], [5, 3]].filter((c) => c[0] !== cyc[0]));
+        // the Fibonacci word (a -> ab, b -> a): its letters as gaps of 3 and 2 16ths (or 5 and 3, slower)
+        let w = "a"; while (w.length < 4000) w = w.replace(/[ab]/g, (c) => (c === "a" ? "ab" : "a"));
+        const [la, lb] = pick([[3, 2], [3, 2], [5, 3]]), fib = []; let at = 0;
+        for (const c of w) { fib.push([at, c === "a"]); at += c === "a" ? la : lb; }
+        const H = [6, 7, 8, 8, 9, 9, 10, 10, 11, 12, 12, 13];
+        song.alienp = { g, mat: 0.8 + 0.45 * g.random(), cyc, cyc2, fib, fi: 0, step: 0, bars: 0,
+          plate: Array.from({ length: 12 }, () => g.random() < 0.5), motif: Array.from({ length: 4 }, () => pick(H)),
+          when: pick([[0, 1, 2, 3], [0, 1.5, 2, 3], [0, 0.75, 2, 2.5], [0, 2, 2.5, 3.5]]), drum: pick([38, 40, 43, 45]),
+          lead: pick(["theremin", "theremin", "lissajous", "phaselead", "bell"]), keys: pick(["chebyshev", "besselkeys", "besselkeys"]) };
+      }
+      const P = song.alienp, full = s.kind === "groove" || s.kind === "lift", build = s.kind === "build";
+      const GONE = new Set(["kick", "snare", "rim", "hat", "shaker", "bass", "folder", "heart", "crumple", "dubkick", "dubsnare"]);
+      const CH = new Set(["felt", "poly", "organ", "guitar"]), TUNE = new Set(["lead", "eguitar", "felt", "guitar", "organ"]);
+      if (!this.slideFrom) this.slideFrom = {};
+      const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
+      const chordNotes = [...new Set(evs.filter((e) => CH.has(e.inst) || e.inst === "pad").map((e) => e.note))].sort((a, b) => a - b);
+      const root = bassNotes.length ? Math.min(...bassNotes) : chordNotes.length ? chordNotes[0] - 12 : 40;
+      const drone = 31 + mod(root - 31, 12);                 // 49-93 Hz: low, but its harmonics are what you hear
+      const isTune = (e) => e.inst === s.leadInst && Math.abs(e.pan - 0.12) < 1e-9;   // (the composer puts the tune at 0.12)
+      const tune = evs.some(isTune);
+      const out = [];
+      for (const e of evs) {
+        if (GONE.has(e.inst)) { if (build && e.inst === "snare") out.push({ ...e, inst: "xeno", note: 84, vel: e.vel * 0.9, opt: { kind: "tick", mat: P.mat, pan: 0, seed: Math.trunc(P.g.random() * 1e6) } }); continue; }
+        if (isTune(e) && TUNE.has(e.inst)) {                   // (the singer keeps her own voice)
+          const x = { ...e, inst: P.lead, note: P.lead === "bell" ? e.note + 12 : e.note };
+          if (P.lead === "theremin" || P.lead === "lissajous") { x.opt = { ...(e.opt || {}), from: this.slideFrom.tune }; this.slideFrom.tune = e.note; }
+          out.push(x); continue;
+        }
+        if (CH.has(e.inst)) { out.push({ ...e, inst: P.keys }); continue; }
+        if (e.inst === "pad") { out.push({ ...e, inst: "choir" }); continue; }
+        if (e.inst === "arp") { out.push({ ...e, inst: "harp", vel: e.vel * 1.6 }); continue; }   // the arpeggio on the Julia harp
+        out.push(e);
+      }
+      const at = (b) => b * beat;
+      const put = (t, inst, note, dur, vel, opt) => { const x = ev(t, inst, note, dur, vel, 0); x.opt = { seed: Math.trunc(P.g.random() * 1e6), ...opt }; out.push(x); };
+      // the throat singer: the motif, worked a different way each bar of four
+      const form = i % 4, inv = (h) => 19 - h, m = P.motif;
+      let path = [m, m.slice().reverse(), m.map(inv), m.map(inv).reverse()][form].map((h, k) => [P.when[k], h]);
+      if (tune) path = path.map(([b, h]) => [b, 4 + Math.round((h - 6) / 2.5)]);          // under the tune: low harmonics, out of its way
+      if (!full) path = [[0, tune ? 4 : 8], [2, tune ? 5 : form % 2 ? 9 : 10]];          // outside the grooves: it breathes slowly
+      if (this.energy > 0.08 && !(s.kind === "intro" && i < 1)) put(0, "throat", drone, at(4) * 0.98, full ? 0.95 : 0.75, { beat, path });
+      const steps = 16, base = P.step;
+      P.step += steps; P.bars += 1;
+      if (this.energy <= 0.12) return out;
+      const tones = chordNotes.length ? chordNotes : [root + 12, root + 16, root + 19];
+      // the low drum on the Fibonacci rhythm
+      if (full || build || s.kind === "breakdown" && i % 2 === 1) {
+        while (P.fi < P.fib.length && P.fib[P.fi][0] < base) P.fi++;
+        for (let j = P.fi; j < P.fib.length && P.fib[j][0] < base + steps; j++) {
+          const [pos, isA] = P.fib[j];
+          if (!full && !isA) continue;
+          put(at((pos - base) / 4), "xeno", P.drum, 0.5, isA ? 0.9 : 0.6, { kind: "drum", mat: P.mat, pan: isA ? 0 : 0.25 });
+        }
+      }
+      if (full) {
+        // two Euclidean cycles against the bar (polymeter), on the bar, walking the chord
+        for (const [[len, k], oct, pan, kind] of [[P.cyc, 12, -0.45, "bar"], [P.cyc2, 24, 0.45, "bar"]]) {
+          const pat = D.weird.euclid(k, len);
+          for (let q = 0; q < steps; q++) {
+            const g2 = base + q;
+            if (!pat[g2 % len]) continue;
+            const note = tones[Math.floor(g2 / len) % tones.length] + oct;
+            put(at(q / 4), "xeno", note, 0.4, (g2 % len === 0 ? 0.8 : 0.55) * (s.kind === "lift" ? 1 : 0.85), { kind, mat: P.mat, pan });
+          }
+        }
+        // the plate figure (12 steps: it runs against the bar's 16 too) and its phasing copy, a quarter step further
+        // behind each bar; after 48 bars they're back in step
+        const lag = (P.bars * 0.25) % 12, whole = Math.floor(lag), frac = lag - whole;
+        for (let q = 0; q < steps; q++) {
+          if (P.plate[mod(base + q, 12)]) put(at(q / 4), "xeno", 96 + (mod(base + q, 12) % 3) * 2, 0.1, 0.5, { kind: "tick", mat: P.mat, pan: -0.25 });
+          const k = mod(base + q - whole, 12);
+          if (P.plate[k] && q + frac < steps) put(at((q + frac) / 4), "xeno", 96 + (k % 3) * 2, 0.1, 0.4, { kind: "tick", mat: P.mat, pan: 0.35 });
+        }
+      }
+      if ((full && i === 0) || (s.kind === "lift" && i % 8 === 0 && i > 0)) put(0, "xeno", drone + 24, 4, 0.9, { kind: "bowl", mat: P.mat, pan: 0 });   // the gong
       return out;
     }
 

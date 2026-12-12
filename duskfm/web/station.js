@@ -43,5 +43,5 @@
     }
   }
   D.Station = Station;
-  D.VERSION = "1.18.0";
+  D.VERSION = "1.19.0";
 })(globalThis.DUSK = globalThis.DUSK || {});
