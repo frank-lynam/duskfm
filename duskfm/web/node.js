@@ -3,7 +3,7 @@
    One JSON command a line on stdin; replies on stdout, each a JSON line, and for audio that line is followed by its
    frames of interleaved stereo PCM ("s16": 16-bit little-endian, "f32": 32-bit float).
      {"op": "start", "seed": 1, "style": 0, "energy": 0.45, "drift": false, "mood": null, "rain": 0, "boost": 0, "format": "s16"}
-     {"op": "set", "style": 0.5, ...}         (also sheen, breath, band, mood, preset, next, drift, rain, boost; no reply)
+     {"op": "set", "style": 0.5, ...}         (also sheen, breath, twist, band, mood, preset, next, drift, rain, boost; no reply)
      {"op": "bar"}                            -> {"frames": n, "state": {...}} + n frames
      {"op": "note", "inst": "felt", "note": 60, "dur": 1, "vel": 0.6, "style": 0} -> {"frames": n} + n frames (one note)
      {"op": "info"}                           -> {"version", "presets", "moods", "instruments"} */

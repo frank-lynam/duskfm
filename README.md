@@ -113,6 +113,16 @@ right). They're made from measurements of real breaths, gasps and moans, average
 of ten to forty-seven of them): no recording is in duskfm, and none can be rebuilt from it. At 0 there are none, and
 moving the dial never reshuffles the song that's playing.
 
+## Twist: flow to wild
+
+`--twist` (0 to 1; a dial on the page, `t`/`T` in the terminal) is how much the songs move, with the music as it always
+was in the middle (0.5, the default). Toward **flow** (0) there's nothing to notice: no lifts, builds, drops or stutters,
+breakdowns keep the beat, sections run twice as long, songs hand over at one tempo and in the same or a near key, and
+the tune sits back or rests (a tune is what pulls you out of your work). Toward **wild** (1) the songs twist: a build
+before every lift, one more drop, grooves cut to four bars, fills everywhere, more key changes and further jumps
+between songs, stutters at section ends, the tempo lurching from song to song. It takes effect from the next song (a
+big move wraps up the current one). It's in the station code too.
+
 ## The odd ensemble
 
 Alongside the band, always, are players that aren't instruments, built from ideas:
@@ -142,7 +152,7 @@ lift's bass root (the mass is chosen so it is), and echoes off the horizon as th
 Each song draws its line-up from them, and they come and go by section: a sparse intro, the harp and a driver in the
 grooves, the bed and the glass in a breakdown, everyone in the lift.
 
-## Past synthwave: chiptune, vaporwave, city pop, darkwave, dubstep, drum & bass, otherwave
+## Past synthwave: chiptune, vaporwave, city pop, darkwave, dubstep, drum & bass, otherwave, and the smooth five
 
 Seven presets change how the music is made, not only where the dials sit. Each song of a flavour picks its own
 voices, so a flavour isn't one sound:
@@ -196,6 +206,26 @@ voices, so a flavour isn't one sound:
   tune on a theremin, Lissajous, phase-distortion lead or golden bell, the chords on Chebyshev or Bessel keys, the
   machine choir, the Julia harp. A bowl gong opens each full section; the room is bigger and there's no tape.
 
+And five smooth ones, to forget the world by (they leave out the ensemble's busier parts: its objects, drivers and ear
+candy, and stutter only when the twist says wild):
+
+- **kosmische**: Berlin, 1974, 112-124 BPM. One sequence of 16ths (the song's own) turning on the chord's notes in the
+  bass, a Moog-style voice through a resonant filter that opens and closes over minutes, with a dotted echo; the
+  chords held on the string machine or the choir, the arpeggio a high sequence, the tune on a synth lead, a flute or the
+  theremin; in some songs a soft kick on the beat. Chords held for bars.
+- **dub techno**: echoes in fog, 116-122 BPM. A minor chord stabbed off the beat into a tape delay, each echo darker
+  and further to one side, its filter breathing over 16-32 bars; a soft four on the floor, offbeat hats, a rimshot
+  echoing every other bar, a deep sub, hiss. No tune.
+- **pulse**: Steve Reich's minimalism, 100-112 BPM. A 12-step marimba figure against the bar's eight 8ths (it lines up
+  every three bars), a second marimba a step further behind every 8 bars (phasing), the piano pulsing the chord in 8ths,
+  swelling and ebbing, low octaves, the choir holding the harmony, a clap on the figure in the lifts. No kit, no tune.
+- **balearic**: sunset terrace, 98-108 BPM. The nylon guitar plays the chords (picked or strummed), a flute or the
+  guitar the tune, a fretless bass sliding, strings; a soft Latin kit: kick on one and three, a shaker in 16ths, the son
+  clave on the rim, congas. Sevenths, and now and then the Andalusian cadence.
+- **future garage**: night bus, rain, 132-140 BPM (the band at half, as in drum & bass). A shuffled two-step, swung 16th
+  hats, a big soft snare; the singer chopped into slivers on the chord's notes off the beat; a sub or a slow reese; rain
+  always, and crackle. Rainy minor ninths.
+
 Any other preset goes back to plain duskfm; the dials still move within a flavour.
 
 ## No two songs alike
@@ -225,13 +255,16 @@ downbeat. Press it again during the build for a bar more.
 The page's colours follow the style: warm browns and amber at lo-fi, the dusk purple at chillwave, deep night with
 hot pink and cyan at synthwave, and a palette of its own for each preset's flavour (8-bit primaries for chiptune,
 pastels for vaporwave, a sunset over navy for city pop, black and red for darkwave, acid green and purple for
-dubstep, cyan and blue for drum & bass, phosphor green and violet for otherwave). Each has its scene too: a
+dubstep, cyan and blue for drum & bass, phosphor green and violet for otherwave, amber and blue in deep space for kosmische, grey fog for dub techno, wood
+and paper for pulse, coral and gold for balearic, sodium orange in the rain for future garage). Each has its scene too: a
 record spinning at 33 1/3 beside the bars, a sun sinking into waves, the outrun sun over a neon grid, pixel bars
 under pixel stars, a checkerboard floor under a turning wireframe pyramid, a skyline under a red sun with lightning
 on the hard hits, an oscilloscope showing the wobble itself, Tokyo bay at sunset (a striped sun, the skyline's
 windows lit by the music, the sun rippling on the water, a car crossing the bridge) and a tunnel of rings rushing at
 you (each ring lit by its band of the spectrum), and for otherwave the overtone ladder: twelve strings, each standing
-in its own harmonic, nodes marked, lit by its part of the spectrum. Move the dial and the colours and scenes glide into
+in its own harmonic, nodes marked, lit by its part of the spectrum; a sequencer's wheel of sixteen steps among drifting stars (kosmische), echoes
+spreading through fog (dub techno), two rings of twelve, one slipping behind the other (pulse), a low sun over the sea
+(balearic), and rain falling past the city's blurred lights (future garage). Move the dial and the colours and scenes glide into
 each other; the scenes swell with the kick and move at the song's tempo (held still if you've asked your device for
 reduced motion).
 

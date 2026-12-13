@@ -42,7 +42,7 @@ def level(pcm: bytes) -> float:
 html = page()
 check(f"the player page is one self-contained file ({len(html) // 1024} KB): the engine and the page inside, nothing "
       "fetched from anywhere", '<script id="dusk-engine"' in html and "class Composer" in html and "<!--" not in html.split("<body>")[1]
-      and "src=" not in html and "http://" not in html.replace("http://www.w3.org", "") and len(html) < 400_000)
+      and "src=" not in html and "http://" not in html.replace("http://www.w3.org", "") and len(html) < 460_000)
 presets, moods = info()["presets"], info()["moods"]
 check("the presets and seasons come from the engine's own dials.js", presets["nightdrive"] == [1.0, 0.85] and moods == ["spring", "summer", "fall", "winter"])
 check("lengths: 90m, 2h, 1h30m, 45s, 30", [duration(x) for x in ("90m", "2h", "1h30m", "45s", "30")] == [5400, 7200, 5400, 45, 1800])
@@ -119,8 +119,8 @@ check("volume and fades in plain Python", array.array("h", half).tolist() == [50
       and glide[0] == 1000 and glide[-1] < 300 and list(glide) == sorted(glide, reverse=True))
 
 r = subprocess.run([sys.executable, "-m", "duskfm", "--help"], capture_output=True, text=True, cwd=ROOT)
-check("duskfm --help names the presets (all thirteen: city pop, drum & bass and otherwave too), the keys (p steps through them) and the page",
-      all(k in r.stdout for k in presets) and len(presets) == 13 and "p next preset" in r.stdout and "keys:" in r.stdout
+check("duskfm --help names the presets (all eighteen: the smooth five too), the keys (p steps through them) and the page",
+      all(k in r.stdout for k in presets) and len(presets) == 18 and "p next preset" in r.stdout and "keys:" in r.stdout
       and "--page" in r.stdout, r.stderr[-300:])
 pg = os.path.join(tempfile.mkdtemp(), "p.html")
 r = subprocess.run([sys.executable, "-m", "duskfm", "--page", pg], capture_output=True, text=True, cwd=ROOT)
@@ -162,11 +162,11 @@ if os.environ.get("DUSKFM_SKIP_ENGINE"):
     print("FAILED" if failed else "ALL PASSED (engine checks skipped)")
     sys.exit(1 if failed else 0)
 from duskfm.cli import parse, code_of  # noqa: E402
-a = parse(["--seed", "5ff809c2-0073805930", "--energy", "0.9"])
+a = parse(["--seed", "5ff809c2-00738059301a", "--energy", "0.9"])
 st = Station(seed=7, style=0.5, energy=0.6, sheen=0.2, breath=0.0, mood="winter")
 check("a station code: --seed takes one (its seed and dials, a dial you give winning), and quitting shows one the page reads alike",
-      (a.seed, a.style, a.energy, a.sheen, a.breath, a.mood) == (1610090946, 0.0, 0.9, 0.5, 0.35, "fall")
-      and code_of(st) == "00000007-8099330040", (vars(a), code_of(st)))
+      (a.seed, a.style, a.energy, a.sheen, a.breath, a.mood, a.twist) == (1610090946, 0.0, 0.9, 0.5, 0.35, "fall", 0.1)
+      and code_of(st) == "00000007-809933004080", (vars(a), code_of(st)))
 st.close()
 print("-- the engine (node tests/test_engine.js)", flush=True)
 r = subprocess.run([find_node(), os.path.join(HERE, "test_engine.js")], cwd=ROOT)

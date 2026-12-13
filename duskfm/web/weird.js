@@ -846,7 +846,41 @@
     return [L, R];
   }
 
-  const LEVEL = { throat: 0.5, xeno: 0.42, breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
+  /* ---- the smooth ones: kosmische, dub techno, pulse, balearic ----
+     The Berlin sequencer: two saws a hair apart and a square an octave down, through a resonant low-pass (two state-
+     variable passes: 24 dB) whose cutoff the composer sweeps over minutes (cut 0..1), each note's envelope opening it a
+     little more (env). A Moog modular played by a sequencer, the 70s German space music's engine. */
+  function seq(f, dur, cut, env, pan) {
+    const n = Math.trunc((dur + 0.12) * SR), hold = Math.trunc(dur * SR), L = F(n), R = F(n), a = svf(), b = svf();
+    let p1 = 0, p2 = 0, p3 = 0;
+    const base = 140 * Math.pow(2, 6.2 * cut), dts = [f / SR, (f * 1.004) / SR, (f * 0.5) / SR];
+    for (let i = 0; i < n; i++) {
+      p1 += dts[0]; if (p1 >= 1) p1 -= 1; p2 += dts[1]; if (p2 >= 1) p2 -= 1; p3 += dts[2]; if (p3 >= 1) p3 -= 1;
+      const x = (2 * p1 - 1) * 0.45 + (2 * p2 - 1) * 0.45 + (p3 < 0.5 ? 0.3 : -0.3);
+      const fe = Math.exp(-i / (0.09 * SR)), fc = Math.min(9000, base * (1 + env * 5 * fe));
+      const [l1] = a(x, fc, 0.55), [l2] = b(l1, fc, 0.7);
+      const y = l2 * envAR(i, n, hold, 0.003, 0.06);
+      L[i] = y * (1 - 0.6 * pan); R[i] = y * (1 + 0.6 * pan);
+    }
+    return [L, R];
+  }
+  /* Dub techno's chord: detuned saws for each note, through a low-pass closing fast (a stab), the chord's colour set
+     by cut (Hz); the echoes are more stabs, each darker (the composer's tape delay, played as notes). */
+  function dubChord(chord, dur, cut, pan, seed) {
+    const r = new D.Noise(seed), n = Math.trunc((dur + 0.25) * SR), L = F(n), R = F(n), fl = svf(), fr = svf();
+    const osc = chord.flatMap((m) => [hz(m) * 0.997, hz(m) * 1.003]).map((f) => [f / SR, r.random()]);
+    for (let i = 0; i < n; i++) {
+      let xl = 0, xr = 0;
+      osc.forEach((o, j) => { o[1] += o[0]; if (o[1] >= 1) o[1] -= 1; const v = 2 * o[1] - 1; if (j % 2) xr += v; else xl += v; });
+      const fe = Math.exp(-i / (0.05 * SR)), fc = cut * (0.45 + 1.6 * fe);
+      const e = Math.min(1, i / (0.002 * SR)) * Math.exp(-i / (0.16 * SR));
+      const [yl] = fl(xl, fc, 0.6), [yr] = fr(xr, fc, 0.6);
+      L[i] = yl * e * (1 - 0.5 * pan); R[i] = yr * e * (1 + 0.5 * pan);
+    }
+    return [L, R];
+  }
+
+  const LEVEL = { seq: 0.36, seqhi: 0.2, dubchord: 0.2, marimba: 0.3, conga: 0.3, throat: 0.5, xeno: 0.42, breathorgan: 0.16, mandelbrot: 0.13, rule110: 0.12, sierpinski: 0.12, life: 0.09, collatz: 0.075, farey: 0.11, bifurcation: 0.1, whisper: 0.12,
     harp: 0.16, bell: 0.16, glass: 0.11, reed: 0.2, bubble: 0.1, crumple: 0.2, bounce: 0.22, heart: 0.3, clockwork: 0.1, breathseq: 0.16, doppler: 0.16,
     besselkeys: 0.14, chebyshev: 0.1, euclidpluck: 0.2, phaselead: 0.18, lissajous: 0.17, theremin: 0.16, folder: 0.5, computer: 0.12,
     chirptom: 0.32, shepard: 0.12, vocobreath: 0.17, breathchoir: 0.13, vocoded: 0.2,
@@ -917,6 +951,10 @@
     else if (kind === "ice") out = ice(opt.h || 12, seed, opt.beat || 0.5);
     else if (kind === "fireflies") out = fireflies(chord, opt.beat || 0.5, opt.sync ?? 0.5, seed);
     else if (kind === "titan") out = titan(opt.beat || 0.5, seed, opt.rate || 6);
+    else if (kind === "seq" || kind === "seqhi") out = seq(hz(note), dur, opt.cut ?? 0.5, opt.env ?? 0.5, opt.pan ?? 0);
+    else if (kind === "dubchord") out = dubChord(chord, dur, opt.cut ?? 1500, opt.pan ?? 0, seed);
+    else if (kind === "marimba") out = xeno("bar", hz(note), seed, 1, opt.pan ?? 0);      // the tuned bar: a marimba
+    else if (kind === "conga") out = xeno("drum", hz(note), seed, 1, opt.pan ?? 0);       // the membrane, tuned and plain: a conga
     else if (kind === "throat") out = throat(hz(note), dur, opt.beat || 0.5, opt.path || [[0, 8]], seed);
     else if (kind === "xeno") out = xeno(opt.kind || "drum", hz(note), seed, opt.mat ?? 1, opt.pan ?? 0);
     else return [F(1), F(1)];

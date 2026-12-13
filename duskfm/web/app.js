@@ -19,7 +19,7 @@
     mood: hash.get("mood") ?? saved.mood ?? null, drift: (hash.get("drift") ?? saved.drift) === true || hash.get("drift") === "1",
     // (a sheen saved before it had a default isn't a choice: only a dial someone moved is kept)
     sheen: num(hash.get("sheen") ?? (saved.sheenSet ? saved.sheen : null), DUSK.DIALS.default_sheen),
-    breath: num(hash.get("breath") ?? saved.breath, DUSK.DIALS.default_breath), rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
+    breath: num(hash.get("breath") ?? saved.breath, DUSK.DIALS.default_breath), twist: num(hash.get("twist") ?? saved.twist, DUSK.DIALS.default_twist), rain: num(saved.rain, 0), boost: num(saved.boost, 0), volume: num(saved.volume, 0.8),
     seed: hash.has("seed") ? Number(hash.get("seed")) : null,
     flavour: hash.get("flavour") ?? saved.flavour ?? null,              // chiptune, vaporwave, darkwave: set by their presets
   };
@@ -27,7 +27,7 @@
   if (tuned) { Object.assign(S, tuned); S.sheenSet = true; }
   if (!MOODS.includes(S.mood)) S.mood = null;
   if (!Object.values(FLAVOURS).includes(S.flavour)) S.flavour = null;
-  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, flavour: S.flavour, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
+  const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, twist: S.twist, flavour: S.flavour, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
   let ctx = null, gain = null, analyser = null, scope = null, worker = null, started = false, playing = false;
   let nextTime = 0, pending = false, gen = 0, ready = [], holding = false, restUntil = 0, tuneMsg = 0, dropouts = 0;
@@ -81,7 +81,7 @@
     return w;
   }
 
-  function settings() { return { style: S.style, energy: S.energy, sheen: S.sheen, breath: S.breath, flavour: S.flavour, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost }; }
+  function settings() { return { style: S.style, energy: S.energy, sheen: S.sheen, breath: S.breath, twist: S.twist, flavour: S.flavour, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost }; }
 
   function setupAudio() {
     ctx = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: "playback" });
@@ -283,12 +283,14 @@
     $("sheenname").textContent = S.sheen < 0.05 ? "dusty" : S.sheen < 0.7 ? "a little sheen" : "polished";
     $("breath").value = S.breath;
     $("breathname").textContent = S.breath < 0.03 ? "none" : S.breath < 0.45 ? "breathy" : S.breath < 0.8 ? "breaths and sighs" : "expressive";
+    $("twist").value = S.twist;
+    $("twistname").textContent = S.twist < 0.15 ? "flow" : S.twist < 0.4 ? "steady" : S.twist <= 0.6 ? "as written" : S.twist < 0.85 ? "lively" : "wild";
     $("volume").value = S.volume; $("volv").textContent = Math.round(S.volume * 100) + "%";
     $("rain").value = S.rain; $("rainv").textContent = S.rain ? Math.round(S.rain * 100) + "%" : "off";
     $("boost").value = S.boost; $("boostv").textContent = S.boost ? "+" + S.boost + " dB" : "off";
     const fl = S.flavour && Object.keys(FLAVOURS).find((k) => FLAVOURS[k] === S.flavour);
     $("tunevals").textContent = [fl ? PRESET_NAMES[fl] : styleName(S.style, S.energy), (S.energy < 0.12 ? "no drums" : $("energyname").textContent + " energy"), $("sheenname").textContent,
-      S.breath >= 0.03 ? $("breathname").textContent : "", S.rain ? "rain " + $("rainv").textContent : "", S.boost ? "boost " + $("boostv").textContent : ""]
+      S.breath >= 0.03 ? $("breathname").textContent : "", Math.abs(S.twist - 0.5) > 0.1 ? $("twistname").textContent : "", S.rain ? "rain " + $("rainv").textContent : "", S.boost ? "boost " + $("boostv").textContent : ""]
       .filter(Boolean).join(" · ");
     for (const b of $("presets").children) {
       const [s, e] = PRESETS[b.dataset.p];
@@ -341,7 +343,8 @@
   }
   const TAGLINES = { lofi: "dusty beats", chillhop: "head-nod", chillwave: "hazy dusk", synthwave: "neon night", nightdrive: "open highway",
     ambient: "drift away", chiptune: "8-bit", vaporwave: "the mall at 3am", darkwave: "cold and driving", dubstep: "the drop",
-    citypop: "Tokyo, 1983", dnb: "rolling at 174", otherwave: "from elsewhere" };
+    citypop: "Tokyo, 1983", dnb: "rolling at 174", otherwave: "from elsewhere", kosmische: "Berlin, 1974", dubtechno: "echoes in fog",
+    pulse: "patterns phasing", balearic: "sunset terrace", futuregarage: "night bus, rain" };
 
   function build() {
     themeLoop();
@@ -375,6 +378,7 @@
     $("energy").oninput = (e) => setEnergy(Number(e.target.value));
     $("sheen").oninput = (e) => setSheen(Number(e.target.value));
     $("breath").oninput = (e) => { S.breath = Number(e.target.value); send({ breath: S.breath }); dials(); };
+    $("twist").oninput = (e) => { S.twist = Number(e.target.value); send({ twist: S.twist }); dials(); };
     $("volume").oninput = (e) => setVolume(Number(e.target.value));
     $("rain").oninput = (e) => { S.rain = Number(e.target.value); send({ rain: S.rain }); dials(); };
     $("boost").oninput = (e) => { S.boost = Number(e.target.value); send({ boost: S.boost }); dials(); };
@@ -415,6 +419,7 @@
       else if (k === "ArrowDown") { e.preventDefault(); setEnergy(S.energy - 0.1); }
       else if (k === "n") next();
       else if (k === ".") setSheen(S.sheen + 0.1);
+      else if (k === "t" || k === "T") { S.twist = Math.min(1, Math.max(0, Math.round((S.twist + (k === "t" ? 0.1 : -0.1)) * 100) / 100)); send({ twist: S.twist }); dials(); }
       else if (k === ",") setSheen(S.sheen - 0.1);
       else if (k === "d") $("drift").click();
       else if (k === "m") mood([null, ...MOODS][([null, ...MOODS].indexOf(S.mood) + 1) % 5]);
@@ -441,9 +446,14 @@
     dub:   { bg: "#060906", bg2: "#0e150e", card: "#111a11", line: "#25401f", text: "#ecffe6", dim: "#a0c296", glow: "#a8ff1a", glow2: "#c04dff", cool: "#00ffc8", sky: "#14301a" },
     dnb:   { bg: "#050d14", bg2: "#0a1824", card: "#0d1f2e", line: "#1d4a5e", text: "#e6f8ff", dim: "#8fb8c8", glow: "#2ee6d6", glow2: "#4d8bff", cool: "#9b7bff", sky: "#0b2a3a" },
     otherwave: { bg: "#03100e", bg2: "#071c19", card: "#0a2420", line: "#1b4a42", text: "#e6fff6", dim: "#8fc4b6", glow: "#6dffb8", glow2: "#b27dff", cool: "#3fd8ff", sky: "#0a2a2a" },
+    kosmo: { bg: "#05070f", bg2: "#0b1020", card: "#0e1428", line: "#253056", text: "#eef2ff", dim: "#9aa6cc", glow: "#ffb347", glow2: "#5ad1ff", cool: "#9c7bff", sky: "#101a3a" },
+    dubt:  { bg: "#0a0c0e", bg2: "#12161a", card: "#161b20", line: "#2c353e", text: "#e8eef2", dim: "#9aa7b2", glow: "#7fb2d9", glow2: "#c8d6e0", cool: "#4f7d9c", sky: "#1a222a" },
+    pulse: { bg: "#14110c", bg2: "#1e1a12", card: "#241f16", line: "#4a4030", text: "#fbf5e8", dim: "#c4b79a", glow: "#f2c46d", glow2: "#e07a4f", cool: "#8fbf9f", sky: "#2e2618" },
+    bale:  { bg: "#1a0f14", bg2: "#26151c", card: "#2c1820", line: "#553040", text: "#fff1e8", dim: "#d9b3a6", glow: "#ff9a5c", glow2: "#ffd27a", cool: "#3fb8b0", sky: "#5a2a3a" },
+    garage: { bg: "#07080d", bg2: "#0d0f18", card: "#11131f", line: "#262a40", text: "#e9ecf5", dim: "#98a0b8", glow: "#ffb35c", glow2: "#8a9bff", cool: "#5ad1c0", sky: "#141a2e" },
     city:  { bg: "#10122a", bg2: "#1a1c3e", card: "#1f2148", line: "#3e3f7a", text: "#fff4ec", dim: "#c9b8d6", glow: "#ff7e67", glow2: "#ffc94d", cool: "#4fd6c8", sky: "#3b2a66" },
   };
-  const FL_PAL = { chip: "chip", vapor: "vapor", dark: "dark", dub: "dub", dnb: "dnb", city: "city", otherwave: "otherwave" };
+  const FL_PAL = { chip: "chip", vapor: "vapor", dark: "dark", dub: "dub", dnb: "dnb", city: "city", otherwave: "otherwave", kosmo: "kosmo", dubt: "dubt", pulse: "pulse", bale: "bale", garage: "garage" };
   const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
   const hex = (c) => "#" + c.map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, "0")).join("");
   const KEYS = Object.keys(PAL.lofi), palRGB = {};
@@ -452,7 +462,7 @@
   function sceneWeights() {
     const st = Math.min(1, Math.max(0, S.style)), w = { lofi: Math.max(0, 1 - st / 0.5), chill: 1 - Math.abs(st - 0.5) / 0.5, synth: Math.max(0, (st - 0.5) / 0.5) };
     const fl = FL_PAL[S.flavour];
-    for (const k of ["chip", "vapor", "dark", "dub", "dnb", "city", "otherwave"]) w[k] = 0;
+    for (const k of ["chip", "vapor", "dark", "dub", "dnb", "city", "otherwave", "kosmo", "dubt", "pulse", "bale", "garage"]) w[k] = 0;
     if (fl) { for (const k of Object.keys(w)) w[k] = 0; w[fl] = 1; }
     return w;
   }
@@ -485,13 +495,16 @@
      Darkwave: a skyline under a red sun, lightning on the hard hits. Dubstep: an oscilloscope, the wobble itself.
      Drum & bass: a tunnel of rings rushing at you. City pop: Tokyo bay at sunset, the skyline lit by the music.
      Otherwave: the overtone ladder, twelve strings each standing in its own harmonic (the throat singer's), lit by the music.
+     Kosmische: a sequencer's wheel of sixteen steps among drifting stars. Dub techno: echoes spreading through fog.
+     Pulse: two rings of twelve, one slowly slipping behind the other. Balearic: a low sun over the sea. Future garage:
+     rain falling past the city's lights, blurred.
      The canvas is the page's whole background, and the page takes the leading scene's skin. Reduced motion: things hold still. */
   function draw() {
     const cv = $("viz"), g = cv.getContext("2d"), win = document.querySelector(".window");
     const bins = new Uint8Array(analyser.frequencyBinCount), wave = new Float32Array(scope.fftSize);
     let scopeGain = 4;
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const shown = { lofi: 0, chill: 0, synth: 0, chip: 0, vapor: 0, dark: 0, dub: 0, dnb: 0, city: 0, otherwave: 0 };
+    const shown = { lofi: 0, chill: 0, synth: 0, chip: 0, vapor: 0, dark: 0, dub: 0, dnb: 0, city: 0, otherwave: 0, kosmo: 0, dubt: 0, pulse: 0, bale: 0, garage: 0 };
     let fy = 0, fh = 200;                            // the clear window's middle and height on screen: each scene centres on it
     let scroll = 0, floor = 0, kickAvg = 0, pulse = 0, hit = 0, last = performance.now(), clock = 0, spin = 0;
     const css = (k) => (theme ? hex(theme[k]) : PAL.chill[k]);
@@ -637,6 +650,63 @@
           for (let j = 1; j < k; j++) g.fillRect(x0 + ((x1 - x0) * j) / k - 1, y - 1, 2, 2);
         }
         g.shadowBlur = 0;
+      },
+      kosmo(w, h, a) {                               // the sequencer's wheel: sixteen steps, the one playing lit, among stars
+        const cx = w / 2, cy = fy, r = Math.min(w * 0.32, fh * 0.42), step = Math.floor(floor * 8) % 16;
+        g.fillStyle = css("text");
+        stars.forEach(([sx, sy], k) => { const d = ((sy + clock * 0.02 * (1 + (k % 3))) % 1); g.globalAlpha = a * 0.5 * d; g.fillRect(((sx - 0.5) * (0.3 + d) + 0.5) * w, ((d - 0.5) * 1.4 + 0.5) * h, 1 + d, 1 + d); });
+        for (let k = 0; k < 16; k++) {
+          const ang = -Math.PI / 2 + (k / 16) * 2 * Math.PI, v = bins[Math.floor((k / 16) * bins.length * 0.3)] / 255, on = k === step;
+          g.globalAlpha = a * (on ? 1 : 0.25 + 0.6 * v); g.fillStyle = on ? css("glow") : k % 4 ? css("glow2") : css("cool");
+          g.shadowColor = g.fillStyle; g.shadowBlur = on ? 14 * a : 4 * v * a;
+          g.beginPath(); g.arc(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, (on ? 6 : 3) + 4 * v, 0, 2 * Math.PI); g.fill();
+        }
+        g.shadowBlur = 0; g.globalAlpha = a * 0.35; g.strokeStyle = css("glow"); g.lineWidth = 1 + 2 * pulse;
+        g.beginPath(); g.arc(cx, cy, r * (0.55 + 0.1 * kickAvg), 0, 2 * Math.PI); g.stroke();
+      },
+      dubt(w, h, a) {                                // echoes spreading through fog
+        const cx = w / 2, cy = fy, R = Math.min(w, fh * 1.6) * 0.55;
+        const fog = g.createRadialGradient(cx, cy, 0, cx, cy, R); fog.addColorStop(0, css("sky")); fog.addColorStop(1, "rgba(0,0,0,0)");
+        g.globalAlpha = a * 0.8; g.fillStyle = fog; g.fillRect(0, cy - R, w, 2 * R);
+        for (let k = 0; k < 7; k++) {
+          const ph = (scroll * 0.5 + k / 7) % 1, v = bins[Math.floor(((k + 2) / 12) * bins.length * 0.25)] / 255;
+          g.globalAlpha = a * (1 - ph) * (0.25 + 0.6 * v); g.strokeStyle = k % 2 ? css("glow2") : css("glow"); g.lineWidth = 1 + 2 * (1 - ph);
+          g.beginPath(); g.ellipse(cx, cy, R * ph, R * ph * 0.45, 0, 0, 2 * Math.PI); g.stroke();
+        }
+      },
+      pulse(w, h, a) {                               // two rings of twelve: the outer slipping behind the inner, step by step
+        const cx = w / 2, cy = fy, r = Math.min(w * 0.3, fh * 0.42), lag = (clock * 0.05) % 1;
+        for (const [rr, off, col] of [[r, 0, "glow"], [r * 0.72, lag * 2 * Math.PI / 12, "glow2"]]) for (let k = 0; k < 12; k++) {
+          const ang = -Math.PI / 2 + (k / 12) * 2 * Math.PI + off, v = bins[Math.floor(((k % 6) / 6) * bins.length * 0.3 + 2)] / 255, now = Math.floor(floor * 4 + k) % 12 === 0;
+          g.globalAlpha = a * (now ? 0.95 : 0.3 + 0.6 * v); g.fillStyle = css(col);
+          g.beginPath(); g.arc(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr, 3 + 5 * v + (now ? 3 : 0), 0, 2 * Math.PI); g.fill();
+        }
+      },
+      bale(w, h, a) {                                // a low sun over the sea, the swell lit by the music
+        const horizon = fy + fh * 0.2, cx = w / 2, r = Math.min(w * 0.28, fh * 0.5);
+        const sky = g.createLinearGradient(0, horizon - fh, 0, horizon); sky.addColorStop(0, "rgba(0,0,0,0)"); sky.addColorStop(1, css("sky"));
+        g.globalAlpha = a; g.fillStyle = sky; g.fillRect(0, horizon - fh, w, fh);
+        const sun = g.createLinearGradient(0, horizon - r, 0, horizon); sun.addColorStop(0, css("glow2")); sun.addColorStop(1, css("glow"));
+        g.fillStyle = sun; g.beginPath(); g.arc(cx, horizon, r, Math.PI, 0); g.fill();
+        g.globalAlpha = a * 0.92; g.fillStyle = css("bg"); g.fillRect(0, horizon, w, h - horizon);
+        for (let k = 0; k < 10; k++) {
+          const y = horizon + 4 + k * 6, v = bins[Math.floor((k / 10) * bins.length * 0.3)] / 255, half = r * (0.9 - k * 0.07) * (0.7 + 0.5 * v);
+          g.globalAlpha = a * (0.6 - k * 0.05); g.fillStyle = k % 2 ? css("glow2") : css("glow");
+          g.fillRect(cx - half + 6 * Math.sin(clock * 0.8 + k), y, 2 * half, 1.5);
+        }
+      },
+      garage(w, h, a) {                              // rain past the city's lights, out of focus
+        for (let k = 0; k < 14; k++) {
+          const x = ((Math.sin(k * 12.9898) * 43758.5453) % 1 + 1) % 1 * w, y = fy + (((Math.sin(k * 78.233) * 9631.7) % 1 + 1) % 1 - 0.5) * fh;
+          const v = bins[Math.floor((k / 14) * bins.length * 0.4)] / 255, rad = 10 + 26 * (((k * 7) % 5) / 4);
+          const b = g.createRadialGradient(x, y, 0, x, y, rad); b.addColorStop(0, k % 3 ? css("glow") : css("glow2")); b.addColorStop(1, "rgba(0,0,0,0)");
+          g.globalAlpha = a * (0.15 + 0.5 * v); g.fillStyle = b; g.fillRect(x - rad, y - rad, 2 * rad, 2 * rad);
+        }
+        g.strokeStyle = css("dim"); g.lineWidth = 1;
+        for (let k = 0; k < 60; k++) {
+          const x = ((k * 0.618) % 1) * w + 20 * Math.sin(k), y = (((k * 0.377) + clock * (0.35 + (k % 4) * 0.08)) % 1) * h;
+          g.globalAlpha = a * 0.25; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 2, y + 12); g.stroke();
+        }
       },
       city(w, h, a) {                                // Tokyo bay at sunset: the striped sun, the skyline lit by the music, the water
         const horizon = fy + fh * 0.25, cx = w / 2, r = Math.min(w * 0.3, fh * 0.6);

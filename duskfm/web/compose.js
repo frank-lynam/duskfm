@@ -66,6 +66,38 @@
       ["major", [[0, "sus2"], [7, "sus2"], [5, "sus2"], [0, "sus4"]]],     // quartal drift, no third to pull anywhere
       ["major", [[0, "maj9"], [4, "m7"], [5, "maj9"], [7, "sus4"]]],       // I iii IV V: the mediant that sounds like light
     ],
+    kosmo: [                                                                   // kosmische: a chord held for bars, the sequence turning under it
+      ["minor", [[0, "m7"], [0, "m7"], [10, "add9"], [8, "maj7"]]],
+      ["minor", [[0, "min"], [0, "sus2"], [5, "m7"], [5, "m7"]]],
+      ["minor", [[0, "m9"], [8, "maj7"], [0, "m9"], [3, "maj7"]]],
+      ["major", [[0, "maj7"], [0, "maj7"], [5, "maj9"], [5, "maj9"]]],
+      ["minor", [[0, "min"], [10, "maj"], [8, "maj"], [10, "maj"]]],
+    ],
+    dubt: [                                                                    // dub techno: one minor chord, or two, for a long time
+      ["minor", [[0, "m9"], [0, "m9"], [0, "m9"], [0, "m9"]]],
+      ["minor", [[0, "m7"], [0, "m7"], [5, "m9"], [5, "m9"]]],
+      ["minor", [[0, "m9"], [3, "maj7"], [0, "m9"], [10, "add9"]]],
+      ["minor", [[0, "m11"], [0, "m11"], [8, "maj7"], [8, "maj7"]]],
+    ],
+    pulse: [                                                                   // pulse music: a slow cycle of open chords, each held while the patterns turn
+      ["major", [[0, "add9"], [0, "add9"], [9, "m7"], [9, "m7"]]],
+      ["major", [[5, "maj9"], [5, "maj9"], [7, "sus4"], [7, "sus2"]]],
+      ["minor", [[0, "m9"], [0, "m9"], [8, "maj7"], [10, "add9"]]],
+      ["major", [[0, "sus2"], [2, "m7"], [4, "m7"], [5, "maj7"]]],
+    ],
+    bale: [                                                                    // balearic: sunset sevenths, and a Spanish turn
+      ["major", [[0, "maj7"], [5, "maj7"], [0, "maj7"], [5, "maj7"]]],
+      ["major", [[2, "m7"], [7, "9"], [0, "maj7"], [9, "m7"]]],
+      ["minor", [[0, "min"], [10, "maj"], [8, "maj7"], [7, "7"]]],             // the Andalusian cadence: i bVII bVI V
+      ["minor", [[0, "m9"], [5, "m7"], [0, "m9"], [5, "m7"]]],
+      ["major", [[5, "maj9"], [4, "m7"], [2, "m7"], [0, "maj7"]]],
+    ],
+    garage: [                                                                  // future garage: rainy minor ninths
+      ["minor", [[0, "m9"], [8, "maj7"], [5, "m9"], [7, "m7"]]],
+      ["minor", [[0, "m11"], [5, "m9"], [0, "m11"], [10, "add9"]]],
+      ["minor", [[0, "m9"], [3, "maj7"], [8, "maj7"], [7, "sus4"]]],
+      ["minor", [[5, "m9"], [8, "maj7"], [0, "m9"], [0, "m9"]]],
+    ],
     chip: [                                                                // the console's songs: bright, plain triads
       ["major", [[0, "maj"], [7, "maj"], [9, "min"], [5, "maj"]]],         // I V vi IV
       ["major", [[9, "min"], [5, "maj"], [0, "maj"], [7, "maj"]]],         // vi IV I V
@@ -85,8 +117,23 @@
     dnb: { tempo: 1, family: "lofi", fixed: [86, 88], shows: 2 },
     city: { tempo: 1, family: "city", fixed: [104, 118] },   // city pop: the disco-funk pocket
     otherwave: { tempo: 1, family: "otherwave", fixed: [88, 100] },  // otherwave: no kit and no bass guitar; see otherwave()
+    // the smooth ones, to forget the world by (see their methods)
+    kosmo: { tempo: 1, family: "kosmo", fixed: [112, 124] },
+    dubt: { tempo: 1, family: "dubt", fixed: [116, 122] },
+    pulse: { tempo: 1, family: "pulse", fixed: [100, 112] },
+    bale: { tempo: 1, family: "bale", fixed: [98, 108] },
+    garage: { tempo: 1, family: "garage", fixed: [66, 70], shows: 2 },    // 132-140 in the feet; the band at half
   };
-  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep", dnb: "drum & bass", city: "city pop", otherwave: "otherwave" };
+  const KIT = new Set(["kick", "snare", "rim", "hat", "shaker"]);
+  const COUNTERS = new Set(["harp", "bell", "reed", "phaselead", "lissajous", "theremin"]);   // the ensemble's lines (dub techno and pulse leave them out)
+  // the ensemble's busier parts (its objects, drivers, ear candy, risers): the smooth flavours leave them out
+  const BUSY = new Set(["heart", "crumple", "bubble", "clockwork", "breathseq", "computer", "bounce", "doppler", "chirptom", "atp", "pulsar", "ice", "shepard", "merger", "euclidpluck", "vocobreath"]);
+  // what the busy parts are called in the now-playing line (the line-up's names), so a smooth flavour doesn't list them
+  const BUSY_NAMES = new Set(["objects", "Euclid arp", "the computer thinking", "clockwork", "breath sequencer", "ATP synthase", "a pulsar",
+    "the machine breathing", "black holes merging", "wavefolder bass"]);
+  const SMOOTH = { kosmo: "kosmische", dubt: "dubtechno", pulse: "pulse", bale: "balearic", garage: "garage" };
+  const FLAVOUR_NAMES = { chip: "chiptune", vapor: "vaporwave", dark: "darkwave", dub: "dubstep", dnb: "drum & bass", city: "city pop", otherwave: "otherwave",
+    kosmo: "kosmische", dubt: "dub techno", pulse: "pulse", bale: "balearic", garage: "future garage" };
 
   // How a keyboard player voices each chord: rootless where there's a 7th (the bass has the root)
   const VOICING = {
@@ -167,7 +214,8 @@
     fretless: "fretless bass", pickbass: "pick bass", folder: "wavefolder bass", chiplead: "pulse lead", chiparp: "chip arpeggio",
     chitri: "triangle bass", chipwave: "wave channel", chiwbass: "wave bass", chipbell: "pulse plucks", chipsweep: "sweeps", chiptom: "triangle toms", wobble: "wobble", growl: "growl", reese: "reese", slapbass: "slap bass", brass: "brass section", dubsub: "sub bass", strings: "strings", choir: "choir", talker: "talker", screech: "screech", laser: "lasers",
     felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", voice: "singer", pad: "pads",
-    throat: "overtone throat bass", xeno: "xeno percussion", theremin: "theremin", lissajous: "Lissajous lead", phaselead: "phase-distortion lead", chebyshev: "Chebyshev chords", bell: "golden bell", harp: "Julia harp" };
+    throat: "overtone throat bass", xeno: "xeno percussion", theremin: "theremin", lissajous: "Lissajous lead", phaselead: "phase-distortion lead", chebyshev: "Chebyshev chords", bell: "golden bell", harp: "Julia harp",
+    seq: "Berlin sequencer", seqhi: "high sequence", dubchord: "dub chords", marimba: "marimbas", conga: "congas" };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
 
   // Moods lay over whatever the dials say
@@ -270,12 +318,13 @@
   D.synthness = synthness;
 
   class Composer {
-    constructor({ seed = null, flavour = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, band = 1.0 } = {}) {
+    constructor({ seed = null, flavour = null, style = 0.0, energy = 0.45, drift = false, mood = null, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, band = 1.0, twist = D.DIALS.default_twist ?? 0.5 } = {}) {
       this.seed = seed !== null && seed !== undefined ? seed : D.freshSeed();
       this.r = new D.Noise(this.seed);
       this.style = style; this.energy = energy; this.drift = drift;
       this.mood = mood || null;
       this.breath = breath;                   // 0 none .. 1 expressive: breaths, gasps and moans around the tune
+      this.twist = twist;                     // 0 flow (nothing to notice: long, steady, no drops) .. 0.5 as it always was .. 1 wild (builds, drops, key changes, stutters)
       this.grng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // their own randomness: moving the dial mid-song doesn't reshuffle the song
       this.flavour = FLAVOURS[flavour] ? flavour : null;   // chip, vapor, dark (or none): see FLAVOURS
       this.band = band;                       // the whole ensemble (weird.js) always plays along: 1 (0, only for tests: without it)
@@ -304,6 +353,10 @@
       this.air = {};
     }
 
+    // the twist dial, as two amounts: how far toward flow (0 at the middle, 1 at the left) and toward wild (1 at the right)
+    get flowness() { return Math.max(0, 1 - 2 * (this.twist ?? 0.5)); }
+    get wildness() { return Math.max(0, 2 * (this.twist ?? 0.5) - 1); }
+
     get moodset() { return this.mood && has(MOODS, this.mood) ? MOODS[this.mood] : NO_MOOD; }
 
     pickTempo() {
@@ -324,7 +377,12 @@
       const r = this.r, st = this.style, e = this.energy, m = this.moodset;
       const eArr = e > 0.12 ? Math.min(1.0, Math.max(0.0, e + m.lean)) : e;
       if (this.pendingTonic !== null) { this.tonic = this.pendingTonic; this.pendingTonic = null; }
-      if (this.song !== null) this.tempoTarget = this.pickTempo();
+      const flow = this.flowness, wild = this.wildness;
+      if (this.song !== null) {
+        let next = this.pickTempo();
+        if (wild > 0 && !(FLAVOURS[this.flavour] || {}).fixed) next = round1(next * (1 + wild * r.choice([-0.12, -0.06, 0, 0.06, 0.12])));   // wild: the set lurches
+        this.tempoTarget = round1(next + (this.tempo - next) * flow);    // flow: one tempo, song after song
+      }
       const w = familyWeights(st);
       const fl = FLAVOURS[this.flavour];
       let family = r.choices(Object.keys(w), Object.values(w));
@@ -356,7 +414,8 @@
       const comps = fits(COMPS);
       if (leadA === "guitar" || leadB === "guitar") { delete comps.pick; delete comps.strum; }
       if (leadA === "organ" || leadB === "organ") delete comps.organ;
-      const comp = Object.keys(comps).length ? pick(comps) : st > 0.5 ? "poly" : "felt";
+      let comp = Object.keys(comps).length ? pick(comps) : st > 0.5 ? "poly" : "felt";
+      if (this.flavour === "bale") comp = r.choice(["pick", "pick", "strum"]);   // balearic: the nylon guitar plays the chords
       let rhythm;
       if (comp === "poly") rhythm = eArr > 0.5 ? r.choice(["whole", "332", "off", "stab", "and3"]) : r.choice(["whole", "whole", "and3"]);
       else rhythm = eArr >= 0.35 ? r.choice(["whole", "and3", "and2", "push", "push"]) : "whole";
@@ -368,7 +427,7 @@
         style: r.choice(["pump", "pump", "octave", "sync", "long", "gallop"]) };
       const low = leadA === "voice" || leadB === "voice" ? 2 : 0;   // her songs' tunes sit a little lower (she sings them an octave up)
       const phrases = this.makePhrases(tonic, mode, vamp ? [prog[0], prog[0], prog[1], prog[1]] : prog, low);
-      const song = { family, mode, prog, vamp, sheen: sh, style: st, energy: e, mood: this.mood, comp, rhythm, kit, bass,
+      const song = { family, mode, prog, vamp, sheen: sh, style: st, energy: e, mood: this.mood, twist: this.twist, comp, rhythm, kit, bass,
         leads: [leadA, leadB], phrases, plan: [], pick: r.choice(PICKS) };
 
       /* A song's character: how full it is (density: which of the optional parts it has at all), and its shape (a
@@ -390,7 +449,7 @@
       song.bridge = others.length ? r.choice(others)[1] : prog.slice(2).concat(prog.slice(0, 2));
       const cph = this.makePhrases(tonic, mode, song.bridge, low);
       Object.assign(phrases, { C: cph.A, C2: cph.A2 });
-      const mixed = e >= 0.45;                        // a set, not separate songs: the beat carries through the handover
+      const mixed = e >= 0.45 - 0.25 * flow;          // a set, not separate songs: the beat carries through the handover (in flow, sooner)
       const into = mixed && this.songsDone > 0;
       const plan = [];
       if (e > 0.12) {
@@ -418,10 +477,12 @@
             sec("breakdown", 8, { tune: "B", ooh: 0.5, layer: 0.5 }), sec("groove", 8, { drums: true, tune: "C", bridge: true, arp: 0.4 }),
             sec("groove", 8, { drums: true, tune: "B", ooh: 0.4, arp: 0.5 }), sec("lift", 16, { drums: true, tune: "A", ooh: 0.5, arp: 0.8 })],
         };
-        const names = Object.keys(FORMS), weights = { classic: 3, verse: 2, bridge: 2, slowburn: 1.5 + (1 - e), dropfirst: 0.5 + e * 2, sketch: 1, jam: 1 };
+        const names = Object.keys(FORMS), weights = { classic: 3, verse: 2 * (1 + 2 * wild) * (1 - 0.8 * flow), bridge: 2, slowburn: (1.5 + (1 - e)) * (1 + 2 * flow),
+          dropfirst: (0.5 + e * 2) * (1 + 2 * wild) * (1 - 0.9 * flow), sketch: (1 + wild) * (1 - 0.7 * flow), jam: 1 + 2 * flow };
         let form = r.choices(names, names.map((k) => weights[k] * (k === this.lastForm ? 0.2 : 1)));
         song.form = form; this.lastForm = form;
         plan.push(...FORMS[form]());
+        if (wild > 0 && r.random() < wild) plan.push(sec("breakdown", 4, { tune: "B", ooh: 0.5 }), sec("lift", 8, { drums: true, tune: "A", ooh: 0.5, arp: 0.7 }));   // wild: one more drop
         plan.push(sec("outro", form === "slowburn" ? 8 : form === "sketch" ? 2 : 4, { hats: true, drums: mixed }));
       } else {                                        // ambient: drifting sections, of a few shapes and lengths
         const AMB = {
@@ -438,14 +499,27 @@
         song.form = form; this.lastForm = form;
         plan.push(sec("intro", r.choice([2, 4, 8]), { hats: true }), ...AMB[form](), sec("outro", r.choice([2, 4, 8]), { hats: true }));
       }
+      /* The twist dial's flow side: the lifts become grooves, most breakdowns keep the beat, sections run twice as long,
+         some lose their tune (a tune is what pulls you out of your work). Its wild side: a build before every lift, the
+         grooves cut to four bars, more key changes (and the next song further away). */
+      for (const x of plan) {
+        if (flow > 0) {
+          if (x.kind === "lift" && r.random() < flow) x.kind = "groove";
+          if (x.kind === "breakdown" && e > 0.12 && r.random() < flow * 0.8) { x.kind = "groove"; x.drums = true; x.layer = Math.min(x.layer, 0.7); }
+          if (x.kind !== "intro" && x.kind !== "outro" && r.random() < flow) x.bars = Math.min(32, x.bars * 2);
+          if (x.tune && x.kind !== "intro" && r.random() < 0.5 * flow) { x.tune = null; x.melody = false; }
+        }
+        if (wild > 0 && x.kind === "groove" && x.bars === 8 && r.random() < 0.5 * wild) x.bars = 4;
+      }
+      if (wild > 0) for (let j = plan.length - 1; j > 0; j--) if (plan[j].kind === "lift" && plan[j - 1].kind !== "build" && r.random() < wild) plan.splice(j, 0, sec("build", 2, { drums: true, hats: true }));
       // a third of the songs with a lift lift it a whole step (the key change), and stay up for the outro
       const liftAt = plan.map((x) => x.kind).lastIndexOf("lift");     // (the last lift: a song that drops first keeps its key till then)
       const top = Math.max(...Object.values(phrases).flat(2).map((x) => x[2]), 0);   // (every tune stays at or under C5, key change and all)
-      if (liftAt >= 0 && r.random() < 0.35 && top + 2 <= 72) for (const x of plan.slice(liftAt)) x.shift = 2;
+      if (liftAt >= 0 && r.random() < 0.35 * (1 - flow) + 0.4 * wild && top + 2 <= 72) for (const x of plan.slice(liftAt)) x.shift = 2;
       // the next song comes in a related key (a fourth or a fifth away, the same, or a step up), led into from the
       // outro's last chord (its dominant)
       const shift = plan[plan.length - 1].shift || 0;
-      plan[plan.length - 1].leadsTo = (this.tonic + shift + r.choice([5, 7, 5, 7, 0, 2])) % 12;
+      plan[plan.length - 1].leadsTo = (this.tonic + shift + r.choice(flow > 0.5 ? [0, 0, 5, 7] : wild > 0.5 ? [5, 7, 2, 3, 9, 10] : [5, 7, 5, 7, 0, 2])) % 12;
       song.plan = plan;
       this.songsDone += 1;
       return song;
@@ -512,6 +586,7 @@
       if (f === "dnb") return { evs: this.dnb(evs, s, i, beat), stutter };
       if (f === "city") return { evs: this.citypop(evs, s, i, beat), stutter };
       if (f === "otherwave") return { evs: this.otherwave(evs, s, i, beat), stutter };
+      if (SMOOTH[f]) return { evs: this[SMOOTH[f]](evs, s, i, beat), stutter: stutter && this.twist > 0.6 };   // (smooth: no stutters unless the dial says wild)
       return { evs, stutter };
     }
 
@@ -769,6 +844,242 @@
       return out;
     }
 
+    /* What the smooth flavours read from the composer's bar: the root (the bass's lowest note), the chord (the band's
+       and the pads' notes), and which events are the tune (the composer puts the tune at pan 0.12). */
+    barBits(evs, s) {
+      if (!this.slideFrom) this.slideFrom = {};
+      const CH = new Set(["felt", "poly", "organ", "guitar", "besselkeys", "chebyshev"]);
+      const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
+      const isTune = (e) => e.inst === s.leadInst && Math.abs(e.pan - 0.12) < 1e-9;
+      const chord = [...new Set(evs.filter((e) => (CH.has(e.inst) || e.inst === "pad") && !isTune(e)).map((e) => e.note))].sort((a, b) => a - b);
+      const root = bassNotes.length ? Math.min(...bassNotes) : chord.length ? chord[0] - 12 : 40;
+      const pcs = [...new Set([0, ...chord.map((n) => mod(n - root, 12))])].sort((a, b) => a - b);   // the chord's notes above its root
+      return { CH, root, chord: chord.length ? chord : [root + 24, root + 28, root + 31], pcs, isTune };
+    }
+    smoothPut(out, g) { return (t, inst, note, dur, vel, opt = {}) => { const x = ev(Math.max(0, t), inst, note, dur, vel, opt.pan ?? 0); x.opt = { seed: Math.trunc(g.random() * 1e6), ...opt }; out.push(x); }; }
+
+    /* Kosmische (the 70s German space music: Tangerine Dream's Berlin school). One sequence of 16ths, the song's own,
+       turning on the chord's notes in the bass register; its filter opens and closes over minutes (a slow cosine, a
+       cycle of 24-48 bars), lower in breakdowns, open in the lifts, opening through a build; a dotted echo of it in
+       the full sections. The chords held on the string machine (or the choir), the arpeggio on a high sequence, the
+       tune on a synth lead, a flute or the theremin; in some songs a soft kick on the beat, a heartbeat. No other kit. */
+    kosmische(evs, s, i, beat) {
+      const song = this.song;
+      if (!song.kosmo) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 2741 + 0xb0b)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
+        const PATS = [                               // [chord note, octave], 16 steps
+          [[0, 0], [0, 12], [2, 0], [0, 12], [1, 0], [0, 12], [2, 0], [3, 0], [0, 0], [0, 12], [2, 0], [0, 12], [1, 0], [0, 12], [3, 0], [2, 0]],
+          [[0, 0], [1, 0], [2, 0], [1, 0], [0, 12], [1, 0], [2, 0], [3, 0], [0, 0], [1, 0], [2, 0], [1, 0], [0, 12], [2, 0], [3, 0], [2, 12]],
+          [[0, 0], [0, 0], [2, 0], [0, 0], [0, 12], [0, 0], [2, 0], [1, 0], [0, 0], [0, 0], [2, 0], [0, 0], [3, 0], [0, 0], [2, 12], [1, 0]],
+          [[0, 0], [2, 0], [1, 0], [3, 0], [2, 0], [0, 12], [3, 0], [1, 0], [0, 0], [2, 0], [1, 0], [3, 0], [2, 0], [1, 12], [3, 0], [2, 12]],
+        ];
+        song.kosmo = { g, pat: pick(PATS), echo: pick([0.75, 0.75, 0.5]), kick: g.random() < 0.55, bars: 0, rate: pick([24, 32, 48]),
+          lead: pick(["lead", "lead", "panflute", "theremin"]), pads: pick(["strings", "strings", "choir"]) };
+      }
+      const P = song.kosmo, { CH, root, pcs, isTune } = this.barBits(evs, s), at = (b) => b * beat, out = [], put = this.smoothPut(out, P.g);
+      const full = s.kind === "groove" || s.kind === "lift";
+      for (const e of evs) {
+        if (e.inst === "bass" || e.inst === "folder" || KIT.has(e.inst) || BUSY.has(e.inst)) continue;
+        if (isTune(e)) {
+          const x = { ...e, inst: P.lead, vel: e.vel * 0.85 };
+          if (P.lead !== "lead") { x.opt = { ...(e.opt || {}), from: this.slideFrom.kosmo }; this.slideFrom.kosmo = e.note; }
+          out.push(x); continue;
+        }
+        if (CH.has(e.inst)) { if (e.t < beat * 0.5) out.push({ ...e, inst: P.pads, dur: 4 * beat * 0.98, vel: e.vel * 0.8 }); continue; }
+        if (e.inst === "arp") { out.push({ ...e, inst: "seqhi", opt: { cut: 0.75, env: 0.4, pan: e.pan } }); continue; }
+        if (e.inst === "pad") { out.push(P.pads === "strings" ? { ...e, inst: "choir", vel: e.vel * 0.8 } : e); continue; }
+        out.push(e);
+      }
+      let c = 0.16 + 0.5 * (0.5 - 0.5 * Math.cos((2 * Math.PI * P.bars) / P.rate));
+      if (s.kind === "intro") c *= 0.55 + 0.45 * (i + 1) / s.bars;
+      else if (s.kind === "breakdown") c *= 0.65;
+      else if (s.kind === "lift") c = Math.min(0.95, c + 0.2);
+      else if (s.kind === "build") c = Math.min(0.95, c + 0.35 * (i + 1) / s.bars);
+      const base = 36 + mod(root - 36, 12);
+      if (this.energy > 0.08 && !(s.kind === "intro" && i < 1)) {
+        P.pat.forEach(([k, oct], q) => {
+          const note = base + pcs[k % pcs.length] + oct, v = q % 4 === 0 ? 0.9 : 0.7;
+          put(at(q / 4), "seq", note, beat * 0.22, v, { cut: c, env: 0.5 });
+          if (full) put(at(q / 4 + P.echo), "seq", note, beat * 0.22, v * 0.3, { cut: c * 0.8, env: 0.3, pan: q % 2 ? 0.6 : -0.6 });
+        });
+      }
+      if (P.kick && full) for (let b = 0; b < 4; b++) out.push(ev(at(b), "kick", 36, 0.25, b ? 0.42 : 0.5, 0));
+      P.bars += 1;
+      return out;
+    }
+
+    /* Dub techno (Basic Channel's Berlin, the 90s): a minor chord stabbed off the beat and thrown into a tape delay,
+       each echo darker and further to one side, the chord's filter breathing over 16-32 bars; a soft four on the floor,
+       offbeat hats, a rimshot echoing every other bar; a deep sub on the root; hiss (the engine). No tune. */
+    dubtechno(evs, s, i, beat) {
+      const song = this.song;
+      if (!song.dubt) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 1913 + 0xd0b)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
+        song.dubt = { g, stabs: pick([[0.5, 2.5], [0.75, 2.5], [1.5, 3.5], [0.5, 1.75, 3], [0.75, 2.25], [1.5]]), delay: pick([0.75, 0.75, 0.5, 1.5]),
+          fb: 0.5 + 0.15 * g.random(), rate: pick([16, 24, 32]), bars: 0, wash: pick(["pad", "choir", "strings"]), shaker: g.random() < 0.6, bell: g.random() < 0.4, rhodes: g.random() < 0.45,
+          extra: pick(["ping", "bowl", "tick", "none"]), low: pick(["dubsub", "dubsub", "reese"]) };
+      }
+      const P = song.dubt, { CH, root, chord, isTune } = this.barBits(evs, s), at = (b) => b * beat, out = [], put = this.smoothPut(out, P.g);
+      const full = s.kind === "groove" || s.kind === "lift";
+      for (const e of evs) {
+        if (KIT.has(e.inst)) { if (s.kind === "build" && e.inst === "snare") out.push(e); continue; }
+        if (e.inst === "bass" || e.inst === "folder" || BUSY.has(e.inst) || CH.has(e.inst) || isTune(e) || e.inst === "arp" || (COUNTERS.has(e.inst) && !(P.bell && e.inst === "bell"))) continue;
+        out.push(e.inst === "pad" ? { ...e, inst: P.wash, vel: e.vel * 0.6 } : e.inst === "ooh" ? { ...e, vel: e.vel * 0.6 } : e);   // (some songs keep the ensemble's bell: a counter-line in the fog)
+      }
+      const v = [...new Set(chord.map((n) => 55 + mod(n - 55, 12)))].sort((a, b) => a - b).slice(0, 4);
+      let cut = 450 + 1700 * (0.5 - 0.5 * Math.cos((2 * Math.PI * P.bars) / P.rate));
+      cut *= s.kind === "intro" ? 0.7 : s.kind === "breakdown" ? 0.8 : s.kind === "lift" ? 1.25 : 1;
+      if (this.energy > 0.08) for (const t of P.stabs) {
+        put(at(t), "dubchord", v[0], beat * 0.5, 0.85, { chord: v, cut });
+        if (P.rhodes) v.forEach((n, j) => put(at(t) + 0.004 * j, "besselkeys", n, beat * 0.4, 0.4, { pan: (j - 1.5) * 0.3 }));   // some songs: the Rhodes under the stab
+        for (let k = 1; k <= 5; k++) put(at(t + k * P.delay), "dubchord", v[0], beat * 0.5, 0.85 * Math.pow(P.fb, k), { chord: v, cut: cut * Math.pow(0.8, k), pan: k % 2 ? 0.6 : -0.6 });
+      }
+      if (full || (s.kind === "outro" && i < s.bars - 2)) {
+        for (let b = 0; b < 4; b++) out.push(ev(at(b), "kick", 36, 0.3, 0.78, 0));
+        for (let b = 0; b < 4; b++) out.push(ev(at(b + 0.5), "hat", 60, 0.15, 0.3, 0.15));
+        if (P.shaker) for (let q = 1; q < 16; q += 2) out.push(ev(at(q / 4), "shaker", 60, 0.05, 0.12, -0.2));
+        if (P.bars % 2 === 1) for (let k = 0; k < 4; k++) out.push(ev(at(3.75 + k * P.delay), "rim", 60, 0.1, 0.4 * Math.pow(0.55, k), k % 2 ? 0.5 : -0.5));
+      } else if (s.kind === "intro" && i > 0) for (let b = 0; b < 4; b++) out.push(ev(at(b + 0.5), "hat", 60, 0.15, 0.22, 0.15));
+      if (this.energy > 0.08 && !(s.kind === "intro" && i < 2)) {
+        const low = 31 + mod(root - 31, 12);
+        const sub = P.low === "reese" ? { beat, rates: [1, 1, 1, 1] } : {};
+        put(0, P.low, low, at(1.9), 0.75, sub); put(at(2), P.low, low, at(1.9), 0.65, sub);
+      }
+      if (this.energy > 0.08 && s.kind !== "intro") {                // the song's own extra: a ping into the delay, a gong, ticks
+        if (P.extra === "ping" && P.bars % 2 === 0) for (let k = 0; k < 5; k++) put(at(3.5 + k * P.delay), "seqhi", v[v.length - 1] + 12, beat * 0.2, 0.7 * Math.pow(P.fb, k), { cut: 0.6 - 0.08 * k, env: 0.3, pan: k % 2 ? 0.5 : -0.5 });
+        else if (P.extra === "bowl" && i === 0) put(0, "xeno", 31 + mod(root - 31, 12) + 24, 4, 0.7, { kind: "bowl" });
+        else if (P.extra === "tick" && (s.kind === "groove" || s.kind === "lift")) for (let q = 2; q < 16; q += 4) put(at(q / 4 + 0.25), "xeno", 88, 0.1, 0.28, { kind: "tick", pan: 0.3 });
+      }
+      P.bars += 1;
+      return out;
+    }
+
+    /* Pulse (Steve Reich's minimalism): a 12-step figure on a marimba (the song's own rhythm and notes, on the chord),
+       against the bar's 8 eighths, so it lines up only every three bars; a second marimba plays it too, a step further
+       behind every 8 bars (phasing, as in Piano Phase, by steps). The piano pulses the chord in 8ths, swelling and
+       ebbing over four bars (Music for 18 Musicians), low octaves under it, the choir holding the harmony; in the lifts
+       a clap plays the figure's rhythm (Clapping Music). No kit and no tune: the patterns are the music. */
+    pulse(evs, s, i, beat) {
+      const song = this.song;
+      if (!song.pulsep) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 8017 + 0x9175)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
+        const cell = pick([[1, 1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 0], [1, 0, 1, 1, 0, 1, 1, 0, 1, 1, 0, 1], [1, 1, 0, 1, 1, 0, 1, 0, 1, 1, 1, 0]]);
+        song.pulsep = { g, cell, idx: Array.from({ length: 12 }, () => Math.floor(g.random() * 4)), shift: 0, step: 0, bars: 0, piano: g.random() < 0.8 };
+      }
+      const P = song.pulsep, { CH, root, chord, isTune } = this.barBits(evs, s), at = (b) => b * beat, out = [], put = this.smoothPut(out, P.g);
+      const full = s.kind === "groove" || s.kind === "lift";
+      if (full && P.bars > 0 && P.bars % 8 === 0) P.shift = (P.shift + 1) % 12;
+      for (const e of evs) {
+        if (KIT.has(e.inst) || e.inst === "bass" || e.inst === "folder" || BUSY.has(e.inst) || CH.has(e.inst) || isTune(e) || e.inst === "arp" || COUNTERS.has(e.inst)) continue;
+        out.push(e.inst === "pad" ? { ...e, inst: "choir", vel: e.vel * 0.7 } : e);
+      }
+      const tones = [...new Set(chord.map((n) => 64 + mod(n - 64, 12)))].sort((a, b) => a - b);
+      const second = P.bars >= 8 || s.kind === "lift";
+      if (this.energy > 0.08) for (let q = 0; q < 8; q++) {
+        const g0 = P.step + q, a = mod(g0, 12), b = mod(g0 - P.shift, 12);
+        if (P.cell[a]) put(at(q / 2), "marimba", tones[P.idx[a] % tones.length], 0.5, a === 0 ? 0.9 : 0.72, { pan: -0.45 });
+        if (second && s.kind !== "intro" && P.cell[b]) put(at(q / 2), "marimba", tones[P.idx[b] % tones.length] + 12, 0.5, 0.55, { pan: 0.45 });
+        if (s.kind === "lift" && P.cell[a]) put(at(q / 2), "xeno", 90, 0.1, 0.3, { kind: "tick", pan: 0.1 });
+      }
+      if (full && P.piano) {
+        const v = chord.slice(-3);
+        for (let q = 0; q < 8; q++) {
+          const sw = 0.14 + 0.24 * Math.sin((Math.PI * ((P.bars % 4) * 8 + q)) / 32);
+          v.forEach((n, j) => out.push(ev(at(q / 2) + 0.004 * j, "felt", n, beat * 0.45, sw, (j - 1) * 0.3)));
+        }
+      }
+      if (this.energy > 0.08 && s.kind !== "intro") { const lo = 36 + mod(root - 36, 12); out.push(ev(0, "felt", lo, beat * 1.9, 0.5, 0), ev(at(2), "felt", lo + 12, beat * 1.9, 0.4, 0)); }
+      P.step += 8; P.bars += 1;
+      return out;
+    }
+
+    /* Balearic (Ibiza's sunsets, Café del Mar): the nylon guitar plays the chords (the song chooses picked or strummed),
+       a flute or the guitar the tune (or the singer, when it's hers), a fretless bass sliding between the band's notes,
+       strings or warm pads; and a soft Latin kit: the kick on one and three, a shaker in 16ths, the son clave (3-2) on
+       the rim, congas (ghosted heels, an open tone and a slap). */
+    balearic(evs, s, i, beat) {
+      const song = this.song;
+      if (!song.bale) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 5003 + 0xba1e)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
+        song.bale = { g, lead: pick(["panflute", "panflute", "guitar", "felt"]), wash: pick(["strings", "pad"]), clave: g.random() < 0.65, bars: 0 };
+      }
+      const P = song.bale, { isTune } = this.barBits(evs, s), at = (b) => b * beat, out = [], put = this.smoothPut(out, P.g);
+      const near = (from, to) => (from !== undefined && from !== to && Math.abs(from - to) <= 4 ? from : undefined);
+      const full = s.kind === "groove" || s.kind === "lift";
+      for (const e of evs) {
+        if (KIT.has(e.inst)) { if (s.kind === "build" && e.inst === "snare") out.push(e); continue; }
+        if (BUSY.has(e.inst)) continue;
+        if (e.inst === "bass" || e.inst === "folder") { out.push({ ...e, inst: "fretless", opt: { from: near(this.slideFrom.bale, e.note) } }); this.slideFrom.bale = e.note; continue; }
+        if (isTune(e) && e.inst !== "voice") {
+          const x = { ...e, inst: P.lead };
+          if (P.lead === "panflute") { x.opt = { ...(e.opt || {}), from: near(this.slideFrom.flute, e.note) }; this.slideFrom.flute = e.note; }
+          out.push(x); continue;
+        }
+        if (e.inst === "organ" || e.inst === "poly") { out.push({ ...e, inst: "strings" }); continue; }
+        if (e.inst === "pad") { out.push({ ...e, inst: P.wash }); continue; }
+        out.push(e);
+      }
+      if (full) {
+        out.push(ev(0, "kick", 36, 0.25, 0.55, 0), ev(at(2), "kick", 36, 0.25, 0.5, 0));
+        if (s.kind === "lift") out.push(ev(at(2.5), "kick", 36, 0.2, 0.32, 0));
+        for (let q = 0; q < 16; q++) out.push(ev(at(q / 4), "shaker", 60, 0.05, [0.3, 0.12, 0.2, 0.12][q % 4], 0.25));
+        if (P.clave) for (const b of P.bars % 2 === 0 ? [0, 1.5, 3] : [1, 2]) out.push(ev(at(b), "rim", 60, 0.1, 0.36, -0.3));
+      }
+      if (full || s.kind === "breakdown") {
+        const soft = full ? 1 : 0.55;
+        for (const [b, n, v] of [[1, 60, 0.22], [1.5, 60, 0.42], [2, 60, 0.2], [3, 55, 0.5], [3.5, 55, 0.6]]) put(at(b), "conga", n, 0.4, v * soft * (0.9 + 0.2 * P.g.random()), { pan: 0.35 });
+      } else if (s.kind === "intro" && i > 0) for (let q = 0; q < 8; q++) out.push(ev(at(q / 2), "shaker", 60, 0.05, q % 2 ? 0.12 : 0.22, 0.25));
+      P.bars += 1;
+      return out;
+    }
+
+    /* Future garage (Burial's rainy London): a shuffled two-step at 132-140 (the band at half of it, as drum & bass
+       does), its 16th hats swung, a big soft snare; chopped vocal stabs, the singer cut to slivers on the chord's notes
+       off the beat; a sub (or a slow reese) under it; rain always, and crackle (the engine). The chords on the Rhodes
+       or the felt piano, the pads a choir or strings, the tune on a bell, the felt piano or the Rhodes. */
+    garage(evs, s, i, beat) {
+      const song = this.song;
+      if (!song.garagep) {
+        const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 3307 + 0x6a7a)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
+        const BREAKS = [{ kick: [0, 2.5], snare: [1, 3] }, { kick: [0, 1.75, 2.5], snare: [1, 3] }, { kick: [0, 0.75, 2.5], snare: [1, 3] }];
+        const CHOPS = [[[3, 0], [6, 1], [11, 2], [14, 0], [22, 1], [27, 2]], [[2, 1], [7, 0], [10, 2], [18, 1], [23, 0], [26, 2], [30, 1]], [[5, 2], [6, 2], [13, 0], [21, 1], [22, 1], [29, 0]]];
+        song.garagep = { g, brk: pick(BREAKS), ghost: pick([[1.75], [2.25, 3.75], [0.75]]), low: pick(["dubsub", "dubsub", "reese"]), keys: pick(["besselkeys", "felt"]),
+          wash: pick(["choir", "strings", "pad"]), lead: pick(["bell", "felt", "besselkeys"]), chops: pick(CHOPS) };
+      }
+      const P = song.garagep, { CH, root, chord, isTune } = this.barBits(evs, s), half = beat / 2, out = [], put = this.smoothPut(out, P.g);
+      const at = (b) => b * half, sw = (q) => (q / 4 + (q % 2 ? 0.33 * 0.25 : 0)) * half;      // a drummer's beat; a swung 16th
+      const groove = s.kind === "groove" || s.kind === "lift";
+      for (const e of evs) {
+        if (KIT.has(e.inst)) { if (s.kind === "build" && e.inst === "snare") out.push(e); continue; }
+        if (e.inst === "bass" || e.inst === "folder" || BUSY.has(e.inst)) continue;
+        if (isTune(e)) { out.push(e.inst === "voice" ? e : { ...e, inst: P.lead, vel: e.vel * 0.8 }); continue; }
+        if (CH.has(e.inst)) { out.push({ ...e, inst: P.keys, vel: e.vel * 0.8 }); continue; }
+        out.push(e.inst === "pad" ? { ...e, inst: P.wash } : e);
+      }
+      const low = 31 + mod(root - 31, 12), tones = [...new Set(chord.map((n) => 67 + mod(n - 67, 12)))].sort((a, b) => a - b);
+      if (groove) {
+        for (const h of [0, 4]) {
+          for (const k of P.brk.kick) out.push(ev(at(h + k), "kick", 36, 0.25, k ? 0.75 : 0.9, 0));
+          for (const k of P.brk.snare) out.push(ev(at(h + k), "snare", 60, 0.25, 0.7, 0), ev(at(h + k), "rim", 60, 0.1, 0.35, 0));
+          for (const k of P.ghost) out.push(ev(at(h + k), "snare", 60, 0.1, 0.16, 0));
+          for (let q = 0; q < 16; q++) if (q % 4 !== 3 || P.g.random() < 0.5) out.push(ev(sw(q) + at(h), "hat", 60, 0.05, [0.32, 0.1, 0.22, 0.14][q % 4], 0.2));
+          const x = ev(at(h), P.low, low, at(2.3), 0.85, 0), y = ev(at(h + 2.5), P.low, low, at(1.4), 0.75, 0);
+          if (P.low === "reese") { x.opt = { beat, rates: [1, 1, 1, 1] }; y.opt = x.opt; }
+          out.push(x, y);
+        }
+      } else if (s.kind !== "intro" || i > 0) {
+        for (let q = 0; q < 8; q++) out.push(ev(at(q), "hat", 60, 0.05, q % 2 ? 0.2 : 0.12, 0.2));
+        if (this.energy > 0.08) put(0, "dubsub", low, 4 * beat * 0.95, 0.6);
+      }
+      if (this.energy > 0.08 && s.kind !== "intro" && s.kind !== "outro") {
+        P.chops.forEach(([q, k], j) => {
+          if (!groove && j % 2) return;
+          out.push(ev(sw(q % 16) + at(q >= 16 ? 4 : 0), "voice", tones[k % tones.length], 0.16 + 0.1 * P.g.random(), 0.5, j % 2 ? 0.3 : -0.3));
+        });
+      }
+      return out;
+    }
+
     /* Lift, now (the page's button): a build of two bars (a snare roll, a riser, the music closing down), then the lift
        drops on the downbeat, and the song carries on from there. Asked again during the build: a bar more of it. */
     startLift() {
@@ -788,7 +1099,7 @@
       this.prev = this.section;
       let song = this.song;
       if (song !== null && !this.skip && song.plan.length && (Math.abs(this.style - song.style) > 0.15
-        || Math.abs(this.energy - song.energy) > 0.2 || this.mood !== song.mood || Math.abs(this.sheen - song.sheen) > 0.3)) {
+        || Math.abs(this.energy - song.energy) > 0.2 || this.mood !== song.mood || Math.abs(this.sheen - song.sheen) > 0.3 || Math.abs(this.twist - (song.twist ?? 0.5)) > 0.3)) {
         if (this.section.kind === "outro") song.plan = [];
         else { song.plan = song.plan.slice(-1); song.plan[0].leadsTo = null; }
       }
@@ -804,6 +1115,7 @@
       } else if (r.random() < 0.15 * (1.2 - this.style)) {
         this.rain = r.uniform(0.25, 0.5);
       }
+      if (this.flavour === "garage") this.rain = Math.max(this.rain, 0.3);   // future garage: it's always raining
       this.dust = Math.min(1.3, Math.max(0.3, this.dust + r.gauss(0, 0.25)));
       const air = {};
       for (const [k, v] of Object.entries(m.air)) air[k] = v * r.uniform(0.7, 1.15);
@@ -1007,7 +1319,7 @@
           const nt = note + (s.shift || 0);           // (a key change carries the tune up with it)
           tuneNotes.push([t, length * beat * 0.95, nt]);
           const up = s.leadInst === "voice" ? 12 : 0;      // she sings an octave up, where a soprano's voice floats
-          evs.push(ev(t, s.leadInst, nt + up, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1), 0.12));
+          evs.push(ev(t, s.leadInst, nt + up, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1) * (1 - 0.35 * this.flowness), 0.12));
         }
       }
       if (s.arp) {
@@ -1030,19 +1342,23 @@
         for (let q = 0; q < steps; q++) evs.push(ev(at((q * 4) / steps, 0, 0.001), "snare", 60, 0.2, 0.3 + 0.6 * ((i + q / steps) / s.bars)));
         if (i === 0 && this.band > 0 && D.weird) evs.push(ev(0, "shepard", 60, s.bars * 4 * beat, 0.8, 0));
       }
-      const sweep = s.kind === "outro" && this.energy >= 0.45 ? 0.6 * (i + 1) / s.bars
+      const sweep = (1 - this.flowness) * (s.kind === "outro" && this.energy >= 0.45 ? 0.6 * (i + 1) / s.bars
         : s.kind === "intro" && this.songsDone > 1 && this.energy >= 0.45 ? 0.6 * (1 - (i + 1) / s.bars)
-          : s.kind === "build" ? 0.55 * (i + 1) / s.bars : 0;
+          : s.kind === "build" ? 0.55 * (i + 1) / s.bars : 0);
       let stutter = false;
       if (this.band > 0) {
         const b = this.ensemble(s, i, last, song, beat, swing, voicing, kicks, tuneNotes, fade); evs = evs.concat(b.events); stutter = b.stutter;
         if (this.lineup && this.lineup.roles.folder) for (const x of evs) if (x.inst === "bass") x.inst = "folder";
       }
+      if (this.flowness > 0.3) stutter = false;
+      else if (this.wildness > 0 && last && full && r.random() < 0.5 * this.wildness) stutter = true;   // wild: sections end in a stutter
       this.clockS += 4 * beat;
       if (this.flavour) {
         ({ evs, stutter } = this.flavoured(evs, stutter, s, i, full, beat));
         const own = [...new Set(evs.map((x) => VOICES[x.inst]).filter(Boolean))];   // what this flavour plays, then the rest
-        const rest = this.flavour === "chip" ? [] : band.filter((k) => !Object.values(NAMES).includes(k) && k !== "arpeggio");
+        const here = new Set(evs.map((x) => x.inst));
+        const rest = this.flavour === "chip" ? [] : band.filter((k) => !Object.values(NAMES).includes(k) && k !== "arpeggio"
+          && !(SMOOTH[this.flavour] && (BUSY_NAMES.has(k) || (k === "Julia harp" && !here.has("harp")) || (k === "golden bell" && !here.has("bell")) || (k === "Bessel keys" && !here.has("besselkeys")) || (k === "Chebyshev chords" && !here.has("chebyshev")))));
         label = label.slice(0, label.lastIndexOf(" · ") + 3) + [...own, ...rest.filter((k) => !own.includes(k))].join(", ");
       }
       return { stutter, sweep, flavour: this.flavour, events: evs, seconds: 4 * beat, tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
@@ -1070,7 +1386,7 @@
         if (!(this.lineup && this.lineup.roles.glass) && want(0.09)) L.roles.glass = true;
         if (want(0.6)) L.roles.kit = ["heart", "crumple", "bubble"].filter(() => g.random() < 0.65);
         if (want(0.45)) L.roles.driver = one(["clockwork", "breathseq", "atp"]);
-        if (want(0.5)) L.roles.candy = ["bounce", "doppler", "stutter", "ice"].filter(() => g.random() < 0.6);
+        if (want(0.5 * (1 + this.wildness))) L.roles.candy = ["bounce", "doppler", "stutter", "ice"].filter(() => g.random() < 0.6);
         // the cosmos (weird.js: simulated from real physics), where each fits: Saturn's rings strummed in the middle of the
         // dial (chillwave, vaporwave, ambient), fireflies falling into sync through the intros at the soft end, rain on Titan
         // in the quiet sections anywhere
@@ -1096,6 +1412,7 @@
         }
         // the order the parts join in, as a section's layer rises (a slow burn adds them one by one); the song's density
         // says how many it keeps at all (a sparse song is a few parts, a dense one many). Drawn from brng, the line-up's own
+        if (this.flowness > 0.5) { delete L.roles.candy; delete L.roles.riser; delete L.roles.toms; }   // flow: nothing that jumps out
         L.order = Object.keys(L.roles).map((k) => [k, g.random()]).sort((a, b) => a[1] - b[1]).map(([k]) => k);
         for (const k of L.order.splice(Math.max(1, Math.round(L.order.length * ((song.char && song.char.density) || 1))))) delete L.roles[k];
         L.most = L.order.length;
@@ -1339,7 +1656,10 @@
     drums(at, i, s, kicks, onlyHats = false) {
       const r = this.r, e = this.energy, kit = this.song.kit, out = [];
       const last = i === s.bars - 1;
-      const turn = last ? "drop" : i % 4 === 3 && (i % 8 === 7 || e > 0.6) ? kit.turn : null;
+      const flow = this.flowness, wild = this.wildness;
+      let turn = last ? "drop" : i % 4 === 3 && (i % 8 === 7 || e > 0.6) ? kit.turn : null;
+      if (flow > 0.5 && !(last && i % 8 === 7)) turn = null;                       // flow: the groove just keeps going
+      else if (wild > 0 && turn === null && i % 2 === 1 && r.random() < wild * 0.6) turn = r.random() < 0.5 ? "fill" : "pickup";   // wild: fills everywhere
       const hats = HATS[kit.hat].filter(([b]) => !(turn === "drop" && b >= 3));
       if (onlyHats) {
         if ((s.kind === "intro" && i < s.bars - 2) || (s.kind === "outro" && i >= 2)) return [];

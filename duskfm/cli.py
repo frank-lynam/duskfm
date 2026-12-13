@@ -29,7 +29,7 @@ from . import __version__
 from .host import NO_NODE, SR, Station, app_files, find_node, info, page
 from .player import Player, scaled
 
-KEYS_HELP = ("keys: ←/→ style (lo-fi ↔ synthwave)  ↑/↓ energy  ,/. sheen  m mood  +/- volume  ]/[ boost  r rain  d drift  n next  "
+KEYS_HELP = ("keys: ←/→ style (lo-fi ↔ synthwave)  ↑/↓ energy  ,/. sheen  t/T twist  m mood  +/- volume  ]/[ boost  r rain  d drift  n next  "
              "1-9 0 presets  p next preset  space pause  q quit")
 
 
@@ -60,21 +60,21 @@ def unit(text: str) -> float:
     return v
 
 
-CODE_RE = re.compile(r"([0-9a-f]{8})-?([0-9a-f]{10})", re.I)
+CODE_RE = re.compile(r"([0-9a-f]{8})-?([0-9a-f]{12})", re.I)
 
 
-FLAVOURS = [None, "chip", "vapor", "dark", "dub", "dnb", "city", "otherwave"]   # as codes.js numbers them
+FLAVOURS = [None, "chip", "vapor", "dark", "dub", "dnb", "city", "otherwave", "kosmo", "dubt", "pulse", "bale", "garage"]   # as codes.js numbers them
 ROW = "1234567890"                                    # the first ten presets; p steps through them all
 
 
 def seed_or_code(v: str):
     """--seed: a number, or a station code (the page's and duskfm's own: the seed in 8 hex digits, then a byte each for
-    style, energy, sheen and breath, then the season (0 for none), then the flavour (0 none, 1 chip, 2 vapor, 3 dark, 4 dub). A code gives a dict."""
+    style, energy, sheen and breath, then the season (0 for none), then the flavour (FLAVOURS' index), then a byte for the twist. A code gives a dict."""
     if v.strip().isdigit():
         return int(v)
     m = CODE_RE.fullmatch(v.strip())
     if not m:
-        raise argparse.ArgumentTypeError(f"{v!r} is neither a seed nor a station code (like 5f3a09c2-0073801a00)")
+        raise argparse.ArgumentTypeError(f"{v!r} is neither a seed nor a station code (like 5f3a09c2-0073801a000080)")
     h = (m.group(1) + m.group(2)).lower()
     out = {"seed": int(h[:8], 16)}
     for i, k in enumerate(("style", "energy", "sheen", "breath")):
@@ -82,6 +82,7 @@ def seed_or_code(v: str):
     moods = info()["moods"]
     out["mood"] = moods[int(h[16], 16) - 1] if 0 < int(h[16], 16) <= len(moods) else None
     out["flavour"] = FLAVOURS[int(h[17], 16)] if int(h[17], 16) < len(FLAVOURS) else None
+    out["twist"] = round(int(h[18:20], 16) / 255, 2)
     return out
 
 
@@ -90,7 +91,8 @@ def code_of(st) -> str:
     moods = info()["moods"]
     dials = "".join(f"{round(max(0.0, min(1.0, float(getattr(st, k)))) * 255):02x}" for k in ("style", "energy", "sheen", "breath"))
     fl = FLAVOURS.index(st.flavour) if st.flavour in FLAVOURS else 0
-    return f"{int(st.seed) & 0xffffffff:08x}-{dials}{moods.index(st.mood) + 1 if st.mood in moods else 0:x}{fl:x}"
+    tw = round(max(0.0, min(1.0, float(getattr(st, "twist", 0.5)))) * 255)
+    return f"{int(st.seed) & 0xffffffff:08x}-{dials}{moods.index(st.mood) + 1 if st.mood in moods else 0:x}{fl:x}{tw:02x}"
 
 
 def parse(argv):
@@ -106,6 +108,9 @@ def parse(argv):
                    f"polished: airy, wide, a held sub, denser, songs that sway between two chords, and a singer (default {info()['default_sheen']:g})")
     p.add_argument("--breath", type=unit, default=None, help="breaths, gasps and moans around the tune: "
                    f"0 none .. 1 expressive (default {info()['default_breath']:g})")
+    p.add_argument("--twist", type=unit, default=None, help="how the songs move: 0 flow (long, steady, nothing to notice: "
+                   "for working) .. 0.5 as written .. 1 wild (builds, drops, key changes, stutters) "
+                   f"(default {info()['default_twist']:g})")
     p.add_argument("--mood", choices=moods, help="a season laid over the style: " + ", ".join(moods)
                    + " (the harmony, pace, band, room and weather lean its way)")
     p.add_argument("--drift", action="store_true", help="let the style and energy wander slowly on their own")
@@ -114,7 +119,7 @@ def parse(argv):
                    "so it gets louder without clipping (default 0)")
     p.add_argument("--rain", type=unit, default=0, help="a rain bed shaped to cover voices, 0-1 (default 0)")
     p.add_argument("--seed", type=seed_or_code, help="replay a session: its number, or its station code "
-                   "(5f3a09c2-0073801a00: the seed and the dials; shown when you quit, and on the page)")
+                   "(5f3a09c2-0073801a000080: the seed and the dials; shown when you quit, and on the page)")
     p.add_argument("--minutes", type=duration, metavar="LENGTH", help="play this long, then fade out (e.g. 90m, 2h)")
     p.add_argument("--backend", help="paplay, pw-cat or aplay (default: the first that's here)")
     p.add_argument("--render", type=duration, metavar="LENGTH", help="write LENGTH of music to a WAV file instead")
@@ -131,12 +136,12 @@ def parse(argv):
     code = a.seed if isinstance(a.seed, dict) else {}
     if code:                                     # a station code: its seed, and its dials where you gave none
         a.seed = code["seed"]
-        for k in ("style", "energy", "sheen", "breath"):
+        for k in ("style", "energy", "sheen", "breath", "twist"):
             if getattr(a, k) is None:
                 setattr(a, k, code[k])
         a.mood = a.mood or code["mood"]
         a.flavour = code["flavour"]
-    for k in ("sheen", "breath"):
+    for k in ("sheen", "breath", "twist"):
         if getattr(a, k) is None:
             setattr(a, k, info()[f"default_{k}"])
     a.flavour = getattr(a, "flavour", None) or info().get("flavours", {}).get(a.preset)   # chiptune, vaporwave, darkwave
@@ -157,6 +162,8 @@ def dial_hash(a) -> str:
         parts.append("drift=1")
     if a.sheen != info()["default_sheen"]:
         parts.append(f"sheen={a.sheen:g}")
+    if a.twist != info()["default_twist"]:
+        parts.append(f"twist={a.twist:g}")
     if a.seed is not None:
         parts.append(f"seed={a.seed}")
     return "#" + "&".join(parts)
@@ -233,7 +240,7 @@ def socket_name() -> str:
 
 def station(a) -> Station:
     return Station(seed=a.seed, style=a.style, energy=a.energy, drift=a.drift, mood=a.mood, rain=a.rain, boost=a.boost,
-                   sheen=a.sheen, breath=a.breath, flavour=a.flavour)
+                   sheen=a.sheen, breath=a.breath, twist=a.twist, flavour=a.flavour)
 
 
 def render_file(a) -> int:
@@ -320,6 +327,10 @@ def play(a) -> int:
                 st.set(sheen=min(1.0, round(st.sheen + 0.1, 2)))
             elif k == ",":
                 st.set(sheen=max(0.0, round(st.sheen - 0.1, 2)))
+            elif k == "t":                                 # twist: toward wild; T: toward flow
+                st.set(twist=min(1.0, round(st.twist + 0.1, 2)))
+            elif k == "T":
+                st.set(twist=max(0.0, round(st.twist - 0.1, 2)))
             elif k == "]":
                 st.set(boost=min(18.0, st.boost + 3))
             elif k == "[":

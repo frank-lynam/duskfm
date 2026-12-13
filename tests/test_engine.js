@@ -293,8 +293,8 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
       const A = songs[a].insts, B = songs[b].insts; let k = 0; for (const x of A) if (B.has(x)) k++;
       same = Math.max(same, k / (A.size + B.size - k));
     }
-    // (ambient barely has a beat; dubstep is 140, half-time, and drum & bass 174, by definition)
-    const fine = forms >= 3 && beats >= (name === "ambient" ? 1 : 4) && spread >= (name === "dubstep" || name === "dnb" ? 0 : 8) && same < (name === "chiptune" ? 1.01 : 0.95);
+    // (ambient barely has a beat; dubstep is 140, half-time, drum & bass 174, dub techno 116-122, future garage 132-140, by definition)
+    const fine = forms >= 3 && beats >= (name === "ambient" ? 1 : 4) && spread >= (["dubstep", "dnb", "dubtechno", "futuregarage"].includes(name) ? 0 : 8) && same < (name === "chiptune" ? 1.01 : 0.95);
     ok = ok && fine;
     out.push(`${name} ${forms}/${beats}/${spread}`);
     if (!fine) out.push(["<-", forms, beats, spread, same.toFixed(2)]);
@@ -830,6 +830,40 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     [label, [...got], banned, sour]);
 }
 {
+  // the smooth five: each named, clean, at its tempo (the feet's, from the label), with its own voices and without what it leaves out
+  const run = (preset, seed = 4) => { const st = new D.Station({ seed }); st.set({ preset }); const got = new Set(); let ok = true;
+    const real = synth.render; synth.render = (k, ...a) => { got.add(k); return real(k, ...a); };
+    for (let b = 0; b < 72; b++) { const [l] = st.bar(); ok = ok && l.every(Number.isFinite) && maxAbs(l) <= 0.97; }
+    synth.render = real; const label = st.state().label; return { got, ok, label, bpm: Number((label.match(/(\d+) BPM/) || [])[1]) }; };
+  const SPEC = {
+    kosmische: { name: "kosmische", bpm: [112, 124], has: ["seq"], not: ["snare", "hat", "bass"] },
+    dubtechno: { name: "dub techno", bpm: [116, 122], has: ["dubchord", "dubsub", "kick"], not: ["bass", "lead", "felt", "harp"] },
+    pulse: { name: "pulse", bpm: [100, 112], has: ["marimba", "felt"], not: ["kick", "snare", "hat", "bass"] },
+    balearic: { name: "balearic", bpm: [98, 108], has: ["guitar", "conga", "shaker", "fretless"], not: ["snare", "bass"] },
+    futuregarage: { name: "future garage", bpm: [132, 140], has: ["voice", "kick", "snare", "hat"], not: ["bass"] },
+  };
+  const res = Object.fromEntries(Object.keys(SPEC).map((k) => [k, run(k)]));
+  const bad = Object.entries(SPEC).filter(([k, x]) => { const r = res[k];
+    return !(r.ok && r.label.startsWith(x.name) && r.bpm >= x.bpm[0] && r.bpm <= x.bpm[1] && x.has.every((i) => r.got.has(i)) && !x.not.some((i) => r.got.has(i))); });
+  check(`the smooth five: ${Object.entries(res).map(([k, r]) => `${SPEC[k].name} at ${r.bpm}`).join(", ")}; each clean, with its own voices (the sequencer, dub chords, marimbas, congas, vocal chops)`,
+    !bad.length, bad.map(([k]) => [k, res[k].label, [...res[k].got]]));
+}
+{
+  // the twist dial: flow has no lifts, builds, stutters or key changes and holds one tempo from song to song; the middle
+  // is the music as it was (lifts, a stutter now and then); wild has builds before its lifts and stutters far more often
+  const shape = (twist) => { const kinds = new Map(); let stut = 0, keys = 0; const tempos = new Set();
+    for (let seed = 1; seed <= 3; seed++) { const c = new D.Composer({ seed, style: 0.5, energy: 0.6, twist }); let sec = null;
+      for (let b = 0; b < 200; b++) { const bar = c.nextBar(); if (bar.stutter) stut++; if (c.section !== sec) { sec = c.section; kinds.set(sec.kind, (kinds.get(sec.kind) || 0) + 1); if (sec.shift) keys++; }
+        if (seed === 1 && c.songsDone > 1) tempos.add(Math.round(bar.tempo)); } }
+    return { lift: kinds.get("lift") || 0, build: kinds.get("build") || 0, breakdown: kinds.get("breakdown") || 0, stut, keys, tempos: tempos.size }; };
+  const f = shape(0), m = shape(0.5), w = shape(1);
+  check(`twist: flow ${JSON.stringify(f)}, as written ${JSON.stringify(m)}, wild ${JSON.stringify(w)}`,
+    f.lift === 0 && f.build === 0 && f.stut === 0 && f.keys === 0 && f.tempos <= 1 && m.lift > 0 && w.build > 0 && w.stut > 2 * m.stut && w.lift >= m.lift,
+    [f, m, w]);
+  const st = new D.Station({ seed: 2, twist: 0.1 }); st.set({ twist: 0.9 });
+  check("the station takes the twist, says it, and keeps it in range", st.state().twist === 0.9 && (st.set({ twist: 7 }), st.state().twist === 1));
+}
+{
   // each flavour's songs pick their own voices, so a flavour isn't one sound: across songs, dubstep's drop has more
   // basses than the wobble and growl (a reese, a talker; a screech, lasers), vaporwave more than its keys and reed (a
   // choir, a string machine, a pan flute, a fretless), darkwave a pick bass and strings, chiptune three leads
@@ -883,10 +917,10 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`the retro-futurists play toward synthwave (${hi.size} of ${RETRO.size} at the top in six songs), never at lo-fi or chill`, lo.size === 0 && hi.size >= 9, [[...lo], [...hi]]);
 }
 {
-  const st = new D.Station({ seed: 7, style: 0.5, energy: 0.6, sheen: 0.2, breath: 0, mood: "winter" });
+  const st = new D.Station({ seed: 7, style: 0.5, energy: 0.6, sheen: 0.2, breath: 0, mood: "winter", twist: 0.2 });
   const code = st.state().code, back = D.readCode(code);
-  check(`a station code holds the seed and the dials (${code}), and reads back`, code === "00000007-8099330040"
-    && back.seed === 7 && back.style === 0.5 && back.energy === 0.6 && back.mood === "winter" && D.readCode("1234") === null, [code, back]);
+  check(`a station code holds the seed and the dials, the twist too (${code}), and reads back`, code === "00000007-809933004033"
+    && back.seed === 7 && back.style === 0.5 && back.energy === 0.6 && back.mood === "winter" && back.twist === 0.2 && D.readCode("1234") === null, [code, back]);
 }
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);

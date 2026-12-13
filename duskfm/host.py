@@ -70,7 +70,7 @@ class Station:
     Thread-safe: one thread can render while another changes the dials."""
 
     def __init__(self, seed: int | None = None, style: float = 0.0, energy: float = 0.45, drift: bool = False,
-                 mood: str | None = None, flavour: str | None = None, rain: float = 0.0, boost: float = 0.0, sheen: float | None = None, breath: float | None = None, format: str = "s16",
+                 mood: str | None = None, flavour: str | None = None, rain: float = 0.0, boost: float = 0.0, sheen: float | None = None, breath: float | None = None, twist: float | None = None, format: str = "s16",
                  node: str | None = None):
         exe = node or find_node()
         if not exe:
@@ -82,10 +82,11 @@ class Station:
         seed = random.SystemRandom().randrange(2 ** 31) if seed is None else int(seed)
         sheen = info()["default_sheen"] if sheen is None else sheen
         breath = info()["default_breath"] if breath is None else breath
+        twist = info()["default_twist"] if twist is None else twist
         self.state = {"seed": seed, "style": style, "energy": energy, "drift": drift, "mood": mood or None, "flavour": flavour or None,
-                      "rain": rain, "boost": boost, "sheen": sheen, "breath": breath, "label": "", "section": "", "tempo": 0.0}
+                      "rain": rain, "boost": boost, "sheen": sheen, "breath": breath, "twist": twist, "label": "", "section": "", "tempo": 0.0}
         self._send({"op": "start", "format": self.format, **{k: v for k, v in self.state.items() if k in
-                    ("seed", "style", "energy", "drift", "mood", "flavour", "rain", "boost", "sheen", "breath")}})
+                    ("seed", "style", "energy", "drift", "mood", "flavour", "rain", "boost", "sheen", "breath", "twist")}})
 
     def _send(self, cmd: dict):
         try:
@@ -124,7 +125,7 @@ class Station:
             return self._reply()[1]
 
     def set(self, **kw):
-        """Turn the dials: style, energy, sheen, breath (0..1), mood (a season, or "" for none), drift, rain (0..1), boost (dB, 0..18),
+        """Turn the dials: style, energy, sheen, breath, twist (0..1: flow .. as written at 0.5 .. wild), mood (a season, or "" for none), drift, rain (0..1), boost (dB, 0..18),
         preset (a name: the dials jump there and a new song starts), next (a new song)."""
         with self.lock:
             self._send({"op": "set", **kw})
@@ -132,7 +133,7 @@ class Station:
         if kw.get("preset") in presets:
             self.state["style"], self.state["energy"] = presets[kw["preset"]]
             self.state["flavour"] = info().get("flavours", {}).get(kw["preset"])
-        for k in ("style", "energy", "sheen", "breath", "drift", "rain", "boost"):
+        for k in ("style", "energy", "sheen", "breath", "twist", "drift", "rain", "boost"):
             if kw.get(k) is not None:
                 v = kw[k]
                 self.state[k] = bool(v) if k == "drift" else max(0.0, min(18.0 if k == "boost" else 1.0, float(v)))
