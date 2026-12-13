@@ -184,16 +184,17 @@ voices, so a flavour isn't one sound:
   snares, 8th hats with an accent that rolls, a snare fill every few bars; a sub bass, or in some songs a soft
   reese, rolling on the root with the kicks; the chords on the electric or felt piano, the pads strings or a choir.
   Outside the grooves: no beat but the hats, the sub holding the root.
-- **otherwave**: from elsewhere, 88-100 BPM, and no drums or bass at all. Under it a throat sings: one drone
-  whose filters pick out a single overtone at a time (the 6th to the 13th, the 7th and 11th off any piano), walking
-  a four-note motif in its four forms (as written, backwards, upside down, both) and following the tune when there
-  is one. The rhythm is xeno percussion, struck modes rather than drums: a membrane tuned to the Bessel zeros, bars,
-  bowls and ticks, each song's material bending their partials. Two Euclid rhythms of coprime lengths play against
-  each other, a low drum walks the Fibonacci word (never repeating, never random), and a plate figure plays against
-  a copy of itself that slips a little further behind each bar (Reich's phasing). The changes come from their own
-  family (hexatonic cycles, chromatic mediants, tritone-apart minors, quartal chords); the tune on a theremin,
-  Lissajous, phase-distortion lead or golden bell, the chords on Chebyshev or Bessel keys, the machine choir, the
-  Julia harp. A bowl gong opens each full section; the room is bigger and there's no tape.
+- **otherwave**: from elsewhere, 88-100 BPM, and no drums or bass at all; strange in its sounds and rhythms, never
+  sour (beings from another dimension would have taste). Under it a throat sings: one drone whose filters pick out a
+  single overtone at a time, only ones that belong to the chord (its fifth, octave, ninth and third), walking a
+  four-note motif in its four forms (as written, backwards, upside down, both) and staying low under the tune. The
+  rhythm is xeno percussion, struck modes rather than drums: a membrane tuned to the Bessel zeros and ticks (each
+  song's material bending their partials), and bars and bowls tuned like a marimba's. Two Euclid rhythms of coprime
+  lengths play against each other on the chord's notes, a low drum walks the Fibonacci word (never repeating, never
+  random), and a plate figure plays against a copy of itself that slips a little further behind each bar (Reich's
+  phasing). The changes are open and lush (Lydian, Dorian, maj9 and m9 chords, sus drifts, one soft mediant); the
+  tune on a theremin, Lissajous, phase-distortion lead or golden bell, the chords on Chebyshev or Bessel keys, the
+  machine choir, the Julia harp. A bowl gong opens each full section; the room is bigger and there's no tape.
 
 Any other preset goes back to plain duskfm; the dials still move within a flavour.
 

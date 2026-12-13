@@ -58,13 +58,13 @@
       ["major", [[5, "maj9"], [7, "9"], [4, "m7"], [9, "m9"]]],            // IV V iii vi, softer
       ["minor", [[0, "m9"], [5, "m9"], [10, "9"], [3, "maj7"]]],           // i iv VII III: the rainy night drive
     ],
-    otherwave: [                                                               // the film composers' "otherworldly": chromatic mediants and symmetric cycles
-      ["major", [[0, "maj"], [4, "maj"], [8, "maj"], [4, "maj"]]],         // major triads a major third apart (the hexatonic cycle)
-      ["major", [[0, "maj"], [8, "maj"], [3, "maj"], [11, "maj"]]],        // chromatic mediants: I bVI bIII VII
-      ["minor", [[0, "min"], [6, "min"], [0, "min"], [6, "min"]]],         // minor triads a tritone apart
-      ["minor", [[0, "min"], [8, "min"], [4, "min"], [0, "min"]]],         // minor triads round the major-third cycle
-      ["major", [[0, "maj"], [3, "maj"], [6, "maj"], [9, "maj"]]],         // the minor-third cycle (octatonic)
-      ["major", [[0, "sus2"], [2, "sus2"], [10, "sus2"], [0, "sus4"]]],    // quartal drift
+    otherwave: [                                                               // otherworldly with taste: wonder, not dread (lush, open, one gentle surprise)
+      ["major", [[0, "maj7"], [2, "add9"], [0, "maj9"], [2, "add9"]]],     // Lydian: the raised fourth's floating I-II
+      ["major", [[0, "maj9"], [8, "maj7"], [5, "maj9"], [0, "add9"]]],     // one soft mediant: I bVI IV I (the film-score sky)
+      ["minor", [[0, "m9"], [5, "add9"], [0, "m9"], [10, "add9"]]],        // Dorian: the bright IV in a minor key
+      ["major", [[9, "m9"], [5, "maj7"], [0, "add9"], [7, "sus4"]]],       // vi IV I V, every chord opened up
+      ["major", [[0, "sus2"], [7, "sus2"], [5, "sus2"], [0, "sus4"]]],     // quartal drift, no third to pull anywhere
+      ["major", [[0, "maj9"], [4, "m7"], [5, "maj9"], [7, "sus4"]]],       // I iii IV V: the mediant that sounds like light
     ],
     chip: [                                                                // the console's songs: bright, plain triads
       ["major", [[0, "maj"], [7, "maj"], [9, "min"], [5, "maj"]]],         // I V vi IV
@@ -692,9 +692,9 @@
         let w = "a"; while (w.length < 4000) w = w.replace(/[ab]/g, (c) => (c === "a" ? "ab" : "a"));
         const [la, lb] = pick([[3, 2], [3, 2], [5, 3]]), fib = []; let at = 0;
         for (const c of w) { fib.push([at, c === "a"]); at += c === "a" ? la : lb; }
-        const H = [6, 7, 8, 8, 9, 9, 10, 10, 11, 12, 12, 13];
-        song.otherwavep = { g, mat: 0.8 + 0.45 * g.random(), cyc, cyc2, fib, fi: 0, step: 0, bars: 0,
-          plate: Array.from({ length: 12 }, () => g.random() < 0.5), motif: Array.from({ length: 4 }, () => pick(H)),
+        // the motif is steps in the throat's ladder of chord-true harmonics (see below), so every form of it stays sweet
+        song.otherwavep = { g, mat: 0.9 + 0.2 * g.random(), cyc, cyc2, fib, fi: 0, step: 0, bars: 0,
+          plate: Array.from({ length: 12 }, () => g.random() < 0.5), motif: Array.from({ length: 4 }, () => Math.floor(g.random() * 5)),
           when: pick([[0, 1, 2, 3], [0, 1.5, 2, 3], [0, 0.75, 2, 2.5], [0, 2, 2.5, 3.5]]), drum: pick([38, 40, 43, 45]),
           lead: pick(["theremin", "theremin", "lissajous", "phaselead", "bell"]), keys: pick(["chebyshev", "besselkeys", "besselkeys"]) };
       }
@@ -723,11 +723,13 @@
       }
       const at = (b) => b * beat;
       const put = (t, inst, note, dur, vel, opt) => { const x = ev(t, inst, note, dur, vel, 0); x.opt = { seed: Math.trunc(P.g.random() * 1e6), ...opt }; out.push(x); };
-      // the throat singer: the motif, worked a different way each bar of four
-      const form = i % 4, inv = (h) => 19 - h, m = P.motif;
-      let path = [m, m.slice().reverse(), m.map(inv), m.map(inv).reverse()][form].map((h, k) => [P.when[k], h]);
-      if (tune) path = path.map(([b, h]) => [b, 4 + Math.round((h - 6) / 2.5)]);          // under the tune: low harmonics, out of its way
-      if (!full) path = [[0, tune ? 4 : 8], [2, tune ? 5 : form % 2 ? 9 : 10]];          // outside the grooves: it breathes slowly
+      // the throat singer: the motif, worked a different way each bar of four, on a ladder of harmonics that belong to
+      // the chord (the 5th, octave, 9th, its third: the major 10th only over a major chord, never the 7th, 11th or 13th)
+      const minor = chordNotes.some((n) => mod(n - root, 12) === 3);
+      const LAD = minor ? [6, 8, 9, 12, 16] : [6, 8, 9, 10, 12], form = i % 4, inv = (x) => 4 - x, m = P.motif;
+      let path = [m, m.slice().reverse(), m.map(inv), m.map(inv).reverse()][form].map((x, k) => [P.when[k], LAD[x]]);
+      if (tune) path = path.map(([b, h]) => [b, h >= 9 ? 4 : 3]);                         // under the tune: low and plain, out of its way
+      if (!full) path = [[0, tune ? 3 : 8], [2, tune ? 4 : form % 2 ? 6 : 12]];          // outside the grooves: it breathes slowly
       if (this.energy > 0.08 && !(s.kind === "intro" && i < 1)) put(0, "throat", drone, at(4) * 0.98, full ? 0.95 : 0.75, { beat, path });
       const steps = 16, base = P.step;
       P.step += steps; P.bars += 1;
@@ -757,9 +759,10 @@
         // behind each bar; after 48 bars they're back in step
         const lag = (P.bars * 0.25) % 12, whole = Math.floor(lag), frac = lag - whole;
         for (let q = 0; q < steps; q++) {
-          if (P.plate[mod(base + q, 12)]) put(at(q / 4), "xeno", 96 + (mod(base + q, 12) % 3) * 2, 0.1, 0.5, { kind: "tick", mat: P.mat, pan: -0.25 });
+          const top = (k) => tones[k % tones.length] + 36 + 12 * (tones[k % tones.length] + 36 < 84);   // chord tones, up high
+          if (P.plate[mod(base + q, 12)]) put(at(q / 4), "xeno", top(mod(base + q, 12)), 0.1, 0.42, { kind: "tick", mat: P.mat, pan: -0.25 });
           const k = mod(base + q - whole, 12);
-          if (P.plate[k] && q + frac < steps) put(at((q + frac) / 4), "xeno", 96 + (k % 3) * 2, 0.1, 0.4, { kind: "tick", mat: P.mat, pan: 0.35 });
+          if (P.plate[k] && q + frac < steps) put(at((q + frac) / 4), "xeno", top(k), 0.1, 0.34, { kind: "tick", mat: P.mat, pan: 0.35 });
         }
       }
       if ((full && i === 0) || (s.kind === "lift" && i % 8 === 0 && i > 0)) put(0, "xeno", drone + 24, 4, 0.9, { kind: "bowl", mat: P.mat, pan: 0 });   // the gong

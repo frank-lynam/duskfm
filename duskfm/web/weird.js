@@ -827,18 +827,18 @@
     }
     return [L, R];
   }
-  /* Xeno percussion: struck things with their real modes (a stretched membrane's Bessel zeros, a free bar, a singing bowl,
-     a small plate), each song's material stretching the ratios (mode^mat), so every song's drums are made of something
+  /* Xeno percussion: struck things with their real modes (a stretched membrane's Bessel zeros, a tuned bar, a tuned bowl,
+     a small plate), each song's material stretching the unpitched ones' ratios (mode^mat; bars and bowls stay tuned), so every song's drums are made of something
      else. Rung by the exact recurrence, with a mallet's click; the membrane's tension drops as it's hit (the pitch falls). */
   const XENO = {
     drum: { m: [1, 1.594, 2.136, 2.296, 2.653, 2.918, 3.156, 3.501], tau: [0.42, 0.3, 0.22, 0.2, 0.15, 0.13, 0.11, 0.09], a: [1, 0.6, 0.45, 0.35, 0.3, 0.24, 0.2, 0.15], click: 0.25 },
-    bar: { m: [1, 2.756, 5.404, 8.933], tau: [0.55, 0.22, 0.1, 0.05], a: [1, 0.45, 0.28, 0.14], click: 0.35 },
-    bowl: { m: [1, 1.004, 2.71, 2.72, 5.15, 8.2, 11.6], tau: [3.2, 3.0, 1.6, 1.5, 0.9, 0.5, 0.3], a: [1, 0.8, 0.5, 0.4, 0.3, 0.18, 0.1], click: 0.1 },
+    bar: { m: [1, 4, 9.98, 18.1], tau: [0.55, 0.2, 0.08, 0.04], a: [1, 0.35, 0.16, 0.06], click: 0.3, tuned: 1 },    // tuned like a marimba's bar
+    bowl: { m: [1, 1.004, 2, 2.007, 3, 4, 5.02], tau: [3.2, 3.0, 1.6, 1.5, 0.9, 0.5, 0.3], a: [1, 0.8, 0.45, 0.35, 0.22, 0.12, 0.06], click: 0.1, tuned: 1 },   // a tuned bowl, its pairs beating slowly
     tick: { m: [1, 1.42, 2.17, 2.94, 3.71, 4.5], tau: [0.07, 0.05, 0.04, 0.03, 0.025, 0.02], a: [1, 0.8, 0.6, 0.5, 0.4, 0.3], click: 0.6 },
   };
   function xeno(kind, f, seed, mat, pan) {
     const X = XENO[kind] || XENO.drum, r = new D.Noise(seed), long = Math.max(...X.tau), n = Math.trunc((long * 4 + 0.05) * SR), y = F(n);
-    X.m.forEach((m, j) => ring(y, 0, f * Math.pow(m, mat), X.tau[j] * (0.9 + 0.2 * r.random()), X.a[j]));
+    X.m.forEach((m, j) => ring(y, 0, f * (X.tuned ? m : Math.pow(m, mat)), X.tau[j] * (0.9 + 0.2 * r.random()), X.a[j]));
     for (let k = 0; k < 0.004 * SR; k++) y[k] += r.normal() * X.click * Math.exp(-k / (0.0008 * SR));   // the mallet
     if (kind === "drum") { let p = 0; for (let k = 0; k < 0.18 * SR && k < n; k++) { p += (TAU * f * (1 + 0.6 * Math.exp(-k / (0.025 * SR)))) / SR; y[k] += Math.sin(p) * 0.9 * Math.exp(-k / (0.09 * SR)); } }
     const L = F(n), R = F(n), gl = Math.cos(((pan + 1) * Math.PI) / 4), gr = Math.sin(((pan + 1) * Math.PI) / 4);
