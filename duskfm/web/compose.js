@@ -1206,10 +1206,16 @@
         if (!events.length) return [];
         const chord = chords[bi % chords.length], root = tonic + chord[0];
         const chordPcs = new Set(QUALITY[chord[1]].map((x) => (root + x) % 12));
-        const candidates = range(hi - lo + 1).map((n) => lo + n).filter((n) => chordPcs.has(n % 12));
+        const scalePcs = new Set(steps.map((x) => (tonic + x) % 12));
+        const chordNotes = range(hi - lo + 1).map((n) => lo + n).filter((n) => chordPcs.has(n % 12));
+        const scaleNotes = range(hi - lo + 1).map((n) => lo + n).filter((n) => scalePcs.has(n % 12));
         const origin = events[0][2], contour = events.map((x) => x[2] - origin);
         let previous = null;
         return events.map((event, k) => {
+          const [beat, length, , loud] = event;
+          // Land on harmony at strong points; let weak subdivisions use diatonic passing tones.
+          const strong = beat % 1 === 0 || length >= 1.5;
+          const candidates = strong ? chordNotes : scaleNotes;
           let interval = contour[k];
           if (kind === "invert") interval = -interval;
           else if (kind === "retrograde") interval = contour[contour.length - 1 - k];
@@ -1217,11 +1223,10 @@
           else if (kind === "variation" && k > 0 && k % 3 === 2) interval += (bi % 2 ? -2 : 2);
           const target = origin + interval;
           const note = minBy(candidates, (n) => [
-            Math.abs(n - target) + (previous === null ? 0 : 0.16 * Math.abs(n - previous)),
+            Math.abs(n - target) + (previous === null ? 0 : 0.22 * Math.abs(n - previous)),
             Math.abs(n - origin), n
           ]);
           previous = note;
-          const [beat, length, , loud] = event;
           const rhythmicShift = kind === "syncopate" && k % 2 ? 0.125 : 0;
           return [Math.min(3.75, Math.max(0, beat + rhythmicShift)), length, note, loud * (k === 0 ? 1 : 0.96)];
         });
@@ -1662,7 +1667,8 @@
       let shape = has(VOICING, quality) ? VOICING[quality] : null;
       if ((quality === "m7" || quality === "m9") && !this.key.has((root + 2) % 12)) shape = [0, 3, 7, 10];
       const pcs = shape ? sortedSet(shape.map((i) => (root + i) % 12)) : sortedSet(tones.map((t) => t % 12));
-      const center = this.voicing.length ? this.voicing.reduce((a, b) => a + b, 0) / this.voicing.length : 58;
+      const prior = this.voicing.slice();
+      const center = prior.length ? prior.reduce((a, b) => a + b, 0) / prior.length : 58;
       let best = null, bestScore = 1e9;
       for (let k = 0; k < pcs.length; k++) {
         const order = pcs.slice(k).concat(pcs.slice(0, k));
@@ -1678,7 +1684,10 @@
           for (let g = 1; g < stack.length; g++) if (stack[g] - stack[g - 1] === 1) semi = true;
           if (stack[0] < 50 || stack[stack.length - 1] > 74 || semi) continue;
           const mean = stack.reduce((a, b) => a + b, 0) / stack.length;
-          const score = Math.abs(mean - center) + Math.abs(mean - 59) * 0.35 + (stack[stack.length - 1] - stack[0]) * 0.05;
+          // Keep each keyboard voice near its previous note; register and compactness break ties.
+          const motion = prior.length ? stack.reduce((sum, n, j) => sum + Math.abs(n - prior[Math.min(j, prior.length - 1)]), 0) / stack.length : 0;
+          const score = motion * 0.9 + Math.abs(mean - center) * 0.65 + Math.abs(mean - 59) * 0.35
+            + (stack[stack.length - 1] - stack[0]) * 0.05;
           if (score < bestScore) { best = stack; bestScore = score; }
         }
       }
