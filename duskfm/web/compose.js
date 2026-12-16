@@ -447,7 +447,7 @@
       // the bridge: another progression of the family (its own tune, C), for contrast in the forms that have one
       const others = FAMILIES[family].filter((p) => p[1] !== prog && p[0] === mode);
       song.bridge = others.length ? r.choice(others)[1] : prog.slice(2).concat(prog.slice(0, 2));
-      const cph = this.makePhrases(tonic, mode, song.bridge, low);
+      const cph = this.makePhrases(tonic, mode, song.bridge, low, phrases.A);
       Object.assign(phrases, { C: cph.A, C2: cph.A2 });
       const mixed = e >= 0.45 - 0.25 * flow;          // a set, not separate songs: the beat carries through the handover (in flow, sooner)
       const into = mixed && this.songsDone > 0;
@@ -1160,15 +1160,17 @@
       return kit;
     }
 
-    makePhrases(tonic, mode, prog, low = 0) {
+    /* Compose a theme once, then make the other sections say something related.
+       The transformations work on interval contour, not absolute MIDI notes: each new bar is
+       reharmonised against its own chord, with a continuity cost so the tune still sings. */
+    makePhrases(tonic, mode, prog, low = 0, source = null) {
       const r = this.r, st = this.style, e = this.energy;
       const steps = st < 0.7 ? (mode === "major" ? [0, 2, 4, 7, 9] : [0, 3, 5, 7, 10]) : mode === "major" ? MAJOR : MINOR;
       const scale = new Set(steps.map((x) => (tonic + x) % 12));
       const lo = 59 - low, hi = 72 - low;
 
       const bar = (cell, moves, chord, anchor) => {
-        const root = tonic + chord[0], quality = chord[1];
-        const q = QUALITY[quality];
+        const root = tonic + chord[0], quality = chord[1], q = QUALITY[quality];
         const basic = new Set(q.slice(0, 4).map((x) => (root + x) % 12));
         const avoid = new Set([...basic].map((p) => (p + 1) % 12).filter((p) => !basic.has(p)));
         if (quality === "maj7" || quality === "maj9") avoid.add(root % 12);
@@ -1186,8 +1188,7 @@
           const idx = minBy(range(pool.length), (j) => [Math.abs(pool[j] - pitch), pool[j]]);
           let note = pool[Math.max(0, Math.min(pool.length - 1, idx + move))];
           if (k === 0 || length >= 1.5) {
-            const nn = note;
-            const cands = targets.filter((n) => n !== pitch || !out.length);
+            const nn = note, cands = targets.filter((n) => n !== pitch || !out.length);
             note = minBy(cands.length ? cands : targets, (n) => [Math.abs(n - nn), -n * move]);
           }
           if (out.length > 1 && out[out.length - 1][2] === out[out.length - 2][2] && out[out.length - 2][2] === note) {
@@ -1200,6 +1201,31 @@
         }
         return [out, pitch];
       };
+
+      const develop = (theme, kind, chords = prog) => theme.map((events, bi) => {
+        if (!events.length) return [];
+        const chord = chords[bi % chords.length], root = tonic + chord[0];
+        const chordPcs = new Set(QUALITY[chord[1]].map((x) => (root + x) % 12));
+        const candidates = range(hi - lo + 1).map((n) => lo + n).filter((n) => chordPcs.has(n % 12));
+        const origin = events[0][2], contour = events.map((x) => x[2] - origin);
+        let previous = null;
+        return events.map((event, k) => {
+          let interval = contour[k];
+          if (kind === "invert") interval = -interval;
+          else if (kind === "retrograde") interval = contour[contour.length - 1 - k];
+          else if (kind === "sequence") interval += (bi % 2 === 0 ? 2 : 4);
+          else if (kind === "variation" && k > 0 && k % 3 === 2) interval += (bi % 2 ? -2 : 2);
+          const target = origin + interval;
+          const note = minBy(candidates, (n) => [
+            Math.abs(n - target) + (previous === null ? 0 : 0.16 * Math.abs(n - previous)),
+            Math.abs(n - origin), n
+          ]);
+          previous = note;
+          const [beat, length, , loud] = event;
+          const rhythmicShift = kind === "syncopate" && k % 2 ? 0.125 : 0;
+          return [Math.min(3.75, Math.max(0, beat + rhythmicShift)), length, note, loud * (k === 0 ? 1 : 0.96)];
+        });
+      });
 
       const used = [];
       const phrase = (home, sparse) => {
@@ -1215,15 +1241,22 @@
         const [b3, p3] = bar(said, shape, prog[2], again);
         const ends = r.sample(ENDINGS, 2);
         let [b4] = bar(ends[0], [-1, -1], prog[3], p3);
-        const [b4b] = bar(ends[1], [1, 1], prog[3], p3);
         if (sparse || r.random() < 0.35) b4 = [];
-        return [[b1, b2, b3, b4], [b1, b2, b3, b4b]];
+        return [b1, b2, b3, b4];
       };
-      const sparse = e < 0.3;
-      const home = r.randint(63, 68) - low;
-      const [a, a2] = phrase(home, sparse);
-      const [b, b2] = phrase(home + r.choice([-4, -3, 3, 4]), sparse);
-      return { A: a, A2: a2, B: b, B2: b2 };
+
+      const sparse = e < 0.3, home = r.randint(63, 68) - low;
+      if (source && source.length === 4) {
+        // A bridge is not a new unrelated tune: it turns the established theme around.
+        return { A: develop(source, "retrograde"), A2: develop(source, "invert") };
+      }
+      const A = phrase(home, sparse);
+      // A2 is a sequence; B turns the contour upside down; B2 answers with the contour
+      // heard backwards. The rhythmic fingerprint survives each transformation.
+      const A2 = develop(A, "sequence");
+      const B = develop(A, "invert");
+      const B2 = develop(A, "retrograde");
+      return { A, A2, B, B2 };
     }
 
     nextBar() {
