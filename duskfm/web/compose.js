@@ -395,6 +395,12 @@
       const mode = chosen[0];
       let prog = chosen[1];
       if (Object.keys(m.colour).length) prog = prog.map(([d, q]) => [d, r.random() < 0.5 ? get(m.colour, q, q) : q]);
+      // Give the loop a destination: sometimes tonicise its opening chord with a dominant seventh.
+      // This creates a clear tension-to-release point without flattening each style into one cadence.
+      const sourceProg = prog;
+      prog = prog.map(([d, q]) => [d, q]);
+      const cadenceChance = 0.18 + 0.2 * this.energy + 0.08 * (this.twist ?? 0.5);
+      if (r.random() < cadenceChance) prog[3] = [mod(prog[0][0] + 7, 12), "7"];
       const tonic = mode === "major" ? this.tonic : (this.tonic + 9) % 12;
       const fits = (table) => {
         const out = {};
@@ -445,7 +451,7 @@
         return s;
       };
       // the bridge: another progression of the family (its own tune, C), for contrast in the forms that have one
-      const others = FAMILIES[family].filter((p) => p[1] !== prog && p[0] === mode);
+      const others = FAMILIES[family].filter((p) => p[1] !== sourceProg && p[0] === mode);
       song.bridge = others.length ? r.choice(others)[1] : prog.slice(2).concat(prog.slice(0, 2));
       const cph = this.makePhrases(tonic, mode, song.bridge, low, phrases.A);
       Object.assign(phrases, { C: cph.A, C2: cph.A2 });
