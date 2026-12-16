@@ -959,5 +959,17 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check("successive chord voicings prefer smooth voice motion", averageMotion < 5.5 && worstMotion < 12,
     { averageMotion, worstMotion, transitions });
 }
+{
+  // Some loops earn their return with a dominant seventh aimed at the opening harmony.
+  let cadences = 0, valid = true;
+  for (let seed = 1; seed <= 40; seed++) {
+    const c = new Composer({ seed, style: 0.55, energy: 0.7, twist: 0.7 });
+    c.nextBar();
+    const p = c.song.prog;
+    if (p[3][1] === "7" && p[3][0] === D.mod(p[0][0] + 7, 12)) cadences++;
+    else if (p[3][1] === "7" && p[3][0] !== D.mod(p[0][0] + 7, 12)) valid = false;
+  }
+  check("generated harmony sometimes builds a dominant-to-opening cadence", cadences >= 6 && valid, { cadences, valid });
+}
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);
