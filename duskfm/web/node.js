@@ -6,11 +6,12 @@
      {"op": "set", "style": 0.5, ...}         (also sheen, breath, twist, band, mood, preset, next, drift, rain, boost; no reply)
      {"op": "bar"}                            -> {"frames": n, "state": {...}} + n frames
      {"op": "note", "inst": "felt", "note": 60, "dur": 1, "vel": 0.6, "style": 0} -> {"frames": n} + n frames (one note)
+       (an orchestra instrument by name, "cello", or "orch" with "timbre": {"cello": 0.5, "trombone": 0.5}; "vibrato": cents)
      {"op": "info"}                           -> {"version", "presets", "moods", "instruments"} */
 "use strict";
 const path = require("path");
 const readline = require("readline");
-for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(__dirname, f));
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "orchestra.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(__dirname, f));
 const D = globalThis.DUSK;
 
 function pcm(l, r, format) {
@@ -54,13 +55,14 @@ async function main() {
         const [l, r] = station.bar();
         await send({ frames: l.length, state: station.state() }, pcm(l, r, format));
       } else if (cmd.op === "note") {
-        if (!D.synth.TONAL[cmd.inst] && !D.synth.DRUMS[cmd.inst] && cmd.inst !== "bass" && cmd.inst !== "eguitar" && D.weird.LEVEL[cmd.inst] === undefined) throw new Error("no such instrument: " + cmd.inst);
-        const x = D.synth.render(cmd.inst, Number(cmd.note ?? 60), Number(cmd.dur ?? 1), Number(cmd.vel ?? 0.6), Number(cmd.style ?? 0), 0, 0, { chord: cmd.chord, beat: cmd.beat, seed: cmd.seed });
+        if (!D.synth.TONAL[cmd.inst] && !D.synth.DRUMS[cmd.inst] && cmd.inst !== "bass" && cmd.inst !== "eguitar" && D.weird.LEVEL[cmd.inst] === undefined
+          && cmd.inst !== "orch" && !D.orchestra.RECIPES[cmd.inst]) throw new Error("no such instrument: " + cmd.inst);
+        const x = D.synth.render(cmd.inst, Number(cmd.note ?? 60), Number(cmd.dur ?? 1), Number(cmd.vel ?? 0.6), Number(cmd.style ?? 0), 0, 0, { chord: cmd.chord, beat: cmd.beat, seed: cmd.seed, timbre: cmd.timbre, vibrato: cmd.vibrato });
         const [l, r] = Array.isArray(x) ? x : [x, x];
         await send({ frames: l.length }, pcm(l, r, cmd.format === "f32" ? "f32" : format));
       } else if (cmd.op === "info") {
         await send({ version: D.VERSION, presets: D.PRESETS, moods: Object.keys(D.MOODS),
-          instruments: [...Object.keys(D.synth.TONAL), "bass", "eguitar", ...Object.keys(D.synth.DRUMS), ...D.weird.KINDS] });
+          instruments: [...Object.keys(D.synth.TONAL), "bass", "eguitar", ...Object.keys(D.synth.DRUMS), ...D.weird.KINDS, ...D.orchestra.NAMES, "orch"] });
       } else {
         await send({ error: "unknown op: " + cmd.op });
       }

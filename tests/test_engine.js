@@ -9,7 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const WEB = path.join(__dirname, "..", "duskfm", "web");
-for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(WEB, f));
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "orchestra.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(WEB, f));
 const D = globalThis.DUSK;
 const { SR, synth, fx, Engine, Noise } = D;
 // most checks are of the base band: sheen, breath and the ensemble off unless a check turns them on
@@ -752,6 +752,35 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const y = D.gestures.render("moan", 69, 1.1, 1, { seed: 3 });
   check(`breaths, gasps and moans: none at 0, the music unchanged with them (${counts.breath} breaths, ${counts.gasp} gasps, ${counts.moan} moans in 120 bars), ${(her - them).toFixed(1)} dB under the singer, made from averages of ${Math.min(...fams)} or more recordings`,
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
+}
+{
+  // the orchestra: eleven instruments as points in one space of numbers (orchestra.js), measured from many recordings;
+  // every one plays clean near the house level, a blend sits between its ends, and a recipe is its vector
+  const O = D.orchestra, N = 16384;
+  const centroid = (x) => {
+    const re = new Float64Array(N), im = new Float64Array(N), w = hann(N), a = Math.trunc(0.3 * SR);
+    for (let i = 0; i < N; i++) re[i] = (x[a + i] || 0) * w[i];
+    D.fft(re, im, false);
+    let num = 0, den = 0;
+    for (let k = 1; k < N / 2; k++) { const p = re[k] * re[k] + im[k] * im[k]; num += Math.log2((k * SR) / N) * p; den += p; }
+    return num / den;                                // octaves (log2 Hz), power-weighted
+  };
+  let clean = true; const levels = [], t0 = Date.now(); let secs = 0;
+  for (const name of O.NAMES) {
+    const r = O.RECIPES[name], note = Math.round((r.regLow + r.regHigh) / 2), x = synth.render(name, note, 1.5, 0.6, 0);
+    secs += x.length / SR; clean = clean && x.every(Number.isFinite) && maxAbs(x) <= 0.97;
+    levels.push(rmsDb(x.subarray(Math.trunc(0.4 * SR), Math.trunc(1.4 * SR))));
+  }
+  const speed = secs / ((Date.now() - t0) / 1000);
+  const cello = centroid(synth.render("cello", 50, 1.5, 0.6, 0)), bone = centroid(synth.render("trombone", 50, 1.5, 0.6, 0));
+  const half = centroid(synth.render("orch", 50, 1.5, 0.6, 0, 0, 0, { timbre: { cello: 0.5, trombone: 0.5 } }));
+  const between = (half - cello) * (half - bone) < 0;
+  const same = JSON.stringify(O.vector(O.timbre(O.vector("cello")))) === JSON.stringify(O.vector("cello"))
+    && O.vector("cello").length === O.VECTOR_LENGTH && O.NAMES.every((n) => O.RECIPES[n].n >= 10);
+  const soft = rmsDb(synth.render("trumpet", 64, 1, 0.2, 0)), loud = rmsDb(synth.render("trumpet", 64, 1, 0.9, 0));
+  check(`the orchestra: ${O.NAMES.length} instruments clean at ${Math.min(...levels).toFixed(0)} to ${Math.max(...levels).toFixed(0)} dB, half cello half trombone between them (${(2 ** cello).toFixed(0)} / ${(2 ** half).toFixed(0)} / ${(2 ** bone).toFixed(0)} Hz centroid), a recipe is its vector, louder played louder, ${speed.toFixed(0)} times real time`,
+    O.NAMES.length === 11 && clean && Math.min(...levels) > -24 && Math.max(...levels) < -15 && between && same && loud - soft > 6 && speed > 10,
+    [clean, levels, cello, half, bone, same, soft, loud, speed]);
 }
 {
   // the ensemble (always on; 0 here, for the test, leaves it out): each song draws a line-up from weird.js, by section, and the music the
