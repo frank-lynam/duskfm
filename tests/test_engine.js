@@ -922,5 +922,21 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`a station code holds the seed and the dials, the twist too (${code}), and reads back`, code === "00000007-809933004033"
     && back.seed === 7 && back.style === 0.5 && back.energy === 0.6 && back.mood === "winter" && back.twist === 0.2 && D.readCode("1234") === null, [code, back]);
 }
+{
+  // The A theme is the source material: A2 sequences it, B inverts its contour,
+  // B2 answers in retrograde, and C carries the theme into the bridge harmony.
+  let linked = 0, transformed = 0, bounded = true;
+  const rhythm = (p) => p.map((bar) => bar.map((e) => e[0] + ":" + e[1]).join(",")).join("|");
+  for (let seed = 1; seed <= 16; seed++) {
+    const c = new Composer({ seed, style: 0.35, energy: 0.55 });
+    c.nextBar();
+    const p = c.song.phrases;
+    linked += rhythm(p.A) === rhythm(p.B) && rhythm(p.A) === rhythm(p.B2);
+    transformed += p.A.some((bar, bi) => bar.some((e, k) => p.B[bi][k] && e[2] !== p.B[bi][k][2]));
+    for (const name of ["A", "A2", "B", "B2", "C", "C2"]) for (const bar of p[name]) for (const e of bar) bounded = bounded && Number.isFinite(e[2]) && e[2] >= 57 && e[2] <= 72;
+  }
+  check("themes develop rather than restart: shared rhythm, transformed contour, and bounded bridge notes",
+    linked >= 12 && transformed >= 12 && bounded, { linked, transformed, bounded });
+}
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);
