@@ -938,5 +938,26 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check("themes develop rather than restart: shared rhythm, transformed contour, and bounded bridge notes",
     linked >= 12 && transformed >= 12 && bounded, { linked, transformed, bounded });
 }
+{
+  // Voice-leading is a global choice across successive chords, not four unrelated close-position stacks.
+  let totalMotion = 0, worstMotion = 0, transitions = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    const c = new Composer({ seed, style: 0.45, energy: 0.5 });
+    c.key = new Set([0, 2, 4, 5, 7, 9, 11]);
+    const chords = [[60, "maj7"], [65, "maj7"], [67, "7"], [62, "m7"], [60, "maj7"]];
+    let previous = null;
+    for (const [root, quality] of chords) {
+      const notes = c.voice(D.QUALITY ? D.QUALITY[quality].map((n) => root + n) : [root, root + 4, root + 7, root + 11], root, quality).slice();
+      if (previous) {
+        const motion = notes.reduce((sum, n, i) => sum + Math.abs(n - previous[Math.min(i, previous.length - 1)]), 0) / notes.length;
+        totalMotion += motion; worstMotion = Math.max(worstMotion, motion); transitions++;
+      }
+      previous = notes;
+    }
+  }
+  const averageMotion = totalMotion / transitions;
+  check("successive chord voicings prefer smooth voice motion", averageMotion < 5.5 && worstMotion < 12,
+    { averageMotion, worstMotion, transitions });
+}
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);
