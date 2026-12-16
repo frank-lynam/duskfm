@@ -952,20 +952,22 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     && back.seed === 7 && back.style === 0.5 && back.energy === 0.6 && back.mood === "winter" && back.twist === 0.2 && D.readCode("1234") === null, [code, back]);
 }
 {
-  // The A theme is the source material: A2 sequences it, B inverts its contour,
-  // B2 answers in retrograde, and C carries the theme into the bridge harmony.
-  let linked = 0, transformed = 0, bounded = true;
+  // The A theme is the source material: B turns its contour over (or round), B2 the same with A2's ending, and the
+  // bridge carries the theme into its own harmony; none of them only repeats a section already heard.
+  let linked = 0, transformed = 0, bounded = true, distinct = 0;
   const rhythm = (p) => p.map((bar) => bar.map((e) => e[0] + ":" + e[1]).join(",")).join("|");
   for (let seed = 1; seed <= 16; seed++) {
     const c = new Composer({ seed, style: 0.35, energy: 0.55 });
     c.nextBar();
     const p = c.song.phrases;
-    linked += rhythm(p.A) === rhythm(p.B) && rhythm(p.A) === rhythm(p.B2);
+    linked += rhythm(p.A) === rhythm(p.B) && rhythm(p.A2) === rhythm(p.B2);
     transformed += p.A.some((bar, bi) => bar.some((e, k) => p.B[bi][k] && e[2] !== p.B[bi][k][2]));
     for (const name of ["A", "A2", "B", "B2", "C", "C2"]) for (const bar of p[name]) for (const e of bar) bounded = bounded && Number.isFinite(e[2]) && e[2] >= 57 && e[2] <= 72;
+    const heard = ["A", "A2", "B", "B2", "C", "C2"].filter((n) => p[n]).map((n) => JSON.stringify(p[n].map((bar) => bar.map((e) => e[2]))));
+    distinct += new Set(heard).size === heard.length;
   }
-  check("themes develop rather than restart: shared rhythm, transformed contour, and bounded bridge notes",
-    linked >= 12 && transformed >= 12 && bounded, { linked, transformed, bounded });
+  check("themes develop rather than restart: shared rhythm, transformed contour, bounded notes, no section a copy",
+    linked >= 12 && transformed >= 12 && bounded && distinct >= 14, { linked, transformed, bounded, distinct });
 }
 {
   // Voice-leading is a global choice across successive chords, not four unrelated close-position stacks.
