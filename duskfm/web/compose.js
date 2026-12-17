@@ -400,7 +400,8 @@
       const sourceProg = prog;
       prog = prog.map(([d, q]) => [d, q]);
       const cadenceChance = 0.18 + 0.2 * this.energy + 0.08 * (this.twist ?? 0.5);
-      if (r.random() < cadenceChance) prog[3] = [mod(prog[0][0] + 7, 12), "7"];
+      const cadence = new D.Noise((Number(this.seed) ^ Math.imul(this.songsDone + 1, 0x68e31da4) ^ 0xcade) >>> 0);   // (its own stream)
+      if (cadence.random() < cadenceChance) prog[3] = [mod(prog[0][0] + 7, 12), "7"];
       const tonic = mode === "major" ? this.tonic : (this.tonic + 9) % 12;
       const fits = (table) => {
         const out = {};

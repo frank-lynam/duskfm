@@ -293,8 +293,13 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
       const A = songs[a].insts, B = songs[b].insts; let k = 0; for (const x of A) if (B.has(x)) k++;
       same = Math.max(same, k / (A.size + B.size - k));
     }
-    // (ambient barely has a beat; dubstep is 140, half-time, drum & bass 174, dub techno 116-122, future garage 132-140, by definition)
-    const fine = forms >= 3 && beats >= (name === "ambient" ? 1 : 4) && spread >= (["dubstep", "dnb", "dubtechno", "futuregarage"].includes(name) ? 0 : 8) && same < (name === "chiptune" ? 1.01 : 0.95);
+    // (ambient barely has a beat; dubstep is 140, half-time, drum & bass 174, dub techno 116-122, future garage 132-140, by definition;
+    // a style held to a narrow band of tempos spreads over half of it: pulse 100-112, balearic 98-108, kosmische 112-124,
+    // otherwave 88-100, city pop 104-118. Twelve draws from a 10-12 BPM band span 8 only by luck: on 1.21.0, seven in
+    // ten other samples of twelve balearic songs didn't. Pulse is one small ensemble (marimbas, as chiptune is its console))
+    const narrow = { pulse: 6, balearic: 5, kosmische: 6, otherwave: 6, citypop: 7 };
+    const fine = forms >= 3 && beats >= (name === "ambient" ? 1 : 4) && spread >= (["dubstep", "dnb", "dubtechno", "futuregarage"].includes(name) ? 0 : narrow[name] ?? 8)
+      && same < (name === "chiptune" || name === "pulse" ? 1.01 : 0.95);
     ok = ok && fine;
     out.push(`${name} ${forms}/${beats}/${spread}`);
     if (!fine) out.push(["<-", forms, beats, spread, same.toFixed(2)]);

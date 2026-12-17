@@ -256,6 +256,11 @@ three, broken; straight, galloping, triplet or sparse hats), bass (pumping, octa
 and chord rhythm (whole notes, a 3-3-2, off-beats, stabs). Ambient songs have forms of their own, and most a tune
 drifting over them (only its long notes, softly).
 
+A song grows from one theme. Its B section is the A tune turned upside down or played backwards (the same rhythm,
+sung over B's chords), and a bridge turns the theme again over its own progression, so the sections sound related,
+not like separate tunes. The chords lean home: now and then the loop's last chord becomes the dominant seventh of its
+first. The keyboard's voices move as little as they can from chord to chord.
+
 ## A set, not separate songs
 
 Songs hand over like a DJ set: the next comes in a related key (a fourth or a fifth away, the same, or a step up),
