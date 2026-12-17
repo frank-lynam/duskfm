@@ -6,7 +6,7 @@
      {"op": "set", "style": 0.5, ...}         (also sheen, breath, twist, band, mood, preset, next, drift, rain, boost; no reply)
      {"op": "bar"}                            -> {"frames": n, "state": {...}} + n frames
      {"op": "note", "inst": "felt", "note": 60, "dur": 1, "vel": 0.6, "style": 0} -> {"frames": n} + n frames (one note)
-       (an orchestra instrument by name, "cello", or "orch" with "timbre": {"cello": 0.5, "trombone": 0.5}; "vibrato": cents)
+       (an orchestra instrument by name, "cello", or "orch" with "timbre": {"cello": 0.5, "trombone": 0.5}; "vibrato": cents; "play": "jazz")
      {"op": "info"}                           -> {"version", "presets", "moods", "instruments"} */
 "use strict";
 const path = require("path");
@@ -57,7 +57,7 @@ async function main() {
       } else if (cmd.op === "note") {
         if (!D.synth.TONAL[cmd.inst] && !D.synth.DRUMS[cmd.inst] && cmd.inst !== "bass" && cmd.inst !== "eguitar" && D.weird.LEVEL[cmd.inst] === undefined
           && cmd.inst !== "orch" && !D.orchestra.RECIPES[cmd.inst]) throw new Error("no such instrument: " + cmd.inst);
-        const x = D.synth.render(cmd.inst, Number(cmd.note ?? 60), Number(cmd.dur ?? 1), Number(cmd.vel ?? 0.6), Number(cmd.style ?? 0), 0, 0, { chord: cmd.chord, beat: cmd.beat, seed: cmd.seed, timbre: cmd.timbre, vibrato: cmd.vibrato });
+        const x = D.synth.render(cmd.inst, Number(cmd.note ?? 60), Number(cmd.dur ?? 1), Number(cmd.vel ?? 0.6), Number(cmd.style ?? 0), 0, 0, { chord: cmd.chord, beat: cmd.beat, seed: cmd.seed, timbre: cmd.timbre, vibrato: cmd.vibrato, play: cmd.play });
         const [l, r] = Array.isArray(x) ? x : [x, x];
         await send({ frames: l.length }, pcm(l, r, cmd.format === "f32" ? "f32" : format));
       } else if (cmd.op === "info") {

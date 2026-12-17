@@ -116,17 +116,22 @@ moving the dial never reshuffles the song that's playing.
 
 ## The orchestra
 
-Eleven orchestral instruments (violin, cello, flute, oboe, clarinet, bassoon, alto sax, horn, trumpet, trombone,
-tuba), each one a set of numbers: its harmonics' colour in third-octave bands at three loudnesses in the low and high
+Twelve orchestral instruments (violin, cello, flute, oboe, clarinet, bassoon, alto sax, tenor sax, horn, trumpet,
+trombone, tuba), each one a set of numbers: its harmonics' colour in third-octave bands at three loudnesses in the low and high
 halves of its range, how hollow its even harmonics are, its breath or bow noise, how it speaks and lets go, its
-vibrato. Every number is the median of 93 to 352 notes from the University of Iowa's recordings: none of them is in
+vibrato. Every number is the median of 57 to 352 notes from the University of Iowa's recordings (the tenor's from the
+Good-sounds dataset): none of them is in
 duskfm, and none can be rebuilt from it. Because an instrument is just numbers, any blend of them is an instrument
 too, so halfway between a cello and a trombone is one voice, not two playing together:
 
 ```python
 st.note("cello", 50)                                            # by name
 st.note("orch", 50, timbre={"cello": 0.5, "trombone": 0.5})     # any blend, weighted
+st.note("tenorsax", 50, vel=0.9, play="jazz")                    # played as jazz
 ```
+
+`play="jazz"` works on any of them: a scoop up into each note, a vibrato that waits and then swings wide, more
+air in a soft note (subtone) and a growl in a loud one.
 
 In JavaScript, `DUSK.orchestra` has `render(note, dur, vel, { timbre })`, and `vector()` / `fromVector()` give
 the whole space as one array of numbers to explore. The songs don't use it yet.

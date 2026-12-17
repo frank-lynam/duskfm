@@ -93,6 +93,7 @@ check("one instrument's note alone, and a clear error for one that doesn't exist
 blend = st.note("orch", 50, 1.0, 0.6, timbre={"cello": 0.5, "trombone": 0.5})
 check("the orchestra by name or as a blend: half cello, half trombone",
       len(st.note("cello", 50, 1.0, 0.6)) > SR * 4 and len(blend) > SR * 4)
+check("the tenor sax played as jazz", len(st.note("tenorsax", 50, 1.0, 0.9, play="jazz")) > SR * 4)
 for s in (st, again, other, f32):
     s.close()
 

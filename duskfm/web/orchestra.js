@@ -1,8 +1,10 @@
-/* The orchestra: eleven instruments as points in one space of numbers, so any blend of them plays too (half cello,
+/* The orchestra: twelve instruments as points in one space of numbers, so any blend of them plays too (half cello,
    half trombone is a real instrument here, not two playing at once).
 
-   Each recipe is the median of many notes (93 to 352 each) from the University of Iowa's instrument recordings
-   (theremin.music.uiowa.edu/MIS.html), measured, never shipped: no single note can be rebuilt from them.
+   Each recipe is the median of many notes (57 to 352 each) from the University of Iowa's instrument recordings
+   (theremin.music.uiowa.edu/MIS.html; the tenor sax's from the Good-sounds dataset, UPF, zenodo.org/records/820937:
+   its soft and loud colours step from its measured mf as the alto's do, and it plays with the alto's vibrato),
+   measured, never shipped: no single note can be rebuilt from them.
    - pp_low .. ff_high: the harmonics' level wherever they fall, in third-octave bands 63 Hz .. 16 kHz, as a density
      (each harmonic's power over the spacing between harmonics, dB from the loudest band), so a body's resonance reads
      the same under a low note's many harmonics as under a high note's few: what makes a cello a cello whatever note it
@@ -99,6 +101,16 @@
       noise_low: [-105,-101,-97,-93,-89,-85,-83,-82,-79,-76,-74,-65,-51,-50,-46,-45,-41,-37,-32,-31,-28,-24,-22,-19,-16],
       noise_high: [-112,-108,-104,-100,-96,-92,-88,-84,-80,-76,-82,-76,-68,-68,-55,-58,-53,-52,-47,-42,-38,-36,-33,-31,-28],
       body: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,2,4,4,4,5,5,4,2,0,0,0,-1,2,2,1,0,2,2,1,-1,-4,-4,-2,1,2,2,0,0,-1,-2,-1,0,0,0,0,0,1,0,0,0,0,-1,-1,0,1,1,0,0,1,1,0,-1,0,0,0,0,0,0,0,0,0,0,0,0,0,-1] },
+    tenorsax: { n: 66, lo: 44, hi: 76, regLow: 52.1, regHigh: 68.1, even: -0.1, attack: 0.05, release: 0.46, vibRate: 4.65, vibDepth: 6.0, shimLow: 0.04, shimMid: 0.12, shimHigh: 0.17, jitter: 0.181, wander: 0.803, tiltA: 0.131, tiltR: 0.458, vibTrem: 1.137, vibBright: 0.1746,
+      pp_low: [-12,-10,-8,-6,-4,-1,0,-1,-2,-4,-16,-25,-25,-26,-32,-34,-43,-49,-55,-53,-71,-75,-77,-84,-96],
+      mf_low: [-10,-8,-6,-4,-2,-1,0,0,-1,-2,-7,-14,-13,-13,-15,-17,-25,-30,-36,-39,-55,-62,-65,-73,-89],
+      ff_low: [-11,-9,-7,-5,-3,-1,0,0,-1,-2,-7,-12,-9,-11,-13,-13,-21,-26,-32,-37,-50,-52,-59,-65,-81],
+      pp_high: [-14,-12,-10,-8,-6,-4,-2,0,-2,-6,-7,-15,-20,-21,-24,-26,-42,-52,-50,-48,-60,-70,-78,-88,-110],
+      mf_high: [-14,-12,-10,-8,-6,-4,-2,0,-2,-4,-6,-10,-12,-15,-17,-20,-28,-33,-36,-37,-54,-62,-62,-72,-96],
+      ff_high: [-14,-12,-10,-8,-6,-4,-2,0,-2,-5,-6,-11,-13,-14,-16,-20,-26,-30,-32,-38,-50,-56,-59,-70,-88],
+      noise_low: [-106,-102,-98,-94,-90,-86,-82,-82,-76,-76,-70,-60,-56,-57,-53,-52,-46,-42,-42,-45,-36,-31,-30,-27,-23],
+      noise_high: [-112,-108,-104,-100,-96,-92,-88,-84,-80,-76,-72,-73,-65,-59,-56,-54,-46,-42,-44,-45,-39,-35,-37,-31,-27],
+      body: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,4,4,1,-2,-3,-3,-2,-2,0,1,1,1,0,-1,-2,-1,0,1,1,0,1,1,0,0,0,1,1,1,0,-1,-3,-3,-1,0,0,0,2,1,0,0,2,4,3,1,0,1,2,2,-1,-3,-2,0,1,0,-1,-3] },
     horn: { n: 93, lo: 34, hi: 77, regLow: 45.9, regHigh: 70.0, even: 1.0, attack: 0.02, release: 0.07, vibRate: 4.02, vibDepth: 0.0, shimLow: 0.06, shimMid: 0.2, shimHigh: 0.61, jitter: 0.664, wander: 4.231, tiltA: 0.535, tiltR: 0.399, vibTrem: 0.0, vibBright: 0.0,
       pp_low: [-17,-15,-13,-11,-8,-5,-2,-1,0,-1,-4,-12,-16,-26,-31,-42,-55,-68,-75,-73,-78,-80,-84,-86,-88],
       mf_low: [-17,-15,-13,-11,-8,-5,-2,-1,0,-1,-4,-12,-16,-26,-31,-42,-55,-68,-75,-73,-78,-80,-84,-86,-88],
@@ -222,9 +234,16 @@
     return out;
   }
 
+  /* how it's played, on any instrument: play "jazz" is a scoop up into each note, a vibrato that waits then swings
+     wide, more air when soft (subtone) and a growl when loud. Each is also its own option. */
+  const PLAYS = { jazz: { scoop: 60, vibDelay: 0.35, vibWide: 3, breath: 6, growl: 0.35 } };
+
   /* one note. opt: { timbre (a name, blend, vector or recipe; cello if none), seed, vibrato (cents, a player's, added
-     to the recipe's), rate (Hz) } */
+     to the recipe's), rate (Hz), play ("jazz"), scoop (cents below, sliding up over the first 100 ms or so), vibDelay (seconds
+     before the vibrato comes in), vibWide (times the recipe's vibrato), breath (dB more air, at pp, none at ff),
+     growl (0..1, at ff: a hum through the horn, rough and brighter) } */
   function render(note, dur, vel, opt = {}) {
+    opt = Object.assign({}, PLAYS[opt.play] || {}, opt);
     const r = timbre(opt.timbre || "cello"), rng = new D.Noise(((opt.seed || 1) * 2654435761 + note * 97) >>> 0);
     const f = 440 * Math.pow(2, (note - 69) / 12), env = atVel(r, vel, note);
     const phases = F(TABLE / 2); for (let k = 0; k < phases.length; k++) phases[k] = rng.uniform(0, TAU);
@@ -238,13 +257,18 @@
     const toward = (amp, t) => { const v = (t <= hold ? kA : kR) * -20 * Math.log10(amp + 1e-4); return Math.max(-1, Math.min(1, v)); };
     const attack = Math.max(0.01, r.attack), release = Math.max(0.03, r.release);
     const tauA = attack / 2.3, tauR = release / 3.45, hold = Math.max(dur, attack), n = Math.trunc((hold + 4 * tauR + 0.02) * SR);
-    const depth = (r.vibDepth || 0) + (opt.vibrato || 0), rate = opt.rate || r.vibRate || 5.5;
+    const depth = (r.vibDepth || 0) * (opt.vibWide || 1) + (opt.vibrato || 0), rate = opt.rate || r.vibRate || 5.5;
     const shim = [r.shimLow || 0, r.shimMid || 0, r.shimHigh || 0].map((v) => v * SHIM_CAL), wv = shim.map(() => wander(rng, n));
     const lnTen = Math.log(10) / 20;
     const out = F(n);
     // a player's pitch never holds still: a slow wander and a fast jitter (cents), as measured
     const wan = wander(rng, n, 0.06), jit = wander(rng, n, 0.002), W = WAN_CAL * (r.wander || 0), J = JIT_CAL * (r.jitter || 0);
     let ph = 0, g0 = 1, g1 = 1, g2 = 1, pj = 0;
+    const vd = opt.vibDelay != null ? opt.vibDelay : 0.15, vr = opt.vibDelay != null ? Math.max(0.35, opt.vibDelay) : 0.35;
+    const scoop = opt.scoop || 0, tauS = 0.04 + 0.03 * rng.uniform(0, 1);
+    // a growl: a hum sung through the horn beats against the tone, roughly (a wobbling 25-40 Hz), louder at ff
+    const loud = Math.max(0, Math.min(1, (vel - 0.55) / 0.4)), gr = (opt.growl || 0) * loud, grF = 25 + 15 * rng.uniform(0, 1), grW = wander(rng, n, 0.02);
+    let grPh = 0;
     const inc = (f * TABLE) / SR, vibPh = rng.uniform(0, TAU);
     // a vibrato sweeps each harmonic across the body's resonances, so they swell and fade with it (a violin's shimmer):
     // the colour at the top and the bottom of the sweep, as changes from the steady one
@@ -260,7 +284,7 @@
         const j = i >> 6; pj = W * wan[j] + J * jit[j];
         g0 = Math.exp(lnTen * shim[0] * wv[0][j]); g1 = Math.exp(lnTen * shim[1] * wv[1][j]); g2 = Math.exp(lnTen * shim[2] * wv[2][j]);
       }
-      const sw = Math.min(1, Math.max(0, (t - 0.15) / 0.35)) * Math.sin(TAU * rate * t + vibPh), vib = depth * sw + pj;
+      const sw = Math.min(1, Math.max(0, (t - vd) / vr)) * Math.sin(TAU * rate * t + vibPh), vib = depth * sw + pj - scoop * Math.exp(-t / tauS);
       ph += inc * Math.pow(2, vib / 1200);
       if (ph >= TABLE) ph -= TABLE;
       const j = Math.trunc(ph), fr = ph - j, j2 = (j + 1) & (TABLE - 1);
@@ -270,7 +294,9 @@
       // a breath or lip vibrato is also a swell and a colour (vibTrem dB, vibBright octaves, per 10 cents of it)
       const vt = Math.exp(lnTen * (r.vibTrem || 0) * (depth / 10) * sw);
       const d = Math.max(-1, Math.min(1, toward(amp, t) - VB_CAL * (r.vibBright || 0) * (depth / 10) * sw)), o = d >= 0 ? dark : bright, c = o[j] + (o[j2] - o[j]) * fr, e = Math.abs(d);
-      out[i] = (a * (1 - e) + c * e) * amp * vt;
+      let gm = 1;
+      if (gr > 0) { grPh += TAU * grF * Math.pow(2, 0.08 * grW[i >> 6]) / SR; gm = 1 + gr * 0.6 * Math.sin(grPh) * (1 + 0.5 * grW[i >> 6]); }
+      out[i] = (a * (1 - e) + c * e + (gr > 0 ? gr * 0.5 * (bright[j] + (bright[j2] - bright[j]) * fr - a) : 0)) * amp * vt * gm;
     }
     // the air between the harmonics (bow, breath): its own spectrum, measured band by band against the harmonics',
     // darker as it's softer, as the tone; it wavers with the top region
@@ -283,7 +309,8 @@
     let want = 0; for (let k = 0; k <= m / 2; k++) want += Math.pow(10, db[k] / 10);
     want *= 2 / m;                                   // (minimumPhase gives its shape at unit peak: set the level here)
     let got = 0; for (let i = 0; i < n; i++) got += shaped[i] * shaped[i];
-    const ng = Math.sqrt(want / (got / n + 1e-30));
+    // (subtone: a soft note with more air in it, opt.breath dB at pp, none by ff)
+    const ng = Math.sqrt(want / (got / n + 1e-30)) * Math.pow(10, (opt.breath || 0) * Math.max(0, 1 - vel / 0.8) / 20);
     for (let i = 0; i < n; i++) shaped[i] *= ng;
     let lp = 0;
     for (let i = 0; i < n; i++) {
@@ -296,5 +323,5 @@
     return out;
   }
 
-  D.orchestra = { RECIPES, BANDS, SCALARS, ENVS, VECTOR_LENGTH, NAMES: Object.keys(RECIPES), vector, fromVector, timbre, render };
+  D.orchestra = { RECIPES, PLAYS, BANDS, SCALARS, ENVS, VECTOR_LENGTH, NAMES: Object.keys(RECIPES), vector, fromVector, timbre, render };
 })(globalThis.DUSK = globalThis.DUSK || {});

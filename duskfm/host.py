@@ -119,15 +119,18 @@ class Station:
         return body
 
     def note(self, inst: str, note: float, dur: float = 1.0, vel: float = 0.6, style: float = 0.0,
-             timbre=None, vibrato: float = 0.0) -> bytes:
+             timbre=None, vibrato: float = 0.0, play: str = "") -> bytes:
         """One instrument's note alone (stereo, the same in both sides). An orchestra instrument goes by name
-        ("cello"), or as "orch" with a timbre: a blend ({"cello": 0.5, "trombone": 0.5}) or a vector of numbers."""
+        ("cello"), or as "orch" with a timbre: a blend ({"cello": 0.5, "trombone": 0.5}) or a vector of numbers;
+        play="jazz" plays it as jazz (a scoop up into it, a late wide vibrato, breath when soft, a growl when loud)."""
         with self.lock:
             msg = {"op": "note", "inst": inst, "note": note, "dur": dur, "vel": vel, "style": style}
             if timbre is not None:
                 msg["timbre"] = timbre
             if vibrato:
                 msg["vibrato"] = vibrato
+            if play:
+                msg["play"] = play
             self._send(msg)
             return self._reply()[1]
 

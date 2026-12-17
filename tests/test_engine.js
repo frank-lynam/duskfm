@@ -759,7 +759,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
 }
 {
-  // the orchestra: eleven instruments as points in one space of numbers (orchestra.js), measured from many recordings;
+  // the orchestra: twelve instruments as points in one space of numbers (orchestra.js), measured from many recordings;
   // every one plays clean near the house level, a blend sits between its ends, and a recipe is its vector
   const O = D.orchestra, N = 16384;
   const centroid = (x) => {
@@ -784,8 +784,34 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     && O.vector("cello").length === O.VECTOR_LENGTH && O.NAMES.every((n) => O.RECIPES[n].n >= 10);
   const soft = rmsDb(synth.render("trumpet", 64, 1, 0.2, 0)), loud = rmsDb(synth.render("trumpet", 64, 1, 0.9, 0));
   check(`the orchestra: ${O.NAMES.length} instruments clean at ${Math.min(...levels).toFixed(0)} to ${Math.max(...levels).toFixed(0)} dB, half cello half trombone between them (${(2 ** cello).toFixed(0)} / ${(2 ** half).toFixed(0)} / ${(2 ** bone).toFixed(0)} Hz centroid), a recipe is its vector, louder played louder, ${speed.toFixed(0)} times real time`,
-    O.NAMES.length === 11 && clean && Math.min(...levels) > -24 && Math.max(...levels) < -15 && between && same && loud - soft > 6 && speed > 10,
+    O.NAMES.length === 12 && clean && Math.min(...levels) > -24 && Math.max(...levels) < -15 && between && same && loud - soft > 6 && speed > 10,
     [clean, levels, cello, half, bone, same, soft, loud, speed]);
+}
+{
+  // played as jazz, on any instrument: it scoops up into the note (starts flat), and a loud one growls (a hum beating
+  // against the tone: sidebands 25-40 Hz from the fundamental); a plain note does neither
+  const O = D.orchestra, f0 = 440 * Math.pow(2, (52 - 69) / 12), N = 4096;
+  const pitch = (x, t) => {                            // cents from f0: the strongest peak near it, 85 ms window
+    const re = new Float64Array(N), im = new Float64Array(N), w = hann(N), a = Math.trunc(t * SR);
+    for (let i = 0; i < N; i++) re[i] = (x[a + i] || 0) * w[i];
+    const M = 1 << 17, R = new Float64Array(M), I = new Float64Array(M); R.set(re); D.fft(R, I, false);
+    let best = 0, bk = 0;
+    for (let k = Math.floor((f0 * 0.9 * M) / SR); k < (f0 * 1.1 * M) / SR; k++) { const p = R[k] * R[k] + I[k] * I[k]; if (p > best) { best = p; bk = k; } }
+    return 1200 * Math.log2((bk * SR) / M / f0);
+  };
+  const side = (x) => {                                // dB: the strongest sideband 15-45 Hz above f0, against f0
+    const n = 1 << 16, re = new Float64Array(n), im = new Float64Array(n), w = hann(n), a = Math.trunc(0.5 * SR);
+    for (let i = 0; i < n; i++) re[i] = (x[a + i] || 0) * w[i];
+    D.fft(re, im, false);
+    const p = (lo, hi) => { let m = 0; for (let k = Math.floor((lo * n) / SR); k < (hi * n) / SR; k++) m = Math.max(m, re[k] * re[k] + im[k] * im[k]); return m; };
+    return 10 * Math.log10(p(f0 + 15, f0 + 45) / p(f0 - 3, f0 + 3));
+  };
+  const plain = O.render(52, 2.2, 0.95, { timbre: "tenorsax", seed: 2 }), jazz = O.render(52, 2.2, 0.95, { timbre: "tenorsax", seed: 2, play: "jazz" });
+  const soft = O.render(52, 2.2, 0.3, { timbre: "violin", seed: 2, play: "jazz" });
+  const scoop = pitch(jazz, 0), steady = pitch(plain, 0), sj = side(jazz), sp = side(plain), ss = side(soft);
+  check(`played as jazz: a scoop up into the note (${scoop.toFixed(0)} cents at its start, plain ${steady.toFixed(0)}), a growl when loud (sidebands ${sj.toFixed(0)} dB, plain ${sp.toFixed(0)}, soft ${ss.toFixed(0)}), on any instrument`,
+    scoop < -12 && Math.abs(steady) < 8 && sj - sp > 10 && sj - ss > 10 && O.RECIPES.tenorsax && jazz.every(Number.isFinite),
+    [scoop, steady, sj, sp, ss]);
 }
 {
   // the ensemble (always on; 0 here, for the test, leaves it out): each song draws a line-up from weird.js, by section, and the music the
