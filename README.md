@@ -113,6 +113,23 @@ right). They're made from measurements of real breaths, gasps and moans, average
 of ten to forty-seven of them): no recording is in duskfm, and none can be rebuilt from it. At 0 there are none, and
 moving the dial never reshuffles the song that's playing.
 
+## The orchestra
+
+Eleven orchestral instruments (violin, cello, flute, oboe, clarinet, bassoon, alto sax, horn, trumpet, trombone,
+tuba), each one a set of numbers: its harmonics' colour in third-octave bands at three loudnesses in the low and high
+halves of its range, how hollow its even harmonics are, its breath or bow noise, how it speaks and lets go, its
+vibrato. Every number is the median of 93 to 352 notes from the University of Iowa's recordings: none of them is in
+duskfm, and none can be rebuilt from it. Because an instrument is just numbers, any blend of them is an instrument
+too, so halfway between a cello and a trombone is one voice, not two playing together:
+
+```python
+st.note("cello", 50)                                            # by name
+st.note("orch", 50, timbre={"cello": 0.5, "trombone": 0.5})     # any blend, weighted
+```
+
+In JavaScript, `DUSK.orchestra` has `render(note, dur, vel, { timbre })`, and `vector()` / `fromVector()` give
+the whole space as one array of numbers to explore. The songs don't use it yet.
+
 ## Twist: flow to wild
 
 `--twist` (0 to 1; a dial on the page, `t`/`T` in the terminal) is how much the songs move, with the music as it always

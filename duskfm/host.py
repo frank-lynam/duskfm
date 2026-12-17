@@ -18,7 +18,7 @@ from pathlib import Path
 from . import __version__
 
 WEB = Path(__file__).resolve().parent / "web"
-ENGINE = ["dials.js", "core.js", "compose.js", "synth.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]
+ENGINE = ["dials.js", "core.js", "compose.js", "synth.js", "orchestra.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]
 SR = 44100
 
 
@@ -118,10 +118,17 @@ class Station:
         self.state.update(msg.get("state", {}))
         return body
 
-    def note(self, inst: str, note: float, dur: float = 1.0, vel: float = 0.6, style: float = 0.0) -> bytes:
-        """One instrument's note alone (stereo, the same in both sides)."""
+    def note(self, inst: str, note: float, dur: float = 1.0, vel: float = 0.6, style: float = 0.0,
+             timbre=None, vibrato: float = 0.0) -> bytes:
+        """One instrument's note alone (stereo, the same in both sides). An orchestra instrument goes by name
+        ("cello"), or as "orch" with a timbre: a blend ({"cello": 0.5, "trombone": 0.5}) or a vector of numbers."""
         with self.lock:
-            self._send({"op": "note", "inst": inst, "note": note, "dur": dur, "vel": vel, "style": style})
+            msg = {"op": "note", "inst": inst, "note": note, "dur": dur, "vel": vel, "style": style}
+            if timbre is not None:
+                msg["timbre"] = timbre
+            if vibrato:
+                msg["vibrato"] = vibrato
+            self._send(msg)
             return self._reply()[1]
 
     def set(self, **kw):
