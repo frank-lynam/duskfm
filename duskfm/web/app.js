@@ -362,7 +362,8 @@
       $("presets").appendChild(b);
     }
     const tune = $("tune");                          // the dials stay open or folded as you left them
-    try { tune.open = localStorage.getItem("duskfm-tune") === "open"; } catch (e) { /* fine */ }
+    const wide = window.matchMedia && window.matchMedia("(min-width: 900px) and (min-aspect-ratio: 5/4)").matches;   // (a computer has room for them: open until folded)
+    try { const was = localStorage.getItem("duskfm-tune"); tune.open = was === null ? wide : was === "open"; } catch (e) { tune.open = wide; }
     tune.addEventListener("toggle", () => { try { localStorage.setItem("duskfm-tune", tune.open ? "open" : ""); } catch (e) { /* fine */ } });
     for (const m of [null, ...MOODS]) {
       const b = document.createElement("button");
@@ -505,7 +506,8 @@
     let scopeGain = 4;
     const still = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const shown = { lofi: 0, chill: 0, synth: 0, chip: 0, vapor: 0, dark: 0, dub: 0, dnb: 0, city: 0, otherwave: 0, kosmo: 0, dubt: 0, pulse: 0, bale: 0, garage: 0 };
-    let fy = 0, fh = 200;                            // the clear window's middle and height on screen: each scene centres on it
+    let fy = 0, fh = 200, fx = 0, fw = 400, fl = 0, u = 1;  // the clear window's middle, height, centre, width and left edge on screen (a
+                                                     // computer's wide layout: the right of the screen): each scene centres on it
     let scroll = 0, floor = 0, kickAvg = 0, pulse = 0, hit = 0, last = performance.now(), clock = 0, spin = 0;
     const css = (k) => (theme ? hex(theme[k]) : PAL.chill[k]);
     const skyline = Array.from({ length: 28 }, (_, i) => 0.25 + 0.7 * Math.abs(Math.sin(i * 12.9898) * 43758.5453 % 1));
@@ -523,7 +525,7 @@
     };
     const SCENES = {
       lofi(w, h, a) {                                // the record, then the bars beside it
-        const r = Math.min(w * 0.3, fh * 0.42), cx = w / 2, cy = fy;
+        const r = Math.min(fw * 0.3, fh * 0.42), cx = fx, cy = fy;
         g.globalAlpha = a;
         g.fillStyle = "#0c0a09"; g.beginPath(); g.arc(cx, cy, r, 0, 2 * Math.PI); g.fill();
         g.strokeStyle = css("line"); g.lineWidth = 0.6;
@@ -532,15 +534,15 @@
         g.beginPath(); g.arc(cx, cy, r * 0.8, spin, spin + 0.6); g.stroke();
         g.fillStyle = css("glow"); g.beginPath(); g.arc(cx, cy, r * 0.32, 0, 2 * Math.PI); g.fill();
         g.fillStyle = "#0c0a09"; g.beginPath(); g.arc(cx, cy, 2, 0, 2 * Math.PI); g.fill();
-        bars(w, h, 0, a);
+        bars(w, h, fl, a);
       },
       chill(w, h, a) {                               // a pastel sun sinking into waves
-        const hz = fy + fh * 0.15, r = Math.min(w * 0.3, fh * 0.55) * (1 + 0.04 * pulse);
+        const hz = fy + fh * 0.15, r = Math.min(fw * 0.3, fh * 0.55) * (1 + 0.04 * pulse), cx = fx;
         g.globalAlpha = a;
-        const sun = g.createRadialGradient(w / 2, hz, r * 0.2, w / 2, hz, r * 1.6);
+        const sun = g.createRadialGradient(cx, hz, r * 0.2, cx, hz, r * 1.6);
         sun.addColorStop(0, css("glow")); sun.addColorStop(0.55, css("glow2")); sun.addColorStop(1, "rgba(0,0,0,0)");
         g.fillStyle = sun; g.fillRect(0, 0, w, hz);
-        g.fillStyle = css("glow"); g.beginPath(); g.arc(w / 2, hz, r, Math.PI, 0); g.fill();
+        g.fillStyle = css("glow"); g.beginPath(); g.arc(cx, hz, r, Math.PI, 0); g.fill();
         for (let k = 0; k < 6; k++) {                // the waves: sines, slower and bigger toward you, swelling with the bass
           const y0 = hz + 6 + k * (h - hz) / 6, amp = (1.5 + k * 1.2) * (1 + 1.5 * kickAvg), sp = 0.6 + k * 0.25;
           g.strokeStyle = k % 2 ? css("cool") : css("glow2"); g.globalAlpha = a * (0.35 + 0.1 * k); g.lineWidth = 1 + k * 0.25;
@@ -549,10 +551,10 @@
           g.stroke();
         }
         g.globalAlpha = a * 0.6; g.fillStyle = css("glow");        // its reflection, glinting
-        for (let k = 0; k < 7; k++) { const y = hz + 4 + k * 6, half = r * (0.9 - k * 0.11) * (0.8 + 0.2 * Math.sin(clock * 3 + k)); g.fillRect(w / 2 - half, y, 2 * half, 1.5); }
+        for (let k = 0; k < 7; k++) { const y = hz + 4 + k * 6, half = r * (0.9 - k * 0.11) * (0.8 + 0.2 * Math.sin(clock * 3 + k)); g.fillRect(cx - half, y, 2 * half, 1.5); }
       },
       synth(w, h, a) {                               // the outrun sun and grid (its lines come toward you, like a road)
-        const horizon = fy + fh * 0.3, cx = w / 2, r = Math.min(w * 0.36, fh * 0.75) * (1 + 0.06 * pulse);
+        const horizon = fy + fh * 0.3, cx = fx, r = Math.min(fw * 0.36, fh * 0.75) * (1 + 0.06 * pulse);
         g.globalAlpha = a;
         const sun = g.createLinearGradient(0, horizon - r, 0, horizon);
         sun.addColorStop(0, "#ffd36b"); sun.addColorStop(0.55, css("glow")); sun.addColorStop(1, css("glow2") === "#26d6ff" ? "#ff5fa2" : css("glow"));
@@ -564,7 +566,7 @@
         g.save(); g.beginPath(); g.rect(0, horizon, w, h - horizon); g.clip();
         g.strokeStyle = css("glow"); g.globalAlpha = a * (0.45 + 0.55 * Math.min(1, pulse)); g.lineWidth = 1; g.shadowColor = css("glow"); g.shadowBlur = 6 * a;
         g.beginPath();
-        for (let k = -10; k <= 10; k++) { g.moveTo(cx + k * w * 0.02, horizon); g.lineTo(cx + k * w * 0.22, h); }
+        for (let k = -14; k <= 14; k++) { g.moveTo(cx + k * fw * 0.02, horizon); g.lineTo(cx + k * fw * 0.22, h); }
         for (let k = 0; k < 9; k++) { const z = (k + scroll) / 9, y = horizon + (h - horizon) * Math.pow(z, 2.2); g.moveTo(0, y); g.lineTo(w, y); }
         g.stroke(); g.restore();
         g.globalAlpha = a * 0.9; g.fillStyle = css("glow2"); g.fillRect(0, horizon - 0.5, w, 1);
@@ -590,13 +592,13 @@
           if (z1 <= 0 || z0 >= 1.1) continue;
           const y0 = hz + (h - hz) * Math.pow(Math.max(0, z0), 1.8), y1 = hz + (h - hz) * Math.pow(z1, 1.8);
           for (let col = -16; col < 16; col++) {
-            const xs = (z) => w / 2 + col * w * 0.08 * (0.15 + z * 1.2), xe = (z) => w / 2 + (col + 1) * w * 0.08 * (0.15 + z * 1.2);
+            const xs = (z) => fx + col * fw * 0.08 * (0.15 + z * 1.2), xe = (z) => fx + (col + 1) * fw * 0.08 * (0.15 + z * 1.2);
             g.fillStyle = ((row + col) % 2 + 2) % 2 ? css("glow") : css("glow2"); g.globalAlpha = a * 0.55;
             g.beginPath(); g.moveTo(xs(Math.max(0, z0)), y0); g.lineTo(xe(Math.max(0, z0)), y0); g.lineTo(xe(z1), y1); g.lineTo(xs(z1), y1); g.fill();
           }
         }
         g.restore();
-        const ang = clock * 0.5, cx = w / 2, cy = fy - fh * 0.05, s2 = Math.min(w * 0.3, fh * 0.45) * (1 + 0.05 * pulse);
+        const ang = clock * 0.5, cx = fx, cy = fy - fh * 0.05, s2 = Math.min(fw * 0.3, fh * 0.45) * (1 + 0.05 * pulse);
         const P3 = [[0, -1, 0], [-1, 0.7, -1], [1, 0.7, -1], [1, 0.7, 1], [-1, 0.7, 1]].map(([x, y, z]) => { const X = x * Math.cos(ang) - z * Math.sin(ang), Z = x * Math.sin(ang) + z * Math.cos(ang), k = 3 / (4 + Z); return [cx + X * s2 * k, cy + y * s2 * k * 0.8]; });
         g.globalAlpha = a; g.strokeStyle = css("text"); g.lineWidth = 1.2;
         g.beginPath(); for (const [i, j] of [[0, 1], [0, 2], [0, 3], [0, 4], [1, 2], [2, 3], [3, 4], [4, 1]]) { g.moveTo(...P3[i]); g.lineTo(...P3[j]); } g.stroke();
@@ -606,7 +608,7 @@
       dark(w, h, a) {                                // a skyline under a red sun, lightning on the hard hits
         const hz = h * 0.78; g.globalAlpha = a;
         const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, "rgba(0,0,0,0)"); sky.addColorStop(1, css("glow")); g.globalAlpha = a * 0.55; g.fillStyle = sky; g.fillRect(0, 0, w, hz);
-        g.globalAlpha = a; g.fillStyle = css("glow"); g.beginPath(); g.arc(w * 0.62, fy + fh * 0.35, Math.min(w * 0.32, fh * 0.6) * (1 + 0.05 * pulse), Math.PI, 0); g.fill();
+        g.globalAlpha = a; g.fillStyle = css("glow"); g.beginPath(); g.arc(fx + fw * 0.12, fy + fh * 0.35, Math.min(fw * 0.32, fh * 0.6) * (1 + 0.05 * pulse), Math.PI, 0); g.fill();
         if (hit > 0.7) { g.globalAlpha = a * 0.5 * hit; g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, hz); }
         const bw = w / skyline.length; g.globalAlpha = a; g.fillStyle = "#050203";
         const city = Math.max(h * 0.2, (h - fy - fh * 0.2) * 0.95);          // the towers rise to just under the sun
@@ -625,7 +627,7 @@
         }
       },
       dnb(w, h, a) {                                 // a tunnel of rings rushing at you: each lit by its band, the kick a flash
-        const cx = w / 2, cy = fy, R = Math.hypot(w, h) * 0.6, N = 14, ph = (clock * (0.55 + 0.5 * kickAvg)) % 1;
+        const cx = fx, cy = fy, R = Math.hypot(fw, h) * 0.6, N = 14, ph = (clock * (0.55 + 0.5 * kickAvg)) % 1;
         for (let k = N - 1; k >= 0; k--) {
           const d = (k + 1 - ph) / N, r = R * Math.pow(d, 2.2), j = Math.min(bins.length - 1, Math.floor(Math.pow(1 - d, 1.5) * bins.length * 0.45));
           const v = bins[j] / 255;
@@ -637,7 +639,7 @@
         g.beginPath(); g.arc(cx, cy, 3 + 10 * pulse, 0, 2 * Math.PI); g.fill();   // the far end of the tunnel
       },
       otherwave(w, h, a) {                               // the overtone ladder: string k stands in its k-th mode, lit by its band
-        const N = 12, top = fy - fh * 0.42, gap = (fh * 0.84) / (N - 1), x0 = w * 0.08, x1 = w * 0.92;
+        const N = 12, top = fy - fh * 0.42, gap = (fh * 0.84) / (N - 1), x0 = fl + fw * 0.08, x1 = fl + fw * 0.92;
         for (let k = 1; k <= N; k++) {
           const y = top + (k - 1) * gap, v = bins[Math.min(bins.length - 1, Math.floor(((k + 1) / (N + 2)) * bins.length * 0.35))] / 255;
           const amp = gap * 0.45 * (0.15 + v) * (still ? 0.6 : Math.sin(clock * (1.5 + k * 0.35)));
@@ -652,38 +654,38 @@
         g.shadowBlur = 0;
       },
       kosmo(w, h, a) {                               // the sequencer's wheel: sixteen steps, the one playing lit, among stars
-        const cx = w / 2, cy = fy, r = Math.min(w * 0.32, fh * 0.42), step = Math.floor(floor * 8) % 16;
+        const cx = fx, cy = fy, r = Math.min(fw * 0.32, fh * 0.42), step = Math.floor(floor * 8) % 16;
         g.fillStyle = css("text");
-        stars.forEach(([sx, sy], k) => { const d = ((sy + clock * 0.02 * (1 + (k % 3))) % 1); g.globalAlpha = a * 0.5 * d; g.fillRect(((sx - 0.5) * (0.3 + d) + 0.5) * w, ((d - 0.5) * 1.4 + 0.5) * h, 1 + d, 1 + d); });
+        stars.forEach(([sx, sy], k) => { const d = ((sy + clock * 0.02 * (1 + (k % 3))) % 1); g.globalAlpha = a * 0.5 * d; g.fillRect(fl + ((sx - 0.5) * (0.3 + d) + 0.5) * fw, ((d - 0.5) * 1.4 + 0.5) * h, 1 + d, 1 + d); });
         for (let k = 0; k < 16; k++) {
           const ang = -Math.PI / 2 + (k / 16) * 2 * Math.PI, v = bins[Math.floor((k / 16) * bins.length * 0.3)] / 255, on = k === step;
           g.globalAlpha = a * (on ? 1 : 0.25 + 0.6 * v); g.fillStyle = on ? css("glow") : k % 4 ? css("glow2") : css("cool");
           g.shadowColor = g.fillStyle; g.shadowBlur = on ? 14 * a : 4 * v * a;
-          g.beginPath(); g.arc(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, (on ? 6 : 3) + 4 * v, 0, 2 * Math.PI); g.fill();
+          g.beginPath(); g.arc(cx + Math.cos(ang) * r, cy + Math.sin(ang) * r, ((on ? 6 : 3) + 4 * v) * u, 0, 2 * Math.PI); g.fill();
         }
         g.shadowBlur = 0; g.globalAlpha = a * 0.35; g.strokeStyle = css("glow"); g.lineWidth = 1 + 2 * pulse;
         g.beginPath(); g.arc(cx, cy, r * (0.55 + 0.1 * kickAvg), 0, 2 * Math.PI); g.stroke();
       },
       dubt(w, h, a) {                                // echoes spreading through fog
-        const cx = w / 2, cy = fy, R = Math.min(w, fh * 1.6) * 0.55;
+        const cx = fx, cy = fy, R = Math.min(fw, fh * 1.6) * 0.55;
         const fog = g.createRadialGradient(cx, cy, 0, cx, cy, R); fog.addColorStop(0, css("sky")); fog.addColorStop(1, "rgba(0,0,0,0)");
-        g.globalAlpha = a * 0.8; g.fillStyle = fog; g.fillRect(0, cy - R, w, 2 * R);
+        g.globalAlpha = a * 0.8; g.fillStyle = fog; g.fillRect(cx - R, cy - R, 2 * R, 2 * R);
         for (let k = 0; k < 7; k++) {
           const ph = (scroll * 0.5 + k / 7) % 1, v = bins[Math.floor(((k + 2) / 12) * bins.length * 0.25)] / 255;
-          g.globalAlpha = a * (1 - ph) * (0.25 + 0.6 * v); g.strokeStyle = k % 2 ? css("glow2") : css("glow"); g.lineWidth = 1 + 2 * (1 - ph);
+          g.globalAlpha = a * (1 - ph) * (0.25 + 0.6 * v); g.strokeStyle = k % 2 ? css("glow2") : css("glow"); g.lineWidth = (1 + 2 * (1 - ph)) * u;
           g.beginPath(); g.ellipse(cx, cy, R * ph, R * ph * 0.45, 0, 0, 2 * Math.PI); g.stroke();
         }
       },
       pulse(w, h, a) {                               // two rings of twelve: the outer slipping behind the inner, step by step
-        const cx = w / 2, cy = fy, r = Math.min(w * 0.3, fh * 0.42), lag = (clock * 0.05) % 1;
+        const cx = fx, cy = fy, r = Math.min(fw * 0.3, fh * 0.42), lag = (clock * 0.05) % 1;
         for (const [rr, off, col] of [[r, 0, "glow"], [r * 0.72, lag * 2 * Math.PI / 12, "glow2"]]) for (let k = 0; k < 12; k++) {
           const ang = -Math.PI / 2 + (k / 12) * 2 * Math.PI + off, v = bins[Math.floor(((k % 6) / 6) * bins.length * 0.3 + 2)] / 255, now = Math.floor(floor * 4 + k) % 12 === 0;
           g.globalAlpha = a * (now ? 0.95 : 0.3 + 0.6 * v); g.fillStyle = css(col);
-          g.beginPath(); g.arc(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr, 3 + 5 * v + (now ? 3 : 0), 0, 2 * Math.PI); g.fill();
+          g.beginPath(); g.arc(cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr, (3 + 5 * v + (now ? 3 : 0)) * u, 0, 2 * Math.PI); g.fill();
         }
       },
       bale(w, h, a) {                                // a low sun over the sea, the swell lit by the music
-        const horizon = fy + fh * 0.2, cx = w / 2, r = Math.min(w * 0.28, fh * 0.5);
+        const horizon = fy + fh * 0.2, cx = fx, r = Math.min(fw * 0.28, fh * 0.5);
         const sky = g.createLinearGradient(0, horizon - fh, 0, horizon); sky.addColorStop(0, "rgba(0,0,0,0)"); sky.addColorStop(1, css("sky"));
         g.globalAlpha = a; g.fillStyle = sky; g.fillRect(0, horizon - fh, w, fh);
         const sun = g.createLinearGradient(0, horizon - r, 0, horizon); sun.addColorStop(0, css("glow2")); sun.addColorStop(1, css("glow"));
@@ -697,19 +699,19 @@
       },
       garage(w, h, a) {                              // rain past the city's lights, out of focus
         for (let k = 0; k < 14; k++) {
-          const x = ((Math.sin(k * 12.9898) * 43758.5453) % 1 + 1) % 1 * w, y = fy + (((Math.sin(k * 78.233) * 9631.7) % 1 + 1) % 1 - 0.5) * fh;
-          const v = bins[Math.floor((k / 14) * bins.length * 0.4)] / 255, rad = 10 + 26 * (((k * 7) % 5) / 4);
+          const x = fl + ((Math.sin(k * 12.9898) * 43758.5453) % 1 + 1) % 1 * fw, y = fy + (((Math.sin(k * 78.233) * 9631.7) % 1 + 1) % 1 - 0.5) * fh;
+          const v = bins[Math.floor((k / 14) * bins.length * 0.4)] / 255, rad = (10 + 26 * (((k * 7) % 5) / 4)) * u;
           const b = g.createRadialGradient(x, y, 0, x, y, rad); b.addColorStop(0, k % 3 ? css("glow") : css("glow2")); b.addColorStop(1, "rgba(0,0,0,0)");
           g.globalAlpha = a * (0.15 + 0.5 * v); g.fillStyle = b; g.fillRect(x - rad, y - rad, 2 * rad, 2 * rad);
         }
         g.strokeStyle = css("dim"); g.lineWidth = 1;
         for (let k = 0; k < 60; k++) {
-          const x = ((k * 0.618) % 1) * w + 20 * Math.sin(k), y = (((k * 0.377) + clock * (0.35 + (k % 4) * 0.08)) % 1) * h;
-          g.globalAlpha = a * 0.25; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 2, y + 12); g.stroke();
+          const x = fl + ((k * 0.618) % 1) * fw + 20 * Math.sin(k), y = (((k * 0.377) + clock * (0.35 + (k % 4) * 0.08)) % 1) * h;
+          g.globalAlpha = a * 0.25; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 2 * u, y + 12 * u); g.stroke();
         }
       },
       city(w, h, a) {                                // Tokyo bay at sunset: the striped sun, the skyline lit by the music, the water
-        const horizon = fy + fh * 0.25, cx = w / 2, r = Math.min(w * 0.3, fh * 0.6);
+        const horizon = fy + fh * 0.25, cx = fx, r = Math.min(fw * 0.3, fh * 0.6);
         g.globalAlpha = a;
         const sky = g.createLinearGradient(0, 0, 0, horizon); sky.addColorStop(0, css("sky")); sky.addColorStop(1, css("glow"));
         g.globalAlpha = a * 0.55; g.fillStyle = sky; g.fillRect(0, 0, w, horizon); g.globalAlpha = a;
@@ -747,6 +749,8 @@
       if (document.documentElement.dataset.skin !== top) document.documentElement.dataset.skin = top;   // the page's skin follows the scene
       const w = cv.clientWidth, h = cv.clientHeight, dpr = window.devicePixelRatio || 1, wr = win.getBoundingClientRect();
       fh = wr.height; fy = Math.max(fh * 0.4, Math.min(h - fh * 0.4, wr.top + fh / 2));   // follows the page as it scrolls, never off screen
+      fw = wr.width > 0.8 * w ? w : wr.width; fl = fw === w ? 0 : wr.left; fx = fl + fw / 2;   // (a phone's window spans the screen)
+      u = Math.max(1, Math.min(fw, fh) / 320);         // small things grow with a big window
       if (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr)) { cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr); }
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       g.clearRect(0, 0, w, h);

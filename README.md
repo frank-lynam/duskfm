@@ -51,7 +51,8 @@ the same songs, dials, presets, seasons, rain and boost, with lock-screen contro
 
 The page leads with the stations: a tile for each preset, in its own colours, the one on air lit; a tap tunes in
 and plays. The seasons sit under them, then a clear view of the scene, then what's playing (naming the voices actually heard), and the dials fold
-away under **Tune it**, whose line says where they sit (it stays open or shut as you left it).
+away under **Tune it**, whose line says where they sit (it stays open or shut as you left it). On a computer (or a tablet on its side) the controls
+move to a column on the left, the dials open, and the scene takes the rest of the screen.
 
 For a phone, `duskfm --app site/` writes the player as an installable web app (the page, a service worker, a
 manifest and icons drawn on the spot). Put the folder on any https host and open it once: the phone keeps it, can

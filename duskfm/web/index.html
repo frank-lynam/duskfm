@@ -167,6 +167,19 @@
   html[data-skin="synth"] .stations .station .n, html[data-skin="dub"] .stations .station .n, html[data-skin="dark"] .stations .station .n { font-size: clamp(9.5px, 2.55vw, 11.5px); }
   html[data-skin="chip"] .stations .station .t { font-size: clamp(9px, 2.4vw, 10px); }
   main { gap: 10px; }
+  /* a computer (or a tablet on its side): the controls in a column at the left, the scene taking the rest of the
+     screen (the clear window is the whole right side: every scene centres there) */
+  @media (min-width: 900px) and (min-aspect-ratio: 5/4) {
+    :root { --side: clamp(360px, 30vw, 430px); }
+    body { padding: 20px 24px; }
+    main { margin: 0; max-width: none; width: var(--side); grid-template-rows: none; align-content: start; gap: 12px;
+      min-height: 0; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; scrollbar-width: thin; }
+    .window { position: fixed; top: 0; bottom: 0; right: 0; left: calc(var(--side) + 48px); min-height: 0; }
+    body::before { background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 70%, transparent) 0%,
+      color-mix(in srgb, var(--bg) 35%, transparent) calc(var(--side) + 48px), transparent calc(var(--side) + 140px)); }
+    html .stations .station .n { font-size: 13px; } html .stations .station .t { font-size: 11px; }
+    .station { min-height: 46px; }
+  }
 </style>
 </head>
 <body>
