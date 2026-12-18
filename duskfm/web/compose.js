@@ -454,9 +454,9 @@
       /* the song's meter: most songs in four; some shuffle (12/8: every beat in three); at the gentle end now and then
          a waltz (3/4) or five (5/4, three and two). Everything is written in a bar of four "beats" (u = 4/n of them a real
          beat) and the bar is squeezed to n real beats at the end (nextBar), so only the rhythms need to know. */
-      const meter = { n: 4, shuffle: false };
+      const meter = { n: 4, shuffle: false }, mr = new D.Noise((Number(this.seed) ^ Math.imul(this.songsDone + 1, 0x2c1b3c6d) ^ 0x3e7e) >>> 0);   // (its own stream: a song in four is as it was)
       if (!this.flavour && e > 0.12) {                 // (a meter needs a beat to show it)
-        const x = r.random();
+        const x = mr.random();
         if (st < 0.6 && x < 0.13) meter.n = 3;
         else if (st < 0.6 && x < 0.17) meter.n = 5;
         else if (st < 0.6 && x < 0.19) meter.n = 3.5;   // 7/8: seven 8ths, two, two and three
@@ -466,14 +466,14 @@
       const kit = this.makeKit(feel, eArr);
       if (meter.n !== 4) {                            // the kit in three or five
         const u = 4 / meter.n;
-        if (meter.n === 3) { kit.kick = r.choice([[[0], [0]], [[0], [0, 2.5 * u]], [[0, 2 * u], [0]]]); kit.backs = [u, 2 * u]; kit.back_vel *= 0.75; }
-        else if (meter.n === 3.5) { kit.kick = r.choice([[[0, 2 * u], [0, 2 * u]], [[0, 2 * u], [0, 0.5 * u, 2 * u]]]); kit.backs = [u, 3 * u]; }
-        else { kit.kick = r.choice([[[0, 3 * u], [0, 3 * u]], [[0, 3 * u], [0, 1.5 * u, 3 * u]]]); kit.backs = [2 * u, 4 * u]; }
+        if (meter.n === 3) { kit.kick = mr.choice([[[0], [0]], [[0], [0, 2.5 * u]], [[0, 2 * u], [0]]]); kit.backs = [u, 2 * u]; kit.back_vel *= 0.75; }
+        else if (meter.n === 3.5) { kit.kick = mr.choice([[[0, 2 * u], [0, 2 * u]], [[0, 2 * u], [0, 0.5 * u, 2 * u]]]); kit.backs = [u, 3 * u]; }
+        else { kit.kick = mr.choice([[[0, 3 * u], [0, 3 * u]], [[0, 3 * u], [0, 1.5 * u, 3 * u]]]); kit.backs = [2 * u, 4 * u]; }
         const eighths = range(2 * meter.n).map((k) => [k * u / 2, k === 0 ? 0.42 : k % 2 === 0 ? 0.36 : 0.24]);
-        kit.hatList = eArr < 0.3 ? eighths.filter((x, k) => k % 2 === 0) : r.random() < 0.3 ? eighths.filter((x, k) => k % 2 === 1).map(([b]) => [b, 0.38]) : eighths;
+        kit.hatList = eArr < 0.3 ? eighths.filter((x, k) => k % 2 === 0) : mr.random() < 0.3 ? eighths.filter((x, k) => k % 2 === 1).map(([b]) => [b, 0.38]) : eighths;
         kit.ghost = [];
       } else if (meter.shuffle) {                       // every triplet (written as 1, its 16th and its 8th: at() makes them three), or a shuffle's two
-        kit.hatList = range(4).flatMap((k) => (r.random() < 0.7 || eArr > 0.6 ? [[k, 0.4], [k + 0.25, 0.18], [k + 0.5, 0.28]] : [[k, 0.4], [k + 0.5, 0.28]]));
+        kit.hatList = range(4).flatMap((k) => (mr.random() < 0.7 || eArr > 0.6 ? [[k, 0.4], [k + 0.25, 0.18], [k + 0.5, 0.28]] : [[k, 0.4], [k + 0.5, 0.28]]));
         kit.ghost = kit.ghost.map((b) => Math.floor(b) + 0.25);
       }
       const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]),
