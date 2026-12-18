@@ -204,10 +204,10 @@
   // The band: who can play what, by where the style dial is [lo, hi]
   const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0], jazzsax: [0.0, 0.5], orch: [0.0, 0.75] };
   // the orchestra as a lead (orchestra.js): a song's own instrument, one of these (weight, the range it plays the tune
-  // in, MIDI), mostly itself and a little of another (so no two songs' flutes are quite the same), played as jazz now
+  // in, MIDI: a tune folded up into it stays at or under C5), mostly itself and a little of another (so no two songs' flutes are quite the same), played as jazz now
   // and then where that suits it
-  const ORCH_LEADS = { flute: [3, 62, 88], clarinet: [2.5, 55, 82], sax: [2, 52, 78], tenorsax: [1.5, 48, 74], trumpet: [1.5, 55, 80],
-    violin: [1.5, 58, 88], oboe: [1, 60, 84], cello: [1, 45, 70], horn: [0.6, 45, 70] };
+  const ORCH_LEADS = { flute: [3, 59, 88], clarinet: [2.5, 55, 82], sax: [2, 52, 78], tenorsax: [1.5, 48, 74], trumpet: [1.5, 55, 80],
+    violin: [1.5, 56, 88], oboe: [1, 58, 84], cello: [1, 45, 70], horn: [0.6, 45, 70] };
   const ORCH_NAMES = { flute: "flute", clarinet: "clarinet", sax: "alto sax", tenorsax: "tenor sax", trumpet: "trumpet", violin: "violin",
     oboe: "oboe", cello: "cello", horn: "French horn" };
   const ORCH_JAZZ = { sax: 0.7, tenorsax: 0.9, trumpet: 0.6, clarinet: 0.5, flute: 0.2 };
@@ -1198,8 +1198,8 @@
           ? { pentatonic: [[0, 2, 4, 7, 9], st < 0.7 ? 3 : 0.5], ionian: [MAJOR, st < 0.7 ? 1.5 : 3], mixolydian: [[0, 2, 4, 5, 7, 9, 10], 1], lydian: [[0, 2, 4, 6, 7, 9, 11], 0.4] }
           : { pentatonic: [[0, 3, 5, 7, 10], st < 0.7 ? 3 : 0.5], aeolian: [MINOR, st < 0.7 ? 1.5 : 3], dorian: [[0, 2, 3, 5, 7, 9, 10], 1.5], blues: [[0, 3, 5, 6, 7, 10], st < 0.5 ? 1 : 0.3] };
         const names = Object.keys(SCALES), scaleName = r.choices(names, names.map((k) => SCALES[k][1]));
-        const centre = r.randint(60, 70) - low, below = r.randint(4, 9), above = r.randint(4, 9);
-        this.tuneWay = { scaleName, steps: SCALES[scaleName][0], lo: Math.max(52, centre - below), hi: Math.min(74, centre + above), centre,
+        const centre = r.randint(59, 67) - low, below = r.randint(4, 9), above = r.randint(4, 9);
+        this.tuneWay = { scaleName, steps: SCALES[scaleName][0], lo: Math.max(52, centre - below), hi: Math.min(72 - low, centre + above), centre,
           busy: (e < 0.3 ? r.uniform(1.2, 3) : r.uniform(2.2, 5.5)), sync: r.uniform(0, 0.6), leap: r.uniform(0, 0.5), short: r.uniform(0, 0.5),
           listed: r.random() < 0.3, form: r.choice(["ABAC", "ABAC", "AABC", "ABCD", "AA'A''B", "ABAB'"]), develops: r.random() < 0.65 };
       }
