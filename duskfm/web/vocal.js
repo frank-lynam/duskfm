@@ -291,7 +291,7 @@
      warmer resonances, more harmonics, and some of the moan's own air. */
   function humExpressive(note, dur, vel, opt, full) {
     const r = humSeed(opt, note), S = D.synth, hold = Math.max(0.1, dur), rel = 0.18, n = Math.trunc((hold + rel + 0.05) * SR);
-    const f0 = D.midiHz(note), tab = S.glottalTable(Math.max(1, Math.min(80, Math.trunc((full ? 8000 : 6000) / f0)))), T = S.TABLE;
+    const f0 = D.midiHz(note), tab = S.glottalTable(Math.max(1, Math.min(80, Math.trunc((6000 + 2000 * Math.max(0, Math.min(1, +full || 0))) / f0)))), T = S.TABLE;
     const legato = opt.from != null && (opt.gap ?? 0) < 0.25;
     // the way in (cents over t)
     let way;
@@ -329,24 +329,23 @@
       const a = Math.min(1, t / 0.04) * (t > hold ? Math.exp(-(t - hold) / (rel / 3)) : 1);
       x[i] = (src * swell + (acc < 0.55 ? air * r.normal() : 0) * (0.6 + 0.4 * swell)) * a + (t > hold ? 0.03 * r.normal() * Math.exp(-(t - hold) / 0.09) : 0);
     }
-    const F = full ? [[150, 120, 0.5], [270, 120], [2200, 320], [2800, 380]] : [[260, 90], [2250, 250], [2750, 300]];
-    if (full) {                                      // a chest under the nose: a low resonance in parallel
-      const chest = S.resonate(Float64Array.from(x), 150, 110);
-      x = S.resonate(x, 270 * (1 + 0.03 * r.normal()), 120);
-      for (let i = 0; i < n; i++) x[i] += 0.35 * chest[i];
-      for (const [fc, bw] of F.slice(2)) x = S.resonate(x, fc * (1 + 0.04 * r.normal()), bw);
-    } else for (const [fc, bw] of F) x = S.resonate(x, fc * (1 + 0.04 * r.normal()), bw);
-    biquad(x, "notch", 1000, full ? 1.2 : 1.4);
-    if (full) {                                       // and the moan's own air, under it
+    // fullness (0 = E .. 1 = F): a chest under the nose, wider warmer resonances, and the moan's own air
+    const w = Math.max(0, Math.min(1, +full || 0)), mix = (a, b) => a + (b - a) * w;
+    const chest = w > 0 ? S.resonate(Float64Array.from(x), 150, 110) : null;
+    x = S.resonate(x, mix(260, 270) * (1 + 0.04 * r.normal()), mix(90, 120));
+    if (chest) for (let i = 0; i < n; i++) x[i] += 0.35 * w * chest[i];
+    for (const [fc, bw] of [[mix(2250, 2200), mix(250, 320)], [mix(2750, 2800), mix(300, 380)]]) x = S.resonate(x, fc * (1 + 0.04 * r.normal()), bw);
+    biquad(x, "notch", 1000, mix(1.4, 1.2));
+    if (w > 0) {
       const m = humB(note, dur, vel, opt);
       toLevel(x, vel);
-      for (let i = 0; i < n && i < m.length; i++) x[i] = 0.85 * x[i] + 0.35 * m[i];
+      for (let i = 0; i < n && i < m.length; i++) x[i] = (1 - 0.15 * w) * x[i] + 0.35 * w * m[i];
     }
     const fade = Math.min(n, Math.trunc(0.006 * SR)); for (let i = 0; i < fade; i++) x[n - 1 - i] *= i / fade;
     return toLevel(x, vel);
   }
-  const humE = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, false);
-  const humF = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, true);
+  const humE = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, opt.full ?? 0);
+  const humF = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, 1);
 
   const MOUTHS = { humE, humF, humA, humB, humC, humD, hum, vowels: choir, whistle, whispers: whisper };
   const KINDS = ["humE", "humF", "humA", "humB", "humC", "humD", "hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
