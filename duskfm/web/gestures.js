@@ -42,6 +42,9 @@
     const dur = o.dur ?? G.dur[0] + (G.dur[2] - G.dur[0]) * r.random(), n = Math.trunc(dur * SR);
     const f0 = o.f0 ?? (G.f0 ? G.f0[0] + (G.f0[2] - G.f0[0]) * r.random() : 300), glide = o.glide ?? 0;
     const strength = o.strength ?? 1, dark = o.dark ?? 0, flicker = o.flicker ?? 1;
+    // a held voice (vocal.js's hum): o.contour(t) the pitch (cents) instead of the moan's own; o.steady its colour
+    // held at its most voiced moment instead of moving through the moan
+    const steadyU = o.steady ? G.voiced.indexOf(Math.max(...G.voiced)) / Math.max(1, G.voiced.length - 1) : null;
     const moan = kind === "moan", vtop = moan ? 1000 : 2500, taper = moan ? 0.6 : 1.3, hcap = moan ? 2400 : 6000;
     const voicedAt = (f) => Math.min(1, Math.max(0.03, 1 - Math.log2(Math.max(1, f / vtop)) / taper));
     const nudge = Array.from({ length: NB }, () => [r.normal(), r.normal()]);
@@ -69,10 +72,10 @@
     const hk = Math.max(1, Math.floor(hcap / f0)), ph = new Float64Array(hk + 1), amp = new Float64Array(hk + 1), fl = new Float64Array(hk + 1);
     let fNow = f0, jit = 0, v = 0, flick = 0, fk = 1;
     for (let i = 0; i < n; i++) {
-      const u = i / n;
+      const u = steadyU ?? i / n;
       if (i % 64 === 0) {
         v = vfrac(u);
-        fNow = f0 * Math.pow(2, (at(G.pitch, u) * strength + glide * (0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, u / 0.8)))) / 1200);
+        fNow = o.contour ? f0 * Math.pow(2, o.contour(i / SR) / 1200) : f0 * Math.pow(2, (at(G.pitch, u) * strength + glide * (0.5 - 0.5 * Math.cos(Math.PI * Math.min(1, u / 0.8)))) / 1200);
         for (let b = 0; b < NB; b++) { P[b] = air[b] || centre[b] < 6000 ? level(u, b) : 0; gAir[b] = Math.sqrt(P[b] * (1 - v * voicedAt((EDGES[b] + EDGES[b + 1]) / 2))); }
         for (let k = 1; k <= hk; k++) {                // each harmonic gathers the voiced share of the bands around it
           const fk = k * fNow;

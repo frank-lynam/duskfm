@@ -907,5 +907,5 @@
   }
 
   D.synth = { warm, render, seedNoise, lowpass, highpass, bandpass, waveguide, minimumPhase, convolveIR, tAxis, adsr, saw, warmth,
-    TONAL, DRUMS, lead, sing, noise: (n) => noise(n) };
+    TONAL, DRUMS, lead, sing, noise: (n) => noise(n), glottalTable, resonate, TABLE };
 })(globalThis.DUSK = globalThis.DUSK || {});

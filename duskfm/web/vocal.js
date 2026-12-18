@@ -25,7 +25,7 @@
 (function (D) {
   "use strict";
   const { SR } = D, TAU = 2 * Math.PI;
-  const LEVEL = { hum: 0.3, vowels: 0.16, whistle: 0.17, whispers: 0.5, mkick: 0.75, msnare: 0.5, mhat: 0.3 };
+  const LEVEL = { humA: 1, humB: 1, humC: 1, humD: 1, hum: 0.3, vowels: 0.16, whistle: 0.17, whispers: 0.5, mkick: 0.75, msnare: 0.5, mhat: 0.3 };
 
   // the weight of a resonance (a two-pole peak) at f: centre fc, bandwidth bw; 1 at its centre
   const peak = (f, fc, bw) => 1 / Math.sqrt(1 + Math.pow((f * f - fc * fc) / (f * bw), 2));
@@ -206,8 +206,86 @@
     return out;
   }
 
-  const MOUTHS = { hum, vowels: choir, whistle, whispers: whisper };
-  const KINDS = ["hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
+
+  /* ---- the hum, four ways (lab: humA..humD; "hum" is whichever wins) ----
+     All share how a hummed note's pitch moves: from under the note, up past it and back (a damped swing: about -60
+     cents to +12, settled in a quarter second), or a glide from the note before; then a slow wander, a small late
+     vibrato leaning below, and a jitter. */
+  function humPitch(r, note, opt) {
+    const glideFrom = opt.from != null && (opt.gap ?? 0) < 0.25 ? 100 * (opt.from - note) : null;
+    const d0 = glideFrom ?? -r.uniform(40, 80), w = TAU * r.uniform(3.8, 5.2), z = r.uniform(0.4, 0.55), wd = w * Math.sqrt(1 - z * z);
+    const n = Math.trunc(12 * SR), wan = wander(r, n, 0.25), jit = wander(r, n, 0.004);
+    const vRate = 5 + r.uniform(-0.5, 0.5), vDepth = r.uniform(5, 10), vDelay = 0.45 + r.uniform(0, 0.2), vp = r.uniform(0, TAU);
+    return (t) => {
+      const j = Math.min(wan.length - 1, Math.trunc((t * SR) / 64));
+      const swing = d0 * Math.exp(-z * w * t) * (Math.cos(wd * t) + (z / Math.sqrt(1 - z * z)) * Math.sin(wd * t));
+      const on = Math.min(1, Math.max(0, (t - vDelay) / 0.5)), vs = Math.sin(vp + TAU * vRate * t);
+      return swing + 2.5 * wan[j] + 0.8 * jit[j] + on * vDepth * (vs > 0 ? 0.5 * vs : vs);
+    };
+  }
+  // an RBJ biquad, run over x in place: kind "peak" (gain dB), "notch", "low"
+  function biquad(x, kind, fc, q, gain = 0) {
+    const w = (TAU * fc) / SR, c = Math.cos(w), al = Math.sin(w) / (2 * q), A = Math.pow(10, gain / 40);
+    let b0, b1, b2, a0, a1, a2;
+    if (kind === "peak") { b0 = 1 + al * A; b1 = -2 * c; b2 = 1 - al * A; a0 = 1 + al / A; a1 = -2 * c; a2 = 1 - al / A; }
+    else if (kind === "notch") { b0 = 1; b1 = -2 * c; b2 = 1; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+    else { b0 = (1 - c) / 2; b1 = 1 - c; b2 = (1 - c) / 2; a0 = 1 + al; a1 = -2 * c; a2 = 1 - al; }
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < x.length; i++) {
+      const y = (b0 * x[i] + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2) / a0;
+      x2 = x1; x1 = x[i]; y2 = y1; y1 = y; x[i] = y;
+    }
+    return x;
+  }
+  const closeMouth = (x) => { biquad(x, "peak", 270, 1.4, 6); biquad(x, "notch", 1000, 1.6); biquad(x, "peak", 2300, 3, -4); return biquad(biquad(x, "low", 2400, 0.7), "low", 2400, 0.7); };
+  const envelope = (x, hold, att = 0.05, rel = 0.12) => {
+    for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] *= Math.min(1, t / att) * (t > hold ? Math.exp(-(t - hold) / (rel / 3)) : 1); }
+    const fade = Math.min(x.length, Math.trunc(0.006 * SR)); for (let i = 0; i < fade; i++) x[x.length - 1 - i] *= i / fade;
+    return x;
+  };
+  const toLevel = (x, vel, at = -20) => {           // the held part at a level (rms), so the four compare fairly
+    let e = 0, m = 0; for (let i = Math.trunc(0.1 * SR); i < x.length; i++) { e += x[i] * x[i]; m++; }
+    const g = (vel / 0.6) * Math.pow(10, at / 20) / Math.sqrt(e / Math.max(1, m) + 1e-20);
+    for (let i = 0; i < x.length; i++) x[i] *= g;
+    return x;
+  };
+  const humSeed = (opt, note) => new D.Noise(((opt.seed ?? 1) * 2654435761 + Math.round(note * 31)) >>> 0);
+
+  // A: the moan (the measured one, gestures.js), held: on the note, its colour steady, the hum's pitch
+  function humA(note, dur, vel, opt = {}) {
+    const r = humSeed(opt, note), hold = Math.max(0.1, dur);
+    const x = D.gestures.make("moan", (opt.seed ?? 1) * 31 + Math.round(note), { dur: hold + 0.2, f0: D.midiHz(note), contour: humPitch(r, note, opt), steady: true, dark: 6, flicker: 0.5 });
+    return toLevel(envelope(x, hold), vel);
+  }
+  // B: the same moan with the mouth closed: the nose's murmur up, the lips' notch at 1 kHz, the top rolled off
+  function humB(note, dur, vel, opt = {}) {
+    const r = humSeed(opt, note), hold = Math.max(0.1, dur);
+    const x = D.gestures.make("moan", (opt.seed ?? 1) * 31 + Math.round(note), { dur: hold + 0.2, f0: D.midiHz(note), contour: humPitch(r, note, opt), steady: true, dark: 3, flicker: 0.5 });
+    return toLevel(envelope(closeMouth(x), hold), vel);
+  }
+  // C: a buzzing glottal pulse (the choir's) through a nose: formants at the murmur and 2.2/2.7 kHz, the lips' notch,
+  // and air only while the folds are open (a voice's breath, not a hiss beside it)
+  function humC(note, dur, vel, opt = {}) {
+    const r = humSeed(opt, note), S = D.synth, hold = Math.max(0.1, dur), n = Math.trunc((hold + 0.2) * SR), pitch = humPitch(r, note, opt);
+    const f0 = D.midiHz(note), tab = S.glottalTable(Math.max(1, Math.min(60, Math.trunc(6000 / f0)))), T = S.TABLE, sh = wander(r, n, 0.03);
+    let x = new Float64Array(n), acc = 0, f = f0;
+    for (let i = 0; i < n; i++) {
+      if ((i & 15) === 0) f = f0 * Math.pow(2, pitch(i / SR) / 1200);
+      acc += f / SR; acc -= Math.floor(acc);
+      x[i] = tab[Math.floor(acc * T) % T] * (1 + 0.06 * sh[i >> 6]) + (acc < 0.55 ? 0.05 * r.normal() : 0);
+    }
+    for (const [fc, bw] of [[260, 90], [2250, 250], [2750, 300]]) x = S.resonate(x, fc * (1 + 0.04 * r.normal()), bw);
+    return toLevel(envelope(biquad(x, "notch", 1000, 1.4), hold), vel);
+  }
+  // D: B's body under C's buzz: the moan's air and colour, the glottal pulse's edge
+  function humD(note, dur, vel, opt = {}) {
+    const a = humB(note, dur, vel, opt), c = humC(note, dur, vel, opt);
+    for (let i = 0; i < a.length; i++) a[i] = 0.75 * a[i] + 0.55 * (c[i] || 0);
+    return toLevel(a, vel);
+  }
+
+  const MOUTHS = { humA, humB, humC, humD, hum, vowels: choir, whistle, whispers: whisper };
+  const KINDS = ["humA", "humB", "humC", "humD", "hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
   const render = (kind, note, dur, vel, opt) => (MOUTHS[kind] ? MOUTHS[kind](note, dur, vel, opt) : mouth(kind, vel, opt));
   D.vocal = { KINDS, VOWELS, LEVEL, render, hum, choir, whistle, whisper };
 })(globalThis.DUSK = globalThis.DUSK || {});
