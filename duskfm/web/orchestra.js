@@ -235,14 +235,18 @@
   }
 
   /* how it's played, on any instrument: play "jazz" is a scoop up into some notes (the longer ones), a vibrato that waits then swings
-     wide, more air when soft (subtone) and a growl when loud. Each is also its own option. */
-  const PLAYS = { jazz: { scoop: 35, scoopChance: 0.4, vibDelay: 0.35, vibWide: 2.2, breath: 6, growl: 0.35 } };
+     wide, lazily (its speed and width wander, it leans below the note rather than above, and it widens the pitch
+     with the lips more than it brightens the tone), more air when soft (subtone) and a growl when loud. Each is also its own option. */
+  const PLAYS = { jazz: { scoop: 35, scoopChance: 0.4, vibDelay: 0.35, vibWide: 2.2, vibDrift: 0.12, vibUneven: 0.3, vibDip: 0.6,
+    vibColour: 0.45, breath: 6, growl: 0.35 } };
 
   /* one note. opt: { timbre (a name, blend, vector or recipe; cello if none), seed, vibrato (cents, a player's, added
      to the recipe's), rate (Hz), play ("jazz"), scoop (cents below, sliding up to true in 50-80 ms), scoopChance (of a
      note a quarter second or longer getting it; 1 if not given), vibDelay (seconds
      before the vibrato comes in), vibWide (times the recipe's vibrato), breath (dB more air, at pp, none at ff),
-     growl (0..1, at ff: a hum through the horn, rough and brighter) } */
+     growl (0..1, at ff: a hum through the horn, rough and brighter), vibDrift and vibUneven (how much a vibrato's speed
+     and width wander, slowly: 0.06 and 0.15 if not given; no player's is a perfect sine), vibDip (0..1: how much of its
+     swing above the note it gives up: 0 even, 1 all below), vibColour (times the measured swell and brightening) } */
   function render(note, dur, vel, opt = {}) {
     opt = Object.assign({}, PLAYS[opt.play] || {}, opt);
     const r = timbre(opt.timbre || "cello"), rng = new D.Noise(((opt.seed || 1) * 2654435761 + note * 97) >>> 0);
@@ -272,7 +276,11 @@
     // a growl: a hum sung through the horn beats against the tone, roughly (a wobbling 25-40 Hz), louder at ff
     const loud = Math.max(0, Math.min(1, (vel - 0.55) / 0.4)), gr = (opt.growl || 0) * loud, grF = 25 + 15 * rng.uniform(0, 1), grW = wander(rng, n, 0.02);
     let grPh = 0;
-    const inc = (f * TABLE) / SR, vibPh = rng.uniform(0, TAU);
+    const inc = (f * TABLE) / SR;
+    let vibPh = rng.uniform(0, TAU);
+    // no player's vibrato is a perfect sine: its speed and width wander, slowly, and a lip vibrato leans below the note
+    const vRate = wander(rng, n, 0.4), vWidth = wander(rng, n, 0.3), drift = opt.vibDrift ?? 0.06, uneven = opt.vibUneven ?? 0.15;
+    const dip = Math.max(0, Math.min(1, opt.vibDip || 0)), colour = opt.vibColour ?? 1;
     // a vibrato sweeps each harmonic across the body's resonances, so they swell and fade with it (a violin's shimmer):
     // the colour at the top and the bottom of the sweep, as changes from the steady one
     let up = null, down = null;
@@ -287,7 +295,8 @@
         const j = i >> 6; pj = W * wan[j] + J * jit[j];
         g0 = Math.exp(lnTen * shim[0] * wv[0][j]); g1 = Math.exp(lnTen * shim[1] * wv[1][j]); g2 = Math.exp(lnTen * shim[2] * wv[2][j]);
       }
-      const sw = Math.min(1, Math.max(0, (t - vd) / vr)) * Math.sin(TAU * rate * t + vibPh), vib = depth * sw + pj - (t < tS ? scoop * 0.5 * (1 + Math.cos(Math.PI * t / tS)) : 0);
+      vibPh += (TAU * rate * (1 + drift * vRate[i >> 6])) / SR;
+      const wave = Math.sin(vibPh), sw = Math.min(1, Math.max(0, (t - vd) / vr)) * Math.max(0.2, 1 + uneven * vWidth[i >> 6]) * (wave > 0 ? wave * (1 - dip) : wave), vib = depth * sw + pj - (t < tS ? scoop * 0.5 * (1 + Math.cos(Math.PI * t / tS)) : 0);
       ph += inc * Math.pow(2, vib / 1200);
       if (ph >= TABLE) ph -= TABLE;
       const j = Math.trunc(ph), fr = ph - j, j2 = (j + 1) & (TABLE - 1);
@@ -295,8 +304,8 @@
       if (up) { const o = sw > 0 ? up : down; a += Math.abs(sw) * (o[j] + (o[j2] - o[j]) * fr); }
       const amp = (1 - Math.exp(-t / tauA)) * (t > hold ? Math.exp(-(t - hold) / tauR) : 1);
       // a breath or lip vibrato is also a swell and a colour (vibTrem dB, vibBright octaves, per 10 cents of it)
-      const vt = Math.exp(lnTen * (r.vibTrem || 0) * (depth / 10) * sw);
-      const d = Math.max(-1, Math.min(1, toward(amp, t) - VB_CAL * (r.vibBright || 0) * (depth / 10) * sw)), o = d >= 0 ? dark : bright, c = o[j] + (o[j2] - o[j]) * fr, e = Math.abs(d);
+      const vt = Math.exp(lnTen * colour * (r.vibTrem || 0) * (depth / 10) * sw);
+      const d = Math.max(-1, Math.min(1, toward(amp, t) - VB_CAL * colour * (r.vibBright || 0) * (depth / 10) * sw)), o = d >= 0 ? dark : bright, c = o[j] + (o[j2] - o[j]) * fr, e = Math.abs(d);
       let gm = 1;
       if (gr > 0) { grPh += TAU * grF * Math.pow(2, 0.08 * grW[i >> 6]) / SR; gm = 1 + gr * 0.6 * Math.sin(grPh) * (1 + 0.5 * grW[i >> 6]); }
       out[i] = (a * (1 - e) + c * e + (gr > 0 ? gr * 0.5 * (bright[j] + (bright[j2] - bright[j]) * fr - a) : 0)) * amp * vt * gm;
