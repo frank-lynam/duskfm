@@ -22,7 +22,8 @@
         c.mood = s.mood || null; c.skip = true; fresh = true;
       }
       if (s.preset in D.PRESETS) {                  // a preset: its dials, and its flavour (chiptune, vaporwave, darkwave; or none)
-        [c.style, c.energy] = D.PRESETS[s.preset]; c.flavour = (D.DIALS.flavours || {})[s.preset] || null; c.skip = true; fresh = true;
+        const [st, en, sh, tw] = D.PRESETS[s.preset];
+        c.style = st; c.energy = en; if (sh !== undefined) c.sheen = sh; if (tw !== undefined) c.twist = tw; c.flavour = (D.DIALS.flavours || {})[s.preset] || null; c.skip = true; fresh = true;
       }
       if (s.style !== undefined && s.style !== null) c.style = clamp(s.style, 0, 1);
       if (s.energy !== undefined && s.energy !== null) c.energy = clamp(s.energy, 0, 1);

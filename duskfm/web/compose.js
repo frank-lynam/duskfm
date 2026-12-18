@@ -202,11 +202,19 @@
   }
 
   // The band: who can play what, by where the style dial is [lo, hi]
-  const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0], jazzsax: [0.0, 0.5] };
+  const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0], jazzsax: [0.0, 0.5], orch: [0.0, 0.75] };
+  // the orchestra as a lead (orchestra.js): a song's own instrument, one of these (weight, the range it plays the tune
+  // in, MIDI: a tune folded up into it stays at or under C5), mostly itself and a little of another (so no two songs' flutes are quite the same), played as jazz now
+  // and then where that suits it
+  const ORCH_LEADS = { flute: [3, 59, 88], clarinet: [2.5, 55, 82], sax: [2, 52, 78], tenorsax: [1.5, 48, 74], trumpet: [1.5, 55, 80],
+    violin: [1.5, 56, 88], oboe: [1, 58, 84], cello: [1, 45, 70], horn: [0.6, 45, 70] };
+  const ORCH_NAMES = { flute: "flute", clarinet: "clarinet", sax: "alto sax", tenorsax: "tenor sax", trumpet: "trumpet", violin: "violin",
+    oboe: "oboe", cello: "cello", horn: "French horn" };
+  const ORCH_JAZZ = { sax: 0.7, tenorsax: 0.9, trumpet: 0.6, clarinet: 0.5, flute: 0.2 };
   const COMPS = { felt: [0.0, 1.0], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
-  const WEIGHT = { felt: 3.0, organ: 0.4, jazzsax: 0.6 };   // the organ and the sax: now and then, not every other song
+  const WEIGHT = { felt: 1.6, organ: 0.4, jazzsax: 0.35, orch: 1.6 };   // the organ and the sax: now and then, not every other song
   const NAMES = {
-    felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax",
+    felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", orch: "orchestra",
     pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio", voice: "singer",
   };
   // a flavour's own voices, for the now-playing line (it names what actually plays, not the band it re-voiced)
@@ -340,6 +348,7 @@
       this.songsDone = 0;
       this.voicing = [];
       this.tempo = this.pickTempo();
+      this.tempoKey = this.dialKey();
       this.tempoTarget = this.tempo;
       this.skip = false;
       this.prev = null;
@@ -358,6 +367,8 @@
     get wildness() { return Math.max(0, 2 * (this.twist ?? 0.5) - 1); }
 
     get moodset() { return this.mood && has(MOODS, this.mood) ? MOODS[this.mood] : NO_MOOD; }
+
+    dialKey() { return [this.style, this.energy, this.flavour, this.mood].join(); }
 
     pickTempo() {
       const sw = synthness(this.style);             // synthwave drives: up to 107-131 BPM at the top
@@ -378,7 +389,9 @@
       const eArr = e > 0.12 ? Math.min(1.0, Math.max(0.0, e + m.lean)) : e;
       if (this.pendingTonic !== null) { this.tonic = this.pendingTonic; this.pendingTonic = null; }
       const flow = this.flowness, wild = this.wildness;
-      if (this.song !== null) {
+      if (this.song === null) {                     // dials moved before the first bar (a station's preset): their tempo, not the first one's
+        if (this.tempoKey !== this.dialKey()) this.tempo = this.tempoTarget = this.pickTempo();
+      } else {
         let next = this.pickTempo();
         if (wild > 0 && !(FLAVOURS[this.flavour] || {}).fixed) next = round1(next * (1 + wild * r.choice([-0.12, -0.06, 0, 0.06, 0.12])));   // wild: the set lurches
         this.tempoTarget = round1(next + (this.tempo - next) * flow);    // flow: one tempo, song after song
@@ -418,6 +431,15 @@
       const leadA = pick(nonEmpty(without(leads, this.lastLead), leads));
       const leadB = pick(nonEmpty(without(leads, leadA), leads));
       this.lastLead = leadA;
+      let orch = null;
+      if (leadA === "orch" || leadB === "orch") {
+        const ks = Object.keys(ORCH_LEADS).filter((k) => k !== this.lastOrch), main = r.choices(ks, ks.map((k) => ORCH_LEADS[k][0]));
+        const other = r.choice(Object.keys(ORCH_LEADS).filter((k) => k !== main)), mix = r.uniform(0, 0.3);
+        const jazz = r.random() < (ORCH_JAZZ[main] || 0) * (st < 0.5 ? 1 : 0.5);
+        orch = { main, blend: { [main]: 1 - mix, [other]: mix }, play: jazz ? "jazz" : undefined, lo: ORCH_LEADS[main][1], hi: ORCH_LEADS[main][2],
+          name: ORCH_NAMES[main] + (jazz ? " (jazz)" : "") };
+        this.lastOrch = main;
+      }
       const comps = fits(COMPS);
       if (leadA === "guitar" || leadB === "guitar") { delete comps.pick; delete comps.strum; }
       if (leadA === "organ" || leadB === "organ") delete comps.organ;
@@ -435,7 +457,7 @@
       const low = leadA === "voice" || leadB === "voice" ? 2 : 0;   // her songs' tunes sit a little lower (she sings them an octave up)
       const phrases = this.makePhrases(tonic, mode, vamp ? [prog[0], prog[0], prog[1], prog[1]] : prog, low);
       const song = { family, mode, prog, vamp, sheen: sh, style: st, energy: e, mood: this.mood, twist: this.twist, comp, rhythm, kit, bass,
-        leads: [leadA, leadB], phrases, plan: [], pick: r.choice(PICKS) };
+        leads: [leadA, leadB], orch, phrases, plan: [], pick: r.choice(PICKS) };
 
       /* A song's character: how full it is (density: which of the optional parts it has at all), and its shape (a
          form: sections, their lengths, where the tunes go, how the parts build). These, more than the chords, are
@@ -1173,9 +1195,23 @@
        reharmonised against its own chord, with a continuity cost so the tune still sings. */
     makePhrases(tonic, mode, prog, low = 0, source = null) {   // source: the song's A, A2, B, B2, for a bridge
       const r = this.r, st = this.style, e = this.energy;
-      const steps = st < 0.7 ? (mode === "major" ? [0, 2, 4, 7, 9] : [0, 3, 5, 7, 10]) : mode === "major" ? MAJOR : MINOR;
+      /* A song's way with a tune, drawn once (its bridge keeps it): its scale, its register and range, how busy and
+         how syncopated it is, how far it leaps, and the form its four bars take. A day of one station used to hear
+         one form, eight opening rhythms and one octave (MIDI 59-72), song after song. */
+      if (!source || !this.tuneWay) {
+        const SCALES = mode === "major"
+          ? { pentatonic: [[0, 2, 4, 7, 9], st < 0.7 ? 3 : 0.5], ionian: [MAJOR, st < 0.7 ? 1.5 : 3], mixolydian: [[0, 2, 4, 5, 7, 9, 10], 1], lydian: [[0, 2, 4, 6, 7, 9, 11], 0.4] }
+          : { pentatonic: [[0, 3, 5, 7, 10], st < 0.7 ? 3 : 0.5], aeolian: [MINOR, st < 0.7 ? 1.5 : 3], dorian: [[0, 2, 3, 5, 7, 9, 10], 1.5], blues: [[0, 3, 5, 6, 7, 10], st < 0.5 ? 1 : 0.3] };
+        const names = Object.keys(SCALES), scaleName = r.choices(names, names.map((k) => SCALES[k][1]));
+        const centre = r.randint(59, 67) - low, below = r.randint(4, 9), above = r.randint(4, 9);
+        this.tuneWay = { scaleName, steps: SCALES[scaleName][0], lo: Math.max(52, centre - below), hi: Math.min(72 - low, centre + above), centre,
+          busy: (e < 0.3 ? r.uniform(1.2, 3) : r.uniform(2.2, 5.5)), sync: r.uniform(0, 0.6), leap: r.uniform(0, 0.5), short: r.uniform(0, 0.5),
+          listed: r.random() < 0.3, form: r.choice(["ABAC", "ABAC", "AABC", "ABCD", "AA'A''B", "ABAB'"]), develops: r.random() < 0.65 };
+      }
+      const way = this.tuneWay;
+      const steps = way.steps;
       const scale = new Set(steps.map((x) => (tonic + x) % 12));
-      const lo = 59 - low, hi = 72 - low;
+      const lo = way.lo, hi = way.hi;
 
       // what a bar's chord allows: targets (its colour tones, for strong notes), steady (no avoid notes, for notes on
       // the beat or long), passing (the scale too, for the short notes between)
@@ -1240,29 +1276,70 @@
       }); };
 
       const used = [];
+      // a bar's rhythm, made for this song (or, now and then, one of the handmade cells): onsets on the 8ths (16ths in
+      // a busy song), as busy and as off the beat as the song is, each note held to the next or cut short, the last
+      // held to the bar's end when it's an ending
+      const rhythm = (busy, ending) => {
+        if (way.listed && r.random() < 0.6) {
+          const list = ending ? ENDINGS : busy < 2.5 ? ANSWERS : STATEMENTS, left = list.filter((c) => !used.includes(c));
+          const c = r.choice(left.length ? left : list); used.push(c); return c;
+        }
+        const grid = way.busy > 4.5 && r.random() < 0.5 ? 0.25 : 0.5, slots = [];
+        for (let b = 0; b < (ending ? 2 : 4); b += grid) slots.push(b);
+        const want = Math.max(1, Math.min(slots.length, Math.round((ending ? 0.5 : 1) * busy + r.uniform(-1, 1))));
+        const weight = (b) => (b % 1 === 0 ? (b % 2 === 0 ? 1.6 : 1.2) - way.sync : b % 0.5 === 0 ? 0.6 + way.sync : 0.25 + way.sync * 0.5);
+        const on = new Set();
+        if (r.random() > way.sync * 0.8) on.add(0);
+        while (on.size < want) { const free = slots.filter((b) => !on.has(b)); on.add(r.choices(free, free.map(weight))); }
+        const ts = [...on].sort((a, b) => a - b), out = [];
+        ts.forEach((b, k) => {
+          const next = k + 1 < ts.length ? ts[k + 1] : ending ? 4 : Math.min(4, b + r.choice([1, 1.5, 2, 3]));
+          const gap = next - b, len = gap > 0.5 && r.random() < way.short ? Math.max(0.25, gap / 2) : gap;
+          out.push([b, Math.max(0.25, Math.min(len, 4 - b))]);
+        });
+        return out;
+      };
+      // a bar's contour: one of the shapes, or a walk of steps and (as the song likes) leaps
+      const contour = (n) => {
+        if (r.random() < 0.4) return [0].concat(r.sample(SHAPES[r.choice(sortedKeys(SHAPES))], 5)).slice(0, Math.max(n, 1)).concat(Array(Math.max(0, n - 6)).fill(-1));
+        const out = [0];
+        for (let k = 1; k < n; k++) out.push((r.random() < 0.5 ? 1 : -1) * (r.random() < way.leap ? r.choice([2, 3]) : 1));
+        return out;
+      };
+      // four bars in the song's form: A a statement, B its answer, A again (a step away, or sequenced), C and D new
+      // bars, an ending last (or a rest, sparse); the second copy (A2) changes only the ending
       const phrase = (home, sparse) => {
-        const said = r.choice((sparse ? ANSWERS : STATEMENTS).filter((c) => !used.includes(c)));
-        used.push(said);
-        const shapeName = r.choice(sortedKeys(SHAPES));
-        const shape = [0].concat(r.sample(SHAPES[shapeName], 5).slice(0, said.length - 1));
-        const reply = r.choice(sparse ? ENDINGS : ANSWERS);
-        const down = [r.choice([-1, 1]), -1, -1];
+        const f = way.form, busy = sparse ? Math.min(way.busy, 2) : way.busy;
+        const said = rhythm(busy, false), shape = contour(said.length);
         const [b1, p1] = bar(said, shape, prog[0], home);
-        const [b2] = bar(reply, down, prog[1], p1);
-        const again = b1[0][2] + r.choice([-2, 0, 0, 2]);
-        const [b3, p3] = bar(said, shape, prog[2], again);
-        const ends = r.sample(ENDINGS, 2);
-        let [b4] = bar(ends[0], [-1, -1], prog[3], p3);
-        const [b4b] = bar(ends[1], [1, 1], prog[3], p3);
+        let b2, p2, b3, p3;
+        if (f === "AABC" || f === "AA'A''B") {
+          const up = r.choice([-2, 2, 3]);
+          [b2, p2] = bar(said, shape, prog[1], b1[0][2] + up);
+          if (f === "AA'A''B") [b3, p3] = bar(said, shape, prog[2], b2[0][2] + up);
+          else { const c = rhythm(busy * 0.7, false); [b3, p3] = bar(c, contour(c.length).map((m) => -Math.abs(m)), prog[2], p2); }
+        } else if (f === "ABCD") {
+          const c2 = rhythm(busy, false), c3 = rhythm(busy * 0.8, false);
+          [b2, p2] = bar(c2, contour(c2.length), prog[1], p1);
+          [b3, p3] = bar(c3, contour(c3.length), prog[2], p2);
+        } else {                                       // ABAC, ABAB': a statement, an answer, the statement again
+          const reply = rhythm(Math.max(1, busy * 0.6), false);
+          [b2, p2] = bar(reply, [r.choice([-1, 1]), -1, -1, -1, -1, -1, -1, -1].slice(0, reply.length), prog[1], p1);
+          [b3, p3] = bar(said, shape, prog[2], b1[0][2] + r.choice([-2, 0, 0, 2]));
+          if (f === "ABAB'") { const [bb] = bar(reply, [1, -1, -1, -1, -1, -1, -1, -1].slice(0, reply.length), prog[3], p3); return [[b1, b2, b3, bb], [b1, b2, b3, bar(reply, [-1, -1, -1, -1, -1, -1, -1, -1].slice(0, reply.length), prog[3], p3)[0]]]; }
+        }
+        const e1 = rhythm(busy, true), e2 = rhythm(busy, true);
+        let [b4] = bar(e1, Array(e1.length).fill(-1), prog[3], p3);
+        const [b4b] = bar(e2, Array(e2.length).fill(1), prog[3], p3);
         if (sparse || r.random() < 0.35) b4 = [];
         return [[b1, b2, b3, b4], [b1, b2, b3, b4b]];
       };
 
-      const sparse = e < 0.3, home = r.randint(63, 68) - low;
+      const sparse = e < 0.3, home = Math.max(lo + 2, Math.min(hi - 2, way.centre + r.randint(-2, 2)));
       // Both phrases are drawn as they always were (so the song's other choices, made after, stay as they were), but
       // the second is only a fallback: B develops A instead. A2 stays A's answer (the same three bars, the other ending).
       const [a, a2] = phrase(home, sparse);
-      const [b, b2] = phrase(home + r.choice([-4, -3, 3, 4]), sparse);
+      const [b, b2] = phrase(Math.max(lo + 2, Math.min(hi - 2, home + r.choice([-4, -3, 3, 4]))), sparse);
       // A short theme (a quiet one can be a note or two a bar) can come back unchanged when it's turned upside down
       // or round: a section that would only repeat one already heard takes the next way round, then the fallback.
       const notes = (p) => JSON.stringify(p.map((x) => x.map((y) => y[2])));
@@ -1280,7 +1357,7 @@
         return { A: C, A2: C2 };
       }
       // B turns A's contour upside down (or plays it backwards); its rhythm stays A's
-      const [B, B2] = turn(a, a2, ["invert", "retrograde"], [a, a2], [b, b2]);
+      const [B, B2] = way.develops ? turn(a, a2, ["invert", "retrograde"], [a, a2], [b, b2]) : [b, b2];   // (or a new tune, for contrast)
       return { A: a, A2: a2, B, B2 };
     }
 
@@ -1377,14 +1454,19 @@
           const nt = note + (s.shift || 0);           // (a key change carries the tune up with it)
           tuneNotes.push([t, length * beat * 0.95, nt]);
           const up = s.leadInst === "voice" ? 12 : 0;      // she sings an octave up, where a soprano's voice floats
-          evs.push(ev(t, s.leadInst, nt + up, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1) * (1 - 0.35 * this.flowness), 0.12));
+          const x = ev(t, s.leadInst, nt + up, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1) * (1 - 0.35 * this.flowness), 0.12);
+          if (s.leadInst === "orch" && song.orch) {     // the song's orchestral lead, the tune moved by octaves into its range
+            const O = song.orch; while (x.note > O.hi) x.note -= 12; while (x.note < O.lo) x.note += 12;
+            x.opt = { timbre: O.blend, play: O.play };
+          }
+          evs.push(x);
         }
       }
       if (s.arp) {
         const af = p === null || p.arp ? 1.0 : Math.min(1.0, 0.4 + 0.3 * i);
         evs = evs.concat(this.arp(beat, voicing, e).map((a) => ev(a.t, a.inst, a.note, a.dur, a.vel * af * fade, a.pan)));
       }
-      const band = s.tune && (e > 0.05 || drift) ? [NAMES[s.leadInst]] : [];
+      const band = s.tune && (e > 0.05 || drift) ? [s.leadInst === "orch" && song.orch ? song.orch.name : NAMES[s.leadInst]] : [];
       if (!band.includes(NAMES[s.comp])) band.push(NAMES[s.comp]);
       if (s.ooh) band.push("voices");
       if (s.arp) band.push("arpeggio");

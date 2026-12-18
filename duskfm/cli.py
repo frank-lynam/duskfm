@@ -99,7 +99,7 @@ def parse(argv):
     presets, moods = info()["presets"], info()["moods"]
     p = argparse.ArgumentParser(prog="duskfm", description=__doc__.split("\n")[0],
                                 formatter_class=argparse.RawDescriptionHelpFormatter,
-                                epilog="presets: " + ", ".join(f"{k} (style {s}, energy {e})" for k, (s, e) in presets.items())
+                                epilog="presets: " + ", ".join(f"{k} (style {s}, energy {e})" for k, (s, e, *_) in presets.items())
                                 + "\n\n" + KEYS_HELP)
     p.add_argument("preset", nargs="?", choices=list(presets), help="where to start (default lofi)")
     p.add_argument("--style", type=unit, help="0 lo-fi .. 0.5 chillwave .. 1 synthwave")
@@ -141,11 +141,13 @@ def parse(argv):
                 setattr(a, k, code[k])
         a.mood = a.mood or code["mood"]
         a.flavour = code["flavour"]
+    s, e, sh, tw = presets[a.preset or "lofi"]                 # (a station sets its sheen and twist too; breath is yours)
+    a.sheen = sh if a.sheen is None else a.sheen
+    a.twist = tw if a.twist is None else a.twist
     for k in ("sheen", "breath", "twist"):
         if getattr(a, k) is None:
             setattr(a, k, info()[f"default_{k}"])
     a.flavour = getattr(a, "flavour", None) or info().get("flavours", {}).get(a.preset)   # chiptune, vaporwave, darkwave
-    s, e = presets[a.preset or "lofi"]
     a.style = s if a.style is None else a.style
     a.energy = e if a.energy is None else a.energy
     a.boost = max(0.0, min(18.0, a.boost))

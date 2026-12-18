@@ -141,7 +141,7 @@ class Station:
             self._send({"op": "set", **kw})
         presets = info()["presets"]
         if kw.get("preset") in presets:
-            self.state["style"], self.state["energy"] = presets[kw["preset"]]
+            self.state["style"], self.state["energy"], self.state["sheen"], self.state["twist"] = presets[kw["preset"]]
             self.state["flavour"] = info().get("flavours", {}).get(kw["preset"])
         for k in ("style", "energy", "sheen", "breath", "twist", "drift", "rain", "boost"):
             if kw.get(k) is not None:
@@ -175,7 +175,7 @@ class Station:
 
 @lru_cache(maxsize=1)
 def info() -> dict:
-    """The presets ({name: [style, energy]}, and their display names) and the seasons, from the engine's dials.js."""
+    """The presets ({name: [style, energy, sheen, twist]}, and their display names) and the seasons, from the engine's dials.js."""
     src = _read("dials.js")
     return json.loads(src[src.index("{", src.index("DIALS =")):src.rindex("}") + 1])
 
