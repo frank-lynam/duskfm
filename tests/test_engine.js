@@ -9,7 +9,7 @@
 const fs = require("fs");
 const path = require("path");
 const WEB = path.join(__dirname, "..", "duskfm", "web");
-for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "orchestra.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(WEB, f));
+for (const f of ["dials.js", "core.js", "compose.js", "synth.js", "orchestra.js", "gestures.js", "vocal.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]) require(path.join(WEB, f));
 const D = globalThis.DUSK;
 const { SR, synth, fx, Engine, Noise } = D;
 // most checks are of the base band: sheen, breath and the ensemble off unless a check turns them on
@@ -758,6 +758,33 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const y = D.gestures.render("moan", 69, 1.1, 1, { seed: 3 });
   check(`breaths, gasps and moans: none at 0, the music unchanged with them (${counts.breath} breaths, ${counts.gasp} gasps, ${counts.moan} moans in 120 bars), ${(her - them).toFixed(1)} dB under the singer, made from averages of ${Math.min(...fams)} or more recordings`,
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
+}
+{
+  // the person in the room (vocal.js): every voice clean and quick; the hum is a hum (its body near 270 Hz, the closed
+  // lips' notch near 1 kHz); songs have them now and then, and a hum doesn't always carry the tune
+  const V = D.vocal, t0 = Date.now();
+  let clean = true, secs = 0; const levels = {};
+  for (const k of V.KINDS) for (const note of [48, 60, 72]) {
+    const x = synth.render(k, note, 1, 0.6, 0.3, 0.5, 0, { seed: 4, vowel: "oh", hit: note });
+    secs += x.length / SR; clean = clean && x.every(Number.isFinite) && maxAbs(x) <= 0.97;
+    levels[k] = Math.max(levels[k] ?? -99, rmsDb(x));
+  }
+  const speed = secs / ((Date.now() - t0) / 1000), N = 32768, x = synth.render("hum", 48, 1.2, 0.6, 0.3, 0.5, 0, { seed: 4 });
+  const re = new Float64Array(N), im = new Float64Array(N), w = hann(N), a = Math.trunc(0.25 * SR);
+  for (let i = 0; i < N; i++) re[i] = (x[a + i] || 0) * w[i];
+  D.fft(re, im, false);
+  const band = (lo, hi) => { let p = 0; for (let k = Math.round((lo * N) / SR); k <= Math.round((hi * N) / SR); k++) p += re[k] * re[k] + im[k] * im[k]; return 10 * Math.log10(p + 1e-30); };
+  const notch = band(240, 300) - band(980, 1080);
+  const kinds = {}, roles = new Set(); let songs = 0, withVox = 0;
+  for (let seed = 1; seed <= 24; seed++) {
+    const c = new D.Composer({ seed, style: 0.12, energy: 0.65, sheen: 0.2 });
+    for (let b = 0; b < 30; b++) c.nextBar();
+    songs++;
+    if (c.song.vox) { withVox++; kinds[c.song.vox.kind] = 1; if (c.song.vox.kind === "hum") roles.add(c.song.vox.role); }
+  }
+  check(`the person in the room: ${V.KINDS.length} voices clean (${Object.entries(levels).map(([k, v]) => k + " " + v.toFixed(0)).join(", ")} dB), ${speed.toFixed(0)} times real time; the hum ${notch.toFixed(0)} dB lower at 1 kHz than at its 270 Hz body; ${withVox} of ${songs} songs have one (${Object.keys(kinds).join(", ")}), the hum ${[...roles].join(", ")}`,
+    clean && speed > 20 && Object.values(levels).every((v) => v > -40 && v < -12) && notch > 15 && withVox > 4 && withVox < songs && Object.keys(kinds).length >= 3 && roles.size >= 2,
+    [clean, speed, levels, notch, withVox, kinds, [...roles]]);
 }
 {
   // the orchestra: twelve instruments as points in one space of numbers (orchestra.js), measured from many recordings;

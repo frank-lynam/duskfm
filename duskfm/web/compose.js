@@ -294,6 +294,8 @@
 
   const midiHz = (m) => 440.0 * Math.pow(2, (m - 69) / 12);
 
+  const VOX_CHANCE = 0.5;                 // how many songs have a person in the room (vocal.js)
+  const VOX_NAMES = { hum: "humming", whistle: "whistling", vowels: "vowel choir", whispers: "whispers", mouth: "beatbox" };
   function ev(t, inst, note = 60, dur = 0.25, vel = 0.8, pan = 0.0) { return { t, inst, note, dur, vel, pan }; }
 
   function familyWeights(style) {
@@ -337,6 +339,7 @@
       this.flavour = FLAVOURS[flavour] ? flavour : null;   // chip, vapor, dark (or none): see FLAVOURS
       this.band = band;                       // the whole ensemble (weird.js) always plays along: 1 (0, only for tests: without it)
       this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // theirs, likewise
+      this.vrng = new D.Noise((Number(this.seed) ^ 0x3c6ef372) >>> 0);   // the person in the room's (vocal.js), likewise
       this.lineup = null;
       this.gestureSong = null; this.lastTuneEnd = -9; this.clockS = 0; this.gestureNext = false;
       this.sheen = sheen;                     // 0 dusty .. 1 the polished, airy, wide sound
@@ -1461,10 +1464,13 @@
         const af = p === null || p.arp ? 1.0 : Math.min(1.0, 0.4 + 0.3 * i);
         evs = evs.concat(this.arp(beat, voicing, e).map((a) => ev(a.t, a.inst, a.note, a.dur, a.vel * af * fade, a.pan)));
       }
+      let voxName = null;
+      if (D.vocal) ({ evs, name: voxName } = this.voices(s, i, song, beat, evs, tuneNotes, voicing));
       const band = s.tune && (e > 0.05 || drift) ? [s.leadInst === "orch" && song.orch ? song.orch.name : NAMES[s.leadInst]] : [];
       if (!band.includes(NAMES[s.comp])) band.push(NAMES[s.comp]);
       if (s.ooh) band.push("voices");
       if (s.arp) band.push("arpeggio");
+      if (voxName) band.push(voxName);
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
       if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);   // (all the song's parts, not this bar's)
@@ -1638,6 +1644,71 @@
         if (R.candy.includes("stutter") && last && full && g.random() < 0.7) stutter = true;
       }
       return { events: out, stutter };
+    }
+
+    /* A person in the room (vocal.js): in some songs someone hums, whistles, whispers, sings a vowel over the chords or
+       beatboxes, in some of its sections. Never always the tune: a hum may carry it, or harmonise a third or a sixth
+       under it, or answer its phrases in their gaps. Their own randomness (vrng), so they don't reshuffle the song. */
+    voices(s, i, song, beat, evs, tuneNotes, voicing) {
+      const g = this.vrng, st = this.style, e = this.energy;
+      if (song.vox === undefined) {
+        const W = { hum: 3, whistle: st < 0.7 ? 1.6 : 0.4, vowels: 0.8 + 2 * st, whispers: 0.8, mouth: st < 0.6 && e > 0.2 ? 1.4 : 0.2 };
+        const ks = Object.keys(W), kind = g.choices(ks, ks.map((k) => W[k]));
+        const role = kind === "hum" ? g.choices(["carry", "harmony", "answer"], [0.3, 0.4, 0.3]) : kind === "whistle" ? g.choice(["carry", "answer"])
+          : kind === "whispers" ? "answer" : kind === "vowels" ? "chords" : "beat";
+        song.vox = g.random() < VOX_CHANCE ? { kind, role, vowel: g.choice(["oo", "oh", "ah"]), seed: g.randint(1, 999999), every: g.uniform(0.45, 0.85),
+          swap: kind === "mouth" && g.random() < 0.45 } : null;
+        this.voxPrev = [];
+      }
+      const V = song.vox, prev = this.voxPrev || [];
+      this.voxPrev = tuneNotes;
+      if (!V) return { evs, name: null };
+      if (s.vox === undefined) s.vox = g.random() < V.every;
+      if (!s.vox) return { evs, name: null };
+      const out = [], at = (b) => b * beat, opt = (o) => Object.assign({ seed: V.seed, vowel: V.vowel }, o);
+      const line = (notes, inst, shift, vel, pan) => {      // notes [t, dur, note]: sung one after another, gliding when close
+        let end = -9, from = null;
+        for (const [t, d, n] of notes) {
+          let m = n + shift; if (inst === "hum") { while (m > 69) m -= 12; while (m < 45) m += 12; }
+          const gap = t - end;
+          out.push(Object.assign(ev(t, inst, m, d, vel * (0.9 + 0.2 * g.random()), pan), { opt: opt(gap < 0.25 ? { from, gap } : {}) }));
+          from = m; end = t + d;
+        }
+      };
+      const echo = (notes, start, room) => {                  // the last few notes again, a little later, in the room left
+        const last = notes.slice(-3);
+        if (!last.length || room < 0.7 * beat) return [];
+        const t0 = last[0][0], span = last[last.length - 1][0] + last[last.length - 1][1] - t0, k = Math.min(1, room / Math.max(span, 1e-3));
+        return last.map(([t, d, n]) => [start + (t - t0) * k, d * k, n]);
+      };
+      const bar = at(4);
+      if (V.kind === "vowels") {
+        const ns = voicing.filter((n) => n >= 50 && n <= 76).slice(-3);
+        for (const [k, n] of ns.entries()) out.push(Object.assign(ev(0, "vowels", n, bar * 0.98, 0.42, [-0.35, 0.35, 0][k % 3]), { opt: opt({}) }));
+      } else if (V.kind === "mouth") {
+        const DR = new Set(["kick", "snare", "hat", "rim", "shaker"]), drums = evs.filter((x) => DR.has(x.inst));
+        if (drums.length && V.swap) {                        // the kit steps out and the person beatboxes its part
+          evs = evs.filter((x) => !DR.has(x.inst));
+          for (const [h, x] of drums.entries()) out.push(Object.assign(ev(x.t, x.inst === "kick" ? "mkick" : x.inst === "snare" || x.inst === "rim" ? "msnare" : "mhat", 60, 0.2, x.vel * 0.9, x.inst === "kick" ? 0 : 0.1), { opt: opt({ hit: h + 8 * i }) }));
+        } else if (!drums.length) {                           // no drums here: boom, ts, pf, ts
+          const P = [[0, "mkick", 0.9], [0.5, "mhat", 0.5], [1, "msnare", 0.8], [1.5, "mhat", 0.5], [2, "mkick", 0.85], [2.5, "mkick", 0.6], [2.5, "mhat", 0.4], [3, "msnare", 0.8], [3.5, "mhat", 0.5]];
+          for (const [h, [b, k, v]] of P.entries()) out.push(Object.assign(ev(at(b), k, 60, 0.2, v, 0.05), { opt: opt({ hit: h + 9 * i }) }));
+        }
+      } else if (V.role === "carry") line(tuneNotes, V.kind, 0, V.kind === "hum" ? 0.55 : 0.5, -0.18);
+      else if (V.role === "harmony") {                        // a third or a sixth under each note: the chord's tone nearest there
+        const pcs = new Set(voicing.map((n) => ((n % 12) + 12) % 12));
+        line(tuneNotes.map(([t, d, n]) => {
+          for (const iv of [3, 4, 8, 9, 5]) if (pcs.has((((n - iv) % 12) + 12) % 12)) return [t, d, n - iv];
+          return [t, d, n - 5];
+        }), V.kind, 0, 0.42, -0.22);
+      } else if (V.role === "answer") {                     // in the tune's gaps: the end of its last phrase, back
+        const end = tuneNotes.length ? Math.max(...tuneNotes.map(([t, d]) => t + d)) : 0, first = tuneNotes.length ? Math.min(...tuneNotes.map(([t]) => t)) : bar;
+        let notes = [];
+        if (first >= at(1.25) && prev.length) notes = echo(prev, at(0.25), first - at(0.4));          // the last bar's phrase, before this one's
+        else if (tuneNotes.length && end <= at(3.25)) notes = echo(tuneNotes, end + at(0.2), bar - end - at(0.3));
+        line(notes, V.kind, V.kind === "hum" ? -12 : 0, V.kind === "whispers" ? 0.6 : 0.45, -0.25);
+      }
+      return { evs: evs.concat(out), name: out.length ? VOX_NAMES[V.kind] : null };
     }
 
     /* breaths, gasps and moans (gestures.js): before a phrase of the tune starts, now and then, as a person would; what

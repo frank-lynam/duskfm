@@ -879,6 +879,7 @@
 
   function render(inst, note, dur, vel, style, sheen = 0, at = 0, opt = null) {
     if (inst === "breath" || inst === "gasp" || inst === "moan") return D.gestures.render(inst, note, dur, vel, opt || {});
+    if (D.vocal && D.vocal.KINDS.includes(inst)) return D.vocal.render(inst, note, dur, vel, opt || {});
     if (D.weird && D.weird.LEVEL[inst] !== undefined) return D.weird.render(inst, note, dur, vel, opt || {});   // [left, right]
     if (DRUMS[inst]) return DRUMS[inst](vel, style, sheen);
     if (inst === "jazzsax" && D.orchestra) {           // a song's tenor sax: played as jazz, kept in the horn's range
@@ -902,6 +903,7 @@
     for (const inst of Object.keys(TONAL).concat(Object.keys(DRUMS), ["bass", "eguitar"])) t(inst, 60);
     if (D.weird) for (const k of D.weird.KINDS) t(k, 60, { chord: [57, 60, 64, 67], beat: 0.7, seed: 1 });
     if (D.gestures) for (const k of ["breath", "gasp", "moan"]) t(k, 64, { seed: 1 });
+    if (D.vocal) for (const k of D.vocal.KINDS) t(k, 64, { seed: 1 });
   }
 
   D.synth = { warm, render, seedNoise, lowpass, highpass, bandpass, waveguide, minimumPhase, convolveIR, tAxis, adsr, saw, warmth,
