@@ -314,7 +314,7 @@
     if (gain) gain.gain.setTargetAtTime(S.volume * S.volume, ctx.currentTime, 0.03);
     keep(); dials();
   }
-  function preset(name) { [S.style, S.energy] = PRESETS[name]; S.flavour = FLAVOURS[name] || null; send({ preset: name }); flush(); keep(); dials(); }
+  function preset(name) { [S.style, S.energy, S.sheen, S.twist] = PRESETS[name]; S.sheenSet = true; S.flavour = FLAVOURS[name] || null; send({ preset: name }); flush(); keep(); dials(); }
   function mood(m) { if ((m || null) === S.mood) return; S.mood = m || null; send({ mood: S.mood || "" }); flush(); dials(); }
   function next() { send({ next: true }); flush(); }
   function lift() { send({ lift: true }); flush(); }       // a build, then the drop: from the bar after this one

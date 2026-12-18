@@ -42,9 +42,9 @@ def level(pcm: bytes) -> float:
 html = page()
 check(f"the player page is one self-contained file ({len(html) // 1024} KB): the engine and the page inside, nothing "
       "fetched from anywhere", '<script id="dusk-engine"' in html and "class Composer" in html and "<!--" not in html.split("<body>")[1]
-      and "src=" not in html and "http://" not in html.replace("http://www.w3.org", "") and len(html) < 470_000)   # (the orchestra's recipes: ~25 KB of measured numbers)
+      and "src=" not in html and "http://" not in html.replace("http://www.w3.org", "") and len(html) < 480_000)   # (the orchestra's recipes: ~25 KB of measured numbers; the tune's generator)
 presets, moods = info()["presets"], info()["moods"]
-check("the presets and seasons come from the engine's own dials.js", presets["nightdrive"] == [1.0, 0.85] and moods == ["spring", "summer", "fall", "winter"])
+check("the presets and seasons come from the engine's own dials.js", presets["nightdrive"][:2] == [1.0, 0.85] and len(presets["nightdrive"]) == 4 and moods == ["spring", "summer", "fall", "winter"])
 check("lengths: 90m, 2h, 1h30m, 45s, 30", [duration(x) for x in ("90m", "2h", "1h30m", "45s", "30")] == [5400, 7200, 5400, 45, 1800])
 
 if not find_node():
@@ -69,8 +69,9 @@ check(f"the dials answer: a season, a preset ({st.label})", "· winter ·" in st
 sh = Station(seed=5, style=0.3, energy=0.5, sheen=1)
 sh_bar = sh.bar()
 sh.set(sheen=0.4)
-check("sheen: polished from the start, and a dial like the others; it starts halfway unless told",
-      sh_bar != first[0] and sh.sheen == 0.4 and 'id="sheen"' in html and st.sheen == 0.5 == info()["default_sheen"])
+check("sheen: polished from the start, and a dial like the others; it starts halfway unless told; a station sets it (and twist)",
+      sh_bar != first[0] and sh.sheen == 0.4 and 'id="sheen"' in html and info()["default_sheen"] == 0.5
+      and st.sheen == presets["nightdrive"][2] and st.twist == presets["nightdrive"][3])
 check("the page shows how fast it renders (times real time, and how far ahead)", 'id="perf"' in html and "real time" in html)
 body = html.split("<body>")[1]
 check("the page leads with the stations (tiles that tune and play), the dials folded into a details section that says where they sit; the scene is the whole background, the page in its skin, the band line two lines high",
