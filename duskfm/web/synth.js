@@ -881,6 +881,11 @@
     if (inst === "breath" || inst === "gasp" || inst === "moan") return D.gestures.render(inst, note, dur, vel, opt || {});
     if (D.weird && D.weird.LEVEL[inst] !== undefined) return D.weird.render(inst, note, dur, vel, opt || {});   // [left, right]
     if (DRUMS[inst]) return DRUMS[inst](vel, style, sheen);
+    if (inst === "jazzsax" && D.orchestra) {           // a song's tenor sax: played as jazz, kept in the horn's range
+      while (note > 77) note -= 12;
+      while (note < 46) note += 12;
+      return D.orchestra.render(note, dur, vel, Object.assign({ play: "jazz" }, opt, { timbre: "tenorsax" }));
+    }
     if (D.orchestra && (inst === "orch" || D.orchestra.RECIPES[inst]))      // orch: opt.timbre, any blend of them
       return D.orchestra.render(note, dur, vel, Object.assign({}, opt, { timbre: inst === "orch" ? opt && opt.timbre : inst }));
     if (inst === "bass") return bass(midiHz(note), dur, vel, style, sheen);

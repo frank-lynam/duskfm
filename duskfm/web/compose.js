@@ -202,18 +202,18 @@
   }
 
   // The band: who can play what, by where the style dial is [lo, hi]
-  const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0] };
+  const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0], jazzsax: [0.0, 0.5] };
   const COMPS = { felt: [0.0, 1.0], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
-  const WEIGHT = { felt: 3.0, organ: 0.4 };       // the organ: now and then, not every other song
+  const WEIGHT = { felt: 3.0, organ: 0.4, jazzsax: 0.6 };   // the organ and the sax: now and then, not every other song
   const NAMES = {
-    felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead",
+    felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax",
     pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio", voice: "singer",
   };
   // a flavour's own voices, for the now-playing line (it names what actually plays, not the band it re-voiced)
   const VOICES = { besselkeys: "Bessel keys", choir: "machine choir", strings: "string machine", panflute: "pan flute", reed: "Lorenz reed",
     fretless: "fretless bass", pickbass: "pick bass", folder: "wavefolder bass", chiplead: "pulse lead", chiparp: "chip arpeggio",
     chitri: "triangle bass", chipwave: "wave channel", chiwbass: "wave bass", chipbell: "pulse plucks", chipsweep: "sweeps", chiptom: "triangle toms", wobble: "wobble", growl: "growl", reese: "reese", slapbass: "slap bass", brass: "brass section", dubsub: "sub bass", strings: "strings", choir: "choir", talker: "talker", screech: "screech", laser: "lasers",
-    felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", voice: "singer", pad: "pads",
+    felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", voice: "singer", pad: "pads",
     throat: "overtone throat bass", xeno: "xeno percussion", theremin: "theremin", lissajous: "Lissajous lead", phaselead: "phase-distortion lead", chebyshev: "Chebyshev chords", bell: "golden bell", harp: "Julia harp",
     seq: "Berlin sequencer", seqhi: "high sequence", dubchord: "dub chords", marimba: "marimbas", conga: "congas" };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
@@ -704,7 +704,7 @@
     /* City pop: the band's chords on the DX7 (Bessel keys), the bass slapped (thumb on the root, the octave popped,
        ghost notes between: a riff the song keeps), disco-funk drums (four on the floor, or the backbeat's funk
        kick; 16th hats, an open one on the offbeat; the snare doubled with a crack), brass stabs answering the chords
-       on the offbeats, and the song's own tune on a synth lead, the electric guitar or the singer. */
+       on the offbeats, and the song's own tune on a synth lead, the electric guitar, the singer or (some songs) a tenor sax. */
     citypop(evs, s, i, beat) {
       const song = this.song;
       if (!song.city) {
@@ -717,7 +717,7 @@
           [[0, 0], [4, 12, 1], [6, 0], [7, 0], [10, 12, 1], [12, 3], [13, 4]],
         ];
         const STABS = [[1.5, 3.5], [0.5, 1.5, 3], [1.75, 3.5], [2.5, 3.75]];
-        song.city = { riff: pick(RIFFS), stabs: pick(STABS), four: g.random() < 0.55, g, brass: g.random() < 0.8 };
+        song.city = { riff: pick(RIFFS), stabs: pick(STABS), four: g.random() < 0.55, g, brass: g.random() < 0.8, sax: g.random() < 0.4 };
       }
       const C = song.city, groove = s.kind === "groove" || s.kind === "lift", at = (b) => b * beat;
       const DRUMS = new Set(["kick", "snare", "rim", "hat", "shaker", "heart", "crumple", "bubble", "chirptom", "clockwork", "bounce"]);
@@ -726,10 +726,11 @@
       const root = bassNotes.length ? Math.min(...bassNotes) : 40, low = root >= 46 ? root - 12 : root;
       const chordNotes = evs.filter((e) => CH.has(e.inst) || e.inst === "besselkeys").map((e) => e.note);
       const out = [];
+      const isTune = (e) => e.inst === s.leadInst && e.inst !== "voice" && Math.abs(e.pan - 0.12) < 1e-9;   // (the composer puts the tune at 0.12)
       for (const e of evs) {
         if (e.inst === "bass" || e.inst === "folder") continue;
         if (groove && DRUMS.has(e.inst)) continue;
-        out.push(CH.has(e.inst) ? { ...e, inst: "besselkeys" } : e);
+        out.push(CH.has(e.inst) ? { ...e, inst: "besselkeys" } : C.sax && isTune(e) ? { ...e, inst: "jazzsax" } : e);   // (some songs: a tenor sax takes the tune)
       }
       if (this.energy > 0.08 && (groove || s.kind !== "intro")) {
         const riff = groove ? C.riff : C.riff.filter(([q]) => q % 8 === 0);   // outside the groove: just the downbeats
