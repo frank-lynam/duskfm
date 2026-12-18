@@ -4,13 +4,13 @@
   source. Recordings may be measured to tune an instrument, never shipped. Measured *averages* may ship, like the
   nylon guitar's `NYLON_BODY`, or `gestures.js`'s breath, gasp and moan recipes (each the median of 10+ recordings'
   spectra at 12 moments; families under 10 were dropped), or `orchestra.js`'s instrument recipes (each number the
-  median of 93+ notes): no single recording can be rebuilt from them.
+  median of 57+ notes): no single recording can be rebuilt from them.
 - **The engine is JavaScript, in `duskfm/web/`**, with nothing to install: `dials.js` (the presets and seasons, as
   JSON the Python side reads too), `core.js` (seeded `Noise`, for the composer's choices and the sound;
   Butterworth filters designed as scipy designs them; FFT and convolution), `compose.js` decides what to play (two
   dials, style and energy, a mood over them; songs of sections, each with its progression, drum loop, bass line and
   four-bar tune; no sound), `synth.js` makes each note (modelled on the real instrument: `waveguide` strings tuned
-  to real recordings' ring times for the piano and guitars, partials and bodies for the rest), `orchestra.js` the orchestra (eleven measured instruments as
+  to real recordings' ring times for the piano and guitars, partials and bodies for the rest), `orchestra.js` the orchestra (twelve measured instruments as
   vectors of numbers, so any blend plays), `fx.js` holds the
   streaming effects (each keeps its state between blocks: nothing may click at a block's edge), `engine.js` mixes a
   bar (the drums and bass in front, the band ducking under the kick), `station.js` is the dials as live settings.

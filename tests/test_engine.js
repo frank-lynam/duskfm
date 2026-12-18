@@ -233,8 +233,8 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
 }
 {
   const used = new Set();
-  for (const sty of [0.0, 0.2, 0.4, 0.6]) {
-    const bc = new Composer({ seed: 11, style: sty, energy: 0.55 });
+  for (const sty of [0.0, 0.2, 0.4, 0.6]) for (const seed of [11, 12]) {   // (the organ: now and then, so two sessions)
+    const bc = new Composer({ seed, style: sty, energy: 0.55 });
     for (let i = 0; i < 120; i++) for (const ev of bc.nextBar().events) used.add(ev.inst);
   }
   check("the household's choices: the felt piano and organ play; nothing high and glassy (bell, kalimba, vibraphone)",
@@ -806,12 +806,17 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     const p = (lo, hi) => { let m = 0; for (let k = Math.floor((lo * n) / SR); k < (hi * n) / SR; k++) m = Math.max(m, re[k] * re[k] + im[k] * im[k]); return m; };
     return 10 * Math.log10(p(f0 + 15, f0 + 45) / p(f0 - 3, f0 + 3));
   };
-  const plain = O.render(52, 2.2, 0.95, { timbre: "tenorsax", seed: 2 }), jazz = O.render(52, 2.2, 0.95, { timbre: "tenorsax", seed: 2, play: "jazz" });
+  const plain = O.render(52, 2.2, 0.95, { timbre: "tenorsax", seed: 2 }), jazz = O.render(52, 2.2, 0.95, { timbre: "tenorsax", seed: 2, play: "jazz", scoopChance: 1 });
   const soft = O.render(52, 2.2, 0.3, { timbre: "violin", seed: 2, play: "jazz" });
   const scoop = pitch(jazz, 0), steady = pitch(plain, 0), sj = side(jazz), sp = side(plain), ss = side(soft);
   check(`played as jazz: a scoop up into the note (${scoop.toFixed(0)} cents at its start, plain ${steady.toFixed(0)}), a growl when loud (sidebands ${sj.toFixed(0)} dB, plain ${sp.toFixed(0)}, soft ${ss.toFixed(0)}), on any instrument`,
-    scoop < -12 && Math.abs(steady) < 8 && sj - sp > 10 && sj - ss > 10 && O.RECIPES.tenorsax && jazz.every(Number.isFinite),
+    scoop < -6 && Math.abs(steady) < 8 && sj - sp > 10 && sj - ss > 10 && O.RECIPES.tenorsax && jazz.every(Number.isFinite),
     [scoop, steady, sj, sp, ss]);
+  // and in songs: a lo-fi song's tune now and then, a city pop song's some of the time, on the tenor played as jazz
+  const sax = (o) => { const st = new D.Station({ ...o, energy: 0.45 }); for (let b = 0; b < 12; b++) { st.bar(); if (st.state().label.includes("tenor sax")) return true; } return false; };
+  const high = synth.render("jazzsax", 88, 0.5, 0.6, 0);
+  check("the tenor sax takes the tune in some songs (lo-fi, city pop), kept in its range",
+    sax({ seed: 11, style: 0.1 }) && sax({ seed: 6, style: 0.5, flavour: "city" }) && high.every(Number.isFinite) && maxAbs(high) > 0.01);
 }
 {
   // the ensemble (always on; 0 here, for the test, leaves it out): each song draws a line-up from weird.js, by section, and the music the

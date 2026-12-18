@@ -134,7 +134,8 @@ st.note("tenorsax", 50, vel=0.9, play="jazz")                    # played as jaz
 air in a soft note (subtone) and a growl in a loud one.
 
 In JavaScript, `DUSK.orchestra` has `render(note, dur, vel, { timbre })`, and `vector()` / `fromVector()` give
-the whole space as one array of numbers to explore. The songs don't use it yet.
+the whole space as one array of numbers to explore. The songs use one of them so far: now and then, from lo-fi to
+chillwave and in city pop, the tenor sax takes the tune, played as jazz.
 
 ## Twist: flow to wild
 
