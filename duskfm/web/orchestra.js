@@ -234,12 +234,13 @@
     return out;
   }
 
-  /* how it's played, on any instrument: play "jazz" is a scoop up into each note, a vibrato that waits then swings
+  /* how it's played, on any instrument: play "jazz" is a scoop up into some notes (the longer ones), a vibrato that waits then swings
      wide, more air when soft (subtone) and a growl when loud. Each is also its own option. */
-  const PLAYS = { jazz: { scoop: 60, vibDelay: 0.35, vibWide: 3, breath: 6, growl: 0.35 } };
+  const PLAYS = { jazz: { scoop: 35, scoopChance: 0.4, vibDelay: 0.35, vibWide: 2.2, breath: 6, growl: 0.35 } };
 
   /* one note. opt: { timbre (a name, blend, vector or recipe; cello if none), seed, vibrato (cents, a player's, added
-     to the recipe's), rate (Hz), play ("jazz"), scoop (cents below, sliding up over the first 100 ms or so), vibDelay (seconds
+     to the recipe's), rate (Hz), play ("jazz"), scoop (cents below, sliding up to true in 50-80 ms), scoopChance (of a
+     note a quarter second or longer getting it; 1 if not given), vibDelay (seconds
      before the vibrato comes in), vibWide (times the recipe's vibrato), breath (dB more air, at pp, none at ff),
      growl (0..1, at ff: a hum through the horn, rough and brighter) } */
   function render(note, dur, vel, opt = {}) {
@@ -265,7 +266,9 @@
     const wan = wander(rng, n, 0.06), jit = wander(rng, n, 0.002), W = WAN_CAL * (r.wander || 0), J = JIT_CAL * (r.jitter || 0);
     let ph = 0, g0 = 1, g1 = 1, g2 = 1, pj = 0;
     const vd = opt.vibDelay != null ? opt.vibDelay : 0.15, vr = opt.vibDelay != null ? Math.max(0.35, opt.vibDelay) : 0.35;
-    const scoop = opt.scoop || 0, tauS = 0.04 + 0.03 * rng.uniform(0, 1);
+    // a scoop lands dead on pitch, quickly (a lingering flat reads as out of tune), and only on notes long enough to hear it
+    const tS = 0.05 + 0.03 * rng.uniform(0, 1), lucky = rng.uniform(0, 1) < (opt.scoopChance ?? 1);
+    const scoop = dur >= 0.25 && lucky ? opt.scoop || 0 : 0;
     // a growl: a hum sung through the horn beats against the tone, roughly (a wobbling 25-40 Hz), louder at ff
     const loud = Math.max(0, Math.min(1, (vel - 0.55) / 0.4)), gr = (opt.growl || 0) * loud, grF = 25 + 15 * rng.uniform(0, 1), grW = wander(rng, n, 0.02);
     let grPh = 0;
@@ -284,7 +287,7 @@
         const j = i >> 6; pj = W * wan[j] + J * jit[j];
         g0 = Math.exp(lnTen * shim[0] * wv[0][j]); g1 = Math.exp(lnTen * shim[1] * wv[1][j]); g2 = Math.exp(lnTen * shim[2] * wv[2][j]);
       }
-      const sw = Math.min(1, Math.max(0, (t - vd) / vr)) * Math.sin(TAU * rate * t + vibPh), vib = depth * sw + pj - scoop * Math.exp(-t / tauS);
+      const sw = Math.min(1, Math.max(0, (t - vd) / vr)) * Math.sin(TAU * rate * t + vibPh), vib = depth * sw + pj - (t < tS ? scoop * 0.5 * (1 + Math.cos(Math.PI * t / tS)) : 0);
       ph += inc * Math.pow(2, vib / 1200);
       if (ph >= TABLE) ph -= TABLE;
       const j = Math.trunc(ph), fr = ph - j, j2 = (j + 1) & (TABLE - 1);
