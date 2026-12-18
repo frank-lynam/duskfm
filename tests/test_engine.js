@@ -785,6 +785,31 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`the person in the room: ${V.KINDS.length} voices clean (${Object.entries(levels).map(([k, v]) => k + " " + v.toFixed(0)).join(", ")} dB), ${speed.toFixed(0)} times real time; the hum ${notch.toFixed(0)} dB lower at 1 kHz than at its 270 Hz body; ${withVox} of ${songs} songs have one (${Object.keys(kinds).join(", ")}), the hum ${[...roles].join(", ")}`,
     clean && speed > 20 && Object.values(levels).every((v) => v > -40 && v < -12) && notch > 15 && withVox > 4 && withVox < songs && Object.keys(kinds).length >= 3 && roles.size >= 2,
     [clean, speed, levels, notch, withVox, kinds, [...roles]]);
+  // meters: most songs in four, some a 12/8 shuffle (each beat in three), at the gentle end now and then a waltz or five;
+  // a bar is that many beats long, the kick starts it, the hats sit on the meter's grid, and it all plays clean
+  const P = D.PRESETS.chillhop, seen = {}; let fits = true, grid = true;
+  for (let seed = 1; seed <= 40; seed++) {
+    const c = new D.Composer({ seed, style: P[0], energy: P[1], sheen: P[2], twist: P[3] });
+    for (let b = 0; b < 12; b++) {
+      const bar = c.nextBar(), beat = 60 / c.tempo, n = { "3/4": 3, "5/4": 5, "7/8": 3.5 }[bar.meter] || 4;
+      if (b === 0) (seen[bar.meter] = seen[bar.meter] || []).push(seed);
+      fits = fits && Math.abs(bar.seconds - n * beat) < 1e-6 && bar.events.every((e) => e.t >= 0 && e.t < bar.seconds);
+      const unit = bar.meter === "12/8" ? beat / 3 : beat / 2;
+      if (bar.meter !== "4/4") for (const e of bar.events) if (e.inst === "hat" || e.inst === "kick") grid = grid && Math.abs(e.t / unit - Math.round(e.t / unit)) < 0.02 / unit + 0.01;
+    }
+  }
+  for (let seed = 41; !seen["7/8"] && seed < 600; seed++) {     // (7/8 is rare)
+    const c = new D.Composer({ seed, style: P[0], energy: P[1], sheen: P[2], twist: P[3] }), bar = c.nextBar();
+    if (bar.meter === "7/8") { seen["7/8"] = [seed]; fits = fits && Math.abs(bar.seconds - 3.5 * 60 / c.tempo) < 1e-6; }
+  }
+  let clean = true;
+  for (const m of ["3/4", "5/4", "12/8", "7/8"]) {
+    const st = new D.Station({ seed: seen[m][0], style: P[0], energy: P[1], sheen: P[2], twist: P[3] });
+    for (let b = 0; b < 10; b++) { const [l] = st.bar(); clean = clean && l.every(Number.isFinite) && maxAbs(l) <= 0.97; }
+    clean = clean && st.state().label.includes(`(${m})`);
+  }
+  check(`meters: ${Object.entries(seen).map(([m, v]) => `${m} ${v.length}`).join(", ")} of 40 chillhop songs (7/8 the first of the rare ones found); bars the meter's length, kicks and hats on its grid, clean, named`,
+    ["4/4", "3/4", "12/8", "5/4", "7/8"].every((m) => seen[m]) && seen["4/4"].length > 20 && fits && grid && clean, [seen, fits, grid, clean]);
 }
 {
   // the orchestra: twelve instruments as points in one space of numbers (orchestra.js), measured from many recordings;

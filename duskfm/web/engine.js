@@ -121,7 +121,7 @@
       this.label = bar.label; this.section = bar.section;
       const st = bar.style, sh = bar.sheen || 0, sw = D.synthness(st), fl = bar.flavour || null;   // fl: chip, vapor, dark   // sw: how far into synthwave (0 until 0.6)
       const n = Math.round(bar.seconds * SR);
-      const beat = bar.seconds / 4;
+      const beat = bar.seconds / (bar.meter === "3/4" ? 3 : bar.meter === "5/4" ? 5 : bar.meter === "7/8" ? 3.5 : 4);   // (12/8 is four beats of three)
       for (const e of bar.events) {
         const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh, this.clock / SR + e.t, e.opt);   // (the singer needs to know when)
         const bus = this.buses[BUS_OF[e.inst]];

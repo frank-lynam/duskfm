@@ -105,6 +105,12 @@ blooming on held notes. At 0 it
 is the dusty, worn-record sound. It starts halfway (`--sheen 0` for all dust). Move it a long way and the song wraps up for one
 that fits.
 
+## Meters
+
+Most songs are in four. About a third at the gentle end (no flavour, with a beat) leave it: mostly a 12/8 shuffle
+(every beat in three, the hats on the triplets), sometimes a 3/4 waltz (the kick on one, the snare on two and three,
+oom-pah-pah chords), now and then 5/4 (three and two) and, rarely, 7/8 (two, two and three). The label says which.
+
 ## Breath
 
 `--breath` (0 to 1; a dial on the page, starting at 0) brings a person's sounds around the tune: a breath before
