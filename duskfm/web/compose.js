@@ -294,6 +294,7 @@
 
   const midiHz = (m) => 440.0 * Math.pow(2, (m - 69) / 12);
 
+  const meterName = (M) => (M.shuffle ? "12/8" : M.n === 3.5 ? "7/8" : M.n + "/4");
   function ev(t, inst, note = 60, dur = 0.25, vel = 0.8, pan = 0.0) { return { t, inst, note, dur, vel, pan }; }
 
   function familyWeights(style) {
@@ -458,6 +459,7 @@
         const x = r.random();
         if (st < 0.6 && x < 0.13) meter.n = 3;
         else if (st < 0.6 && x < 0.17) meter.n = 5;
+        else if (st < 0.6 && x < 0.19) meter.n = 3.5;   // 7/8: seven 8ths, two, two and three
         else if (x < (st < 0.75 ? 0.33 : 0.22)) meter.shuffle = true;
       }
       this.meter = meter;
@@ -465,6 +467,7 @@
       if (meter.n !== 4) {                            // the kit in three or five
         const u = 4 / meter.n;
         if (meter.n === 3) { kit.kick = r.choice([[[0], [0]], [[0], [0, 2.5 * u]], [[0, 2 * u], [0]]]); kit.backs = [u, 2 * u]; kit.back_vel *= 0.75; }
+        else if (meter.n === 3.5) { kit.kick = r.choice([[[0, 2 * u], [0, 2 * u]], [[0, 2 * u], [0, 0.5 * u, 2 * u]]]); kit.backs = [u, 3 * u]; }
         else { kit.kick = r.choice([[[0, 3 * u], [0, 3 * u]], [[0, 3 * u], [0, 1.5 * u, 3 * u]]]); kit.backs = [2 * u, 4 * u]; }
         const eighths = range(2 * meter.n).map((k) => [k * u / 2, k === 0 ? 0.42 : k % 2 === 0 ? 0.36 : 0.24]);
         kit.hatList = eArr < 0.3 ? eighths.filter((x, k) => k % 2 === 0) : r.random() < 0.3 ? eighths.filter((x, k) => k % 2 === 1).map(([b]) => [b, 0.38]) : eighths;
@@ -1311,7 +1314,7 @@
         for (let k = 0; k * grid < (ending ? 2 : 4) - 1e-9; k++) slots.push(k * grid);
         const want = Math.max(1, Math.min(slots.length, Math.round((ending ? 0.5 : 1) * busy + r.uniform(-1, 1))));
         const near = (x) => Math.abs(x - Math.round(x)) < 1e-6;
-        const weight = (b) => (near(b / u) ? (b === 0 || (M.n === 4 && b === 2) || (M.n === 5 && near(b / u - 3)) ? 1.6 : 1.2) - way.sync : near(b / (u / 2)) ? 0.6 + way.sync : 0.25 + way.sync * 0.5);
+        const weight = (b) => (near(b / u) ? (b === 0 || (M.n === 4 && b === 2) || (M.n === 5 && near(b / u - 3)) || (M.n === 3.5 && near(b / u - 2)) ? 1.6 : 1.2) - way.sync : near(b / (u / 2)) ? 0.6 + way.sync : 0.25 + way.sync * 0.5);
         const on = new Set();
         if (r.random() > way.sync * 0.8) on.add(0);
         while (on.size < want) { const free = slots.filter((b) => !on.has(b)); on.add(r.choices(free, free.map(weight))); }
@@ -1430,7 +1433,7 @@
         evs = evs.concat(this.guitarPart(at, beat, voicing, s.comp, full ? e : Math.min(e, 0.3), fade, root, quality));
       } else {
         const rhythm = full ? song.rhythm : "whole";
-        const hits = M.n === 3 ? (full && e > 0.35 ? [0, u, 2 * u] : [0]) : M.n === 5 ? (full ? [0, 3 * u] : [0]) : { whole: [0.0], and3: [0.0, 2.5], and2: [0.0, 1.5], 332: [0.0, 1.5, 3.0], push: this.pushed ? [2.0] : [0.0],
+        const hits = M.n === 3 ? (full && e > 0.35 ? [0, u, 2 * u] : [0]) : M.n === 5 ? (full ? [0, 3 * u] : [0]) : M.n === 3.5 ? (full ? [0, 2 * u] : [0]) : { whole: [0.0], and3: [0.0, 2.5], and2: [0.0, 1.5], 332: [0.0, 1.5, 3.0], push: this.pushed ? [2.0] : [0.0],
           off: [0.5, 1.5, 2.5, 3.5], stab: [0.0, 0.75, 1.5, 2.5, 3.0] }[rhythm];
         const plays = hits.map((hb, k) => [hb, (k + 1 < hits.length ? hits[k + 1] : 4.0) - hb, voicing, k === 0 ? 1.0 : 0.85]);
         this.pushed = false;
@@ -1499,7 +1502,7 @@
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
       if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);   // (all the song's parts, not this bar's)
-      let label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo * ((FLAVOURS[this.flavour] || {}).shows || 1))} BPM${M.shuffle ? " (12/8)" : M.n !== 4 ? ` (${M.n}/4)` : ""} · ` +
+      let label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo * ((FLAVOURS[this.flavour] || {}).shows || 1))} BPM${M.n !== 4 || M.shuffle ? ` (${meterName(M)})` : ""} · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
       if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes, voicing));
@@ -1533,7 +1536,7 @@
           && !(SMOOTH[this.flavour] && (BUSY_NAMES.has(k) || (k === "Julia harp" && !here.has("harp")) || (k === "golden bell" && !here.has("bell")) || (k === "Bessel keys" && !here.has("besselkeys")) || (k === "Chebyshev chords" && !here.has("chebyshev")))));
         label = label.slice(0, label.lastIndexOf(" · ") + 3) + [...own, ...rest.filter((k) => !own.includes(k))].join(", ");
       }
-      return { stutter, sweep, flavour: this.flavour, events: evs, seconds: M.n * beat, meter: M.shuffle ? "12/8" : M.n + "/4", tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
+      return { stutter, sweep, flavour: this.flavour, events: evs, seconds: M.n * beat, meter: meterName(M), tempo: this.tempo, style: st, energy: e, sheen: this.sheen, label, section: s.kind,
         texture: { rain: this.rain, dust: Math.min(1.3, Math.max(0.1, this.dust + ms.dust)),
           wind: get(this.air, "wind", 0.0), waves: get(this.air, "waves", 0.0), tone: ms.tone, room: ms.room } };
     }
@@ -1787,7 +1790,7 @@
         });
       } else {
         const n = (this.meter || { n: 4 }).n, u = 4 / n;
-        const hits = n === 3 ? (e > 0.45 ? [[0, 1], [u, -1], [2 * u, -1]] : [[0, 1]]) : n === 5 ? (e > 0.45 ? [[0, 1], [1.5 * u, -1], [3 * u, 1], [4 * u, -1]] : [[0, 1], [3 * u, 1]])
+        const hits = n === 3.5 ? (e > 0.45 ? [[0, 1], [u, -1], [2 * u, 1], [3 * u, -1]] : [[0, 1], [2 * u, 1]]) : n === 3 ? (e > 0.45 ? [[0, 1], [u, -1], [2 * u, -1]] : [[0, 1]]) : n === 5 ? (e > 0.45 ? [[0, 1], [1.5 * u, -1], [3 * u, 1], [4 * u, -1]] : [[0, 1], [3 * u, 1]])
           : e > 0.45 ? [[0, 1], [1.5, -1], [2.5, 1], [3, -1]] : [[0, 1], [2, 1]];
         for (const [b, way] of hits) {
           const notes = way > 0 ? [low].concat(strings) : strings.slice().reverse().slice(0, 3);
