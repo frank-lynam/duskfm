@@ -351,6 +351,7 @@
       this.songsDone = 0;
       this.voicing = [];
       this.tempo = this.pickTempo();
+      this.tempoKey = this.dialKey();
       this.tempoTarget = this.tempo;
       this.skip = false;
       this.prev = null;
@@ -369,6 +370,8 @@
     get wildness() { return Math.max(0, 2 * (this.twist ?? 0.5) - 1); }
 
     get moodset() { return this.mood && has(MOODS, this.mood) ? MOODS[this.mood] : NO_MOOD; }
+
+    dialKey() { return [this.style, this.energy, this.flavour, this.mood].join(); }
 
     pickTempo() {
       const sw = synthness(this.style);             // synthwave drives: up to 107-131 BPM at the top
@@ -389,7 +392,9 @@
       const eArr = e > 0.12 ? Math.min(1.0, Math.max(0.0, e + m.lean)) : e;
       if (this.pendingTonic !== null) { this.tonic = this.pendingTonic; this.pendingTonic = null; }
       const flow = this.flowness, wild = this.wildness;
-      if (this.song !== null) {
+      if (this.song === null) {                     // dials moved before the first bar (a station's preset): their tempo, not the first one's
+        if (this.tempoKey !== this.dialKey()) this.tempo = this.tempoTarget = this.pickTempo();
+      } else {
         let next = this.pickTempo();
         if (wild > 0 && !(FLAVOURS[this.flavour] || {}).fixed) next = round1(next * (1 + wild * r.choice([-0.12, -0.06, 0, 0.06, 0.12])));   // wild: the set lurches
         this.tempoTarget = round1(next + (this.tempo - next) * flow);    // flow: one tempo, song after song
