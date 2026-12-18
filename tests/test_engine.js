@@ -760,6 +760,29 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
 }
 {
+  // meters: most songs in four, some a 12/8 shuffle (each beat in three), at the gentle end now and then a waltz or five;
+  // a bar is that many beats long, the kick starts it, the hats sit on the meter's grid, and it all plays clean
+  const P = D.PRESETS.chillhop, seen = {}; let fits = true, grid = true;
+  for (let seed = 1; seed <= 40; seed++) {
+    const c = new D.Composer({ seed, style: P[0], energy: P[1], sheen: P[2], twist: P[3] });
+    for (let b = 0; b < 12; b++) {
+      const bar = c.nextBar(), beat = 60 / c.tempo, n = bar.meter === "3/4" ? 3 : bar.meter === "5/4" ? 5 : 4;
+      if (b === 0) (seen[bar.meter] = seen[bar.meter] || []).push(seed);
+      fits = fits && Math.abs(bar.seconds - n * beat) < 1e-6 && bar.events.every((e) => e.t >= 0 && e.t < bar.seconds);
+      const unit = bar.meter === "12/8" ? beat / 3 : beat / 2;
+      if (bar.meter !== "4/4") for (const e of bar.events) if (e.inst === "hat" || e.inst === "kick") grid = grid && Math.abs(e.t / unit - Math.round(e.t / unit)) < 0.02 / unit + 0.01;
+    }
+  }
+  let clean = true;
+  for (const m of ["3/4", "5/4", "12/8"]) {
+    const st = new D.Station({ seed: seen[m][0], style: P[0], energy: P[1], sheen: P[2], twist: P[3] });
+    for (let b = 0; b < 10; b++) { const [l] = st.bar(); clean = clean && l.every(Number.isFinite) && maxAbs(l) <= 0.97; }
+    clean = clean && st.state().label.includes(`(${m})`);
+  }
+  check(`meters: ${Object.entries(seen).map(([m, v]) => `${m} ${v.length}`).join(", ")} of 40 chillhop songs; bars the meter's length, kicks and hats on its grid, clean, named`,
+    ["4/4", "3/4", "12/8", "5/4"].every((m) => seen[m]) && seen["4/4"].length > 20 && fits && grid && clean, [seen, fits, grid, clean]);
+}
+{
   // the orchestra: twelve instruments as points in one space of numbers (orchestra.js), measured from many recordings;
   // every one plays clean near the house level, a blend sits between its ends, and a recipe is its vector
   const O = D.orchestra, N = 16384;
