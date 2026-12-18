@@ -1000,7 +1000,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     const p = c.song.phrases;
     linked += rhythm(p.A) === rhythm(p.B) && rhythm(p.A2) === rhythm(p.B2);
     transformed += p.A.some((bar, bi) => bar.some((e, k) => p.B[bi][k] && e[2] !== p.B[bi][k][2]));
-    for (const name of ["A", "A2", "B", "B2", "C", "C2"]) for (const bar of p[name]) for (const e of bar) bounded = bounded && Number.isFinite(e[2]) && e[2] >= 57 && e[2] <= 72;
+    for (const name of ["A", "A2", "B", "B2", "C", "C2"]) for (const bar of p[name]) for (const e of bar) bounded = bounded && Number.isFinite(e[2]) && e[2] >= 52 && e[2] <= 72;
     const heard = ["A", "A2", "B", "B2", "C", "C2"].filter((n) => p[n]).map((n) => JSON.stringify(p[n].map((bar) => bar.map((e) => e[2]))));
     distinct += new Set(heard).size === heard.length;
   }

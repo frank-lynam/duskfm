@@ -386,7 +386,8 @@
       const eArr = e > 0.12 ? Math.min(1.0, Math.max(0.0, e + m.lean)) : e;
       if (this.pendingTonic !== null) { this.tonic = this.pendingTonic; this.pendingTonic = null; }
       const flow = this.flowness, wild = this.wildness;
-      if (this.song !== null) {
+      if (this.song === null) this.tempo = this.tempoTarget = this.pickTempo();   // the dials as they are now (a preset set before the first bar)
+      else {
         let next = this.pickTempo();
         if (wild > 0 && !(FLAVOURS[this.flavour] || {}).fixed) next = round1(next * (1 + wild * r.choice([-0.12, -0.06, 0, 0.06, 0.12])));   // wild: the set lurches
         this.tempoTarget = round1(next + (this.tempo - next) * flow);    // flow: one tempo, song after song
