@@ -25,7 +25,7 @@
 (function (D) {
   "use strict";
   const { SR } = D, TAU = 2 * Math.PI;
-  const LEVEL = { humA: 1, humB: 1, humC: 1, humD: 1, hum: 0.3, vowels: 0.16, whistle: 0.17, whispers: 0.5, mkick: 0.75, msnare: 0.5, mhat: 0.3 };
+  const LEVEL = { humE: 1, humF: 1, humA: 1, humB: 1, humC: 1, humD: 1, hum: 0.3, vowels: 0.16, whistle: 0.17, whispers: 0.5, mkick: 0.75, msnare: 0.5, mhat: 0.3 };
 
   // the weight of a resonance (a two-pole peak) at f: centre fc, bandwidth bw; 1 at its centre
   const peak = (f, fc, bw) => 1 / Math.sqrt(1 + Math.pow((f * f - fc * fc) / (f * bw), 2));
@@ -284,8 +284,72 @@
     return toLevel(a, vel);
   }
 
-  const MOUTHS = { humA, humB, humC, humD, hum, vowels: choir, whistle, whispers: whisper };
-  const KINDS = ["humA", "humB", "humC", "humD", "hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
+  /* E and F: C, expressing the note rather than hitting it. Each note's way in is its own (a slow slide up, nearly
+     straight, from just above, or the swing over), a long note sags a hair flat in its middle; it swells after it
+     starts and brightens as it grows (more of the buzz through), easing back nasal and breathy; its vibrato blooms,
+     widening and slowing, on long notes only; it lets go on an exhale. F has more voice: a chest under it, wider
+     warmer resonances, more harmonics, and some of the moan's own air. */
+  function humExpressive(note, dur, vel, opt, full) {
+    const r = humSeed(opt, note), S = D.synth, hold = Math.max(0.1, dur), rel = 0.18, n = Math.trunc((hold + rel + 0.05) * SR);
+    const f0 = D.midiHz(note), tab = S.glottalTable(Math.max(1, Math.min(80, Math.trunc((full ? 8000 : 6000) / f0)))), T = S.TABLE;
+    const legato = opt.from != null && (opt.gap ?? 0) < 0.25;
+    // the way in (cents over t)
+    let way;
+    if (legato) { const d = 100 * (opt.from - note), tg = r.uniform(0.09, 0.16); way = (t) => (t < tg ? d * (1 - (3 * (t / tg) ** 2 - 2 * (t / tg) ** 3)) : 0); }
+    else {
+      const k = r.choices(["slide", "straight", "above", "swing"], [0.35, 0.3, 0.1, 0.25]);
+      if (k === "slide") { const d = -r.uniform(50, 90), tg = r.uniform(0.15, 0.28); way = (t) => (t < tg ? d * (1 - Math.sin((Math.PI / 2) * (t / tg))) : 0); }
+      else if (k === "straight") { const d = -r.uniform(5, 15), tg = 0.05; way = (t) => (t < tg ? d * (1 - t / tg) : 0); }
+      else if (k === "above") { const d = r.uniform(25, 45), tg = r.uniform(0.1, 0.18); way = (t) => (t < tg ? d * (1 - (3 * (t / tg) ** 2 - 2 * (t / tg) ** 3)) : 0); }
+      else { const d = -r.uniform(40, 70), w = TAU * r.uniform(3.5, 4.5), z = 0.55, wd = w * Math.sqrt(1 - z * z); way = (t) => d * Math.exp(-z * w * t) * (Math.cos(wd * t) + (z / Math.sqrt(1 - z * z)) * Math.sin(wd * t)); }
+    }
+    const sag = hold > 0.8 ? -r.uniform(3, 8) : 0, longish = Math.min(1, Math.max(0, (hold - 0.45) / 0.8));
+    const wan = wander(r, n, 0.3), jit = wander(r, n, 0.004), sh = wander(r, n, 0.03), vr = wander(r, n, 0.5);
+    const vDepth = r.uniform(9, 16) * longish, vp0 = r.uniform(0, TAU);
+    const peakAt = Math.min(0.5, 0.25 + 0.25 * hold) * hold, swellBy = r.uniform(0.25, 0.45) * (0.4 + 0.6 * longish);
+    let x = new Float64Array(n), lp = 0, acc = 0, f = f0, vp = vp0, bright = 0.5, air = 0.06, swell = 1;
+    const lpA = Math.exp((-TAU * 700) / SR);
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, j = i >> 6;
+      if ((i & 15) === 0) {
+        const u = Math.min(1, t / hold);
+        swell = t < peakAt ? 1 - swellBy + swellBy * Math.sin((Math.PI / 2) * (t / peakAt)) : 1 - 0.5 * swellBy * ((t - peakAt) / Math.max(0.05, hold - peakAt));
+        bright = 0.35 + 0.65 * Math.max(0, Math.min(1, (swell - (1 - swellBy)) / Math.max(1e-3, swellBy)));
+        air = 0.04 + 0.08 * (1 - bright) + (t > hold ? 0.15 : 0);
+        const bloom = Math.max(0, Math.min(1, (t - 0.25) / Math.max(0.3, hold * 0.7)));
+        vp += (TAU * (5.6 - 0.8 * bloom) * (1 + 0.08 * vr[j]) * 16) / SR;
+        const vs = Math.sin(vp);
+        const c = way(t) + sag * Math.sin(Math.PI * u) + 3 * wan[j] + 0.9 * jit[j] + vDepth * bloom * (vs > 0 ? 0.55 * vs : vs);
+        f = f0 * Math.pow(2, c / 1200);
+      }
+      acc += f / SR; acc -= Math.floor(acc);
+      const g = tab[Math.floor(acc * T) % T] * (1 + 0.06 * sh[j]);
+      lp = lpA * lp + (1 - lpA) * g;
+      const src = lp + bright * (g - lp);             // brighter as it swells: more of the buzz's top through
+      const a = Math.min(1, t / 0.04) * (t > hold ? Math.exp(-(t - hold) / (rel / 3)) : 1);
+      x[i] = (src * swell + (acc < 0.55 ? air * r.normal() : 0) * (0.6 + 0.4 * swell)) * a + (t > hold ? 0.03 * r.normal() * Math.exp(-(t - hold) / 0.09) : 0);
+    }
+    const F = full ? [[150, 120, 0.5], [270, 120], [2200, 320], [2800, 380]] : [[260, 90], [2250, 250], [2750, 300]];
+    if (full) {                                      // a chest under the nose: a low resonance in parallel
+      const chest = S.resonate(Float64Array.from(x), 150, 110);
+      x = S.resonate(x, 270 * (1 + 0.03 * r.normal()), 120);
+      for (let i = 0; i < n; i++) x[i] += 0.35 * chest[i];
+      for (const [fc, bw] of F.slice(2)) x = S.resonate(x, fc * (1 + 0.04 * r.normal()), bw);
+    } else for (const [fc, bw] of F) x = S.resonate(x, fc * (1 + 0.04 * r.normal()), bw);
+    biquad(x, "notch", 1000, full ? 1.2 : 1.4);
+    if (full) {                                       // and the moan's own air, under it
+      const m = humB(note, dur, vel, opt);
+      toLevel(x, vel);
+      for (let i = 0; i < n && i < m.length; i++) x[i] = 0.85 * x[i] + 0.35 * m[i];
+    }
+    const fade = Math.min(n, Math.trunc(0.006 * SR)); for (let i = 0; i < fade; i++) x[n - 1 - i] *= i / fade;
+    return toLevel(x, vel);
+  }
+  const humE = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, false);
+  const humF = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, true);
+
+  const MOUTHS = { humE, humF, humA, humB, humC, humD, hum, vowels: choir, whistle, whispers: whisper };
+  const KINDS = ["humE", "humF", "humA", "humB", "humC", "humD", "hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
   const render = (kind, note, dur, vel, opt) => (MOUTHS[kind] ? MOUTHS[kind](note, dur, vel, opt) : mouth(kind, vel, opt));
   D.vocal = { KINDS, VOWELS, LEVEL, render, hum, choir, whistle, whisper };
 })(globalThis.DUSK = globalThis.DUSK || {});
