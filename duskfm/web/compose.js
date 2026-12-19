@@ -297,7 +297,7 @@
   const VOX_CHANCE = 0.4;                 // how many songs have a person in the room (vocal.js)
   const VOX_READY = ["hum", "whistle", "vowels"];   // the voices the owner has heard as good (the others are drafts, outside the package)
   const VOX_NAMES = { hum: "humming", whistle: "whistling", vowels: "vowel choir", whispers: "whispers", mouth: "beatbox" };
-  const meterName = (M) => (M.shuffle ? "12/8" : M.n === 3.5 ? "7/8" : M.n + "/4");
+  const meterName = (M) => (M.shuffle ? "12/8" : M.group ? "3+3+2" : M.n === 3.5 ? "7/8" : M.n + "/4");
   function ev(t, inst, note = 60, dur = 0.25, vel = 0.8, pan = 0.0) { return { t, inst, note, dur, vel, pan }; }
 
   function familyWeights(style) {
@@ -460,13 +460,14 @@
       /* the song's meter: most songs in four; some shuffle (12/8: every beat in three); at the gentle end now and then
          a waltz (3/4) or five (5/4, three and two). Everything is written in a bar of four "beats" (u = 4/n of them a real
          beat) and the bar is squeezed to n real beats at the end (nextBar), so only the rhythms need to know. */
-      const meter = { n: 4, shuffle: false }, mr = new D.Noise((Number(this.seed) ^ Math.imul(this.songsDone + 1, 0x2c1b3c6d) ^ 0x3e7e) >>> 0);   // (its own stream: a song in four is as it was)
+      const meter = { n: 4, shuffle: false, group: null }, mr = new D.Noise((Number(this.seed) ^ Math.imul(this.songsDone + 1, 0x2c1b3c6d) ^ 0x3e7e) >>> 0);   // (its own stream: a song in four is as it was)
       if (!this.flavour && e > 0.12) {                 // (a meter needs a beat to show it)
         const x = mr.random();
         if (st < 0.6 && x < 0.13) meter.n = 3;
         else if (st < 0.6 && x < 0.17) meter.n = 5;
         else if (st < 0.6 && x < 0.19) meter.n = 3.5;   // 7/8: seven 8ths, two, two and three
         else if (x < (st < 0.75 ? 0.33 : 0.22)) meter.shuffle = true;
+        else if (eArr > 0.3 && x < (st < 0.75 ? 0.38 : 0.26)) meter.group = "332";   // four, felt as three, three and two (8ths)
       }
       this.meter = meter;
       const kit = this.makeKit(feel, eArr);
@@ -481,6 +482,10 @@
       } else if (meter.shuffle) {                       // every triplet (written as 1, its 16th and its 8th: at() makes them three), or a shuffle's two
         kit.hatList = range(4).flatMap((k) => (mr.random() < 0.7 || eArr > 0.6 ? [[k, 0.4], [k + 0.25, 0.18], [k + 0.5, 0.28]] : [[k, 0.4], [k + 0.5, 0.28]]));
         kit.ghost = kit.ghost.map((b) => Math.floor(b) + 0.25);
+      } else if (meter.group) {                         // 3+3+2: the kick on the one and the and of two, the snare on four; the hats lean the same way, the chords push with them
+        kit.kick = mr.choice([[[0, 1.5], [0, 1.5]], [[0, 1.5], [0, 1.5, 2.5]]]); kit.backs = [3]; kit.ghost = [];
+        kit.hatList = range(8).map((k) => [k / 2, [0, 3, 6].includes(k) ? 0.42 : 0.22]);
+        rhythm = "332";
       }
       const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]),
         // the synth end's bass: it used to pump 8ths (16ths when driving) in every song
@@ -1419,7 +1424,7 @@
       const p = this.prev;
       const st = this.style, e = this.energy, r = this.r;
       const M = this.meter || { n: 4, shuffle: false }, u = 4 / M.n;
-      const swing = M.shuffle ? 1 / 6 : M.n !== 4 ? 0 : 0.09 * Math.max(0.0, 1 - st / 0.55);   // a shuffle: the 8ths become triplets
+      const swing = M.shuffle ? 1 / 6 : M.n !== 4 || M.group ? 0 : 0.09 * Math.max(0.0, 1 - st / 0.55);   // a shuffle: the 8ths become triplets
       let evs = [];
 
       const at = (b, late = 0.0, loose = 0.002) => {
@@ -1532,7 +1537,7 @@
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
       if (this.band > 0 && this.lineup && this.lineup.song === song) for (const k of this.lineup.names) if (!band.includes(k)) band.push(k);   // (all the song's parts, not this bar's)
-      let label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo * ((FLAVOURS[this.flavour] || {}).shows || 1))} BPM${M.n !== 4 || M.shuffle ? ` (${meterName(M)})` : ""} · ` +
+      let label = `${FLAVOUR_NAMES[this.flavour] || styleName(st, e)}${this.mood ? " · " + this.mood : ""} · ${Math.round(this.tempo * ((FLAVOURS[this.flavour] || {}).shows || 1))} BPM${M.n !== 4 || M.shuffle || M.group ? ` (${meterName(M)})` : ""} · ` +
         `${NOTE_NAMES[tonic % 12]} ${s.mode} · ` + band.join(", ");
       const ms = this.moodset;
       if (this.breath > 0) evs = evs.concat(this.gestures(s, i, last, song, beat, tuneNotes, voicing));

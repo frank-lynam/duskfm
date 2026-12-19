@@ -120,7 +120,8 @@ own amount, from half way to all the way: never not at all.
 
 Most songs are in four. About a third at the gentle end (no flavour, with a beat) leave it: mostly a 12/8 shuffle
 (every beat in three, the hats on the triplets), sometimes a 3/4 waltz (the kick on one, the snare on two and three,
-oom-pah-pah chords), now and then 5/4 (three and two) and, rarely, 7/8 (two, two and three). The label says which.
+oom-pah-pah chords), now and then 5/4 (three and two) and, rarely, 7/8 (two, two and three). Some stay in four but group its 8ths
+3+3+2 (the kick on the one and the and of two, the snare on four, the chords pushing with them). The label says which.
 
 ## Breath
 
