@@ -120,6 +120,16 @@ right). They're made from measurements of real breaths, gasps and moans, average
 of ten to forty-seven of them): no recording is in duskfm, and none can be rebuilt from it. At 0 there are none, and
 moving the dial never reshuffles the song that's playing.
 
+## A person in the room
+
+Some songs have someone in the room with the band, humming, in some of their sections. The hum doesn't just double
+the tune: in some songs it carries it, in some it harmonizes a third or a sixth under it, in some it answers the tune's
+phrases in their gaps. It's a voice's buzz through a nose (the murmur near 260 Hz, the closed lips' notch at 1 kHz),
+and it expresses each note rather than hitting it: its own way in (a slow slide, nearly straight, from just above, or
+a swing over), a swell that brightens as it grows, a vibrato that blooms only on long notes, an exhale as it lets go.
+Under it, a little of the measured moan's air. Tuned by ear, over three rounds. (A whistle, a vowel choir, whispers and
+mouth percussion are being drafted, not yet in the package.)
+
 ## The orchestra
 
 Twelve orchestral instruments (violin, cello, flute, oboe, clarinet, bassoon, alto sax, tenor sax, horn, trumpet,

@@ -18,7 +18,7 @@ from pathlib import Path
 from . import __version__
 
 WEB = Path(__file__).resolve().parent / "web"
-ENGINE = ["dials.js", "core.js", "compose.js", "synth.js", "orchestra.js", "gestures.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]
+ENGINE = ["dials.js", "core.js", "compose.js", "synth.js", "orchestra.js", "gestures.js", "vocal.js", "weird.js", "fx.js", "engine.js", "codes.js", "station.js"]
 SR = 44100
 
 

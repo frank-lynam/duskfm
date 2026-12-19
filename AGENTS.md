@@ -11,7 +11,9 @@
   dials, style and energy, a mood over them; songs of sections, each with its progression, drum loop, bass line and
   four-bar tune; no sound), `synth.js` makes each note (modelled on the real instrument: `waveguide` strings tuned
   to real recordings' ring times for the piano and guitars, partials and bodies for the rest), `orchestra.js` the orchestra (twelve measured instruments as
-  vectors of numbers, so any blend plays), `fx.js` holds the
+  vectors of numbers, so any blend plays), `vocal.js` the
+  person in the room (the hum, tuned by the owner's ear over three rounds; more voices join `D.vocal.MOUTHS` and
+  `VOX_READY` once the owner hears them as good; the composer's `voices()`, its own `vrng`), `fx.js` holds the
   streaming effects (each keeps its state between blocks: nothing may click at a block's edge), `engine.js` mixes a
   bar (the drums and bass in front, the band ducking under the kick), `station.js` is the dials as live settings.
   `worker.js` runs a station in the page's Web Worker; `node.js` runs one for Python (JSON commands in, PCM out);
