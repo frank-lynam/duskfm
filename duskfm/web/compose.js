@@ -341,7 +341,8 @@
       this.flavour = FLAVOURS[flavour] ? flavour : null;   // chip, vapor, dark (or none): see FLAVOURS
       this.band = band;                       // the whole ensemble (weird.js) always plays along: 1 (0, only for tests: without it)
       this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // theirs, likewise
-      this.vrng = new D.Noise((Number(this.seed) ^ 0x3c6ef372) >>> 0);   // the person in the room's (vocal.js), likewise
+      this.vrng = new D.Noise((Number(this.seed) ^ 0x3c6ef372) >>> 0);
+      this.lrng = new D.Noise((Number(this.seed) ^ 0x51ed270b) >>> 0);   // how the band plays together (the tune's chord tones, the drums under it): its own, likewise   // the person in the room's (vocal.js), likewise
       this.lineup = null;
       this.gestureSong = null; this.lastTuneEnd = -9; this.clockS = 0; this.gestureNext = false;
       this.sheen = sheen;                     // 0 dusty .. 1 the polished, airy, wide sound
@@ -1235,7 +1236,7 @@
         const centre = r.randint(59, 67) - low, below = r.randint(4, 9), above = r.randint(4, 9);
         this.tuneWay = { scaleName, steps: SCALES[scaleName][0], lo: Math.max(52, centre - below), hi: Math.min(72 - low, centre + above), centre,
           busy: (e < 0.3 ? r.uniform(1.2, 3) : r.uniform(2.2, 5.5)), sync: r.uniform(0, 0.6), leap: r.uniform(0, 0.5), short: r.uniform(0, 0.5),
-          listed: r.random() < 0.3, form: r.choice(["ABAC", "ABAC", "AABC", "ABCD", "AA'A''B", "ABAB'"]), develops: r.random() < 0.65 };
+          listed: r.random() < 0.3, inside: this.lrng.uniform(0.55, 0.95), form: r.choice(["ABAC", "ABAC", "AABC", "ABCD", "AA'A''B", "ABAB'"]), develops: r.random() < 0.65 };
       }
       const way = this.tuneWay;
       const steps = way.steps;
@@ -1262,7 +1263,8 @@
         const len = Math.min(cell.length, moves.length);
         for (let k = 0; k < len; k++) {
           const [b, length] = cell[k], move = moves[k];
-          const pool = length >= 1 || b % 1 === 0 ? steady : passing;
+          // on the beat, mostly the chord's own tones (as the song likes): the tune spells the harmony it's over
+          const pool = b % 1 === 0 && b > 0 && this.lrng.random() < way.inside && targets.length ? targets : length >= 1 || b % 1 === 0 ? steady : passing;
           const idx = minBy(range(pool.length), (j) => [Math.abs(pool[j] - pitch), pool[j]]);
           let note = pool[Math.max(0, Math.min(pool.length - 1, idx + move))];
           if (k === 0 || length >= 1.5) {
@@ -1294,7 +1296,7 @@
           else if (kind === "retrograde") interval = contour[contour.length - 1 - k];
           else if (kind === "sequence") interval += bi % 2 === 0 ? 2 : 4;
           const target = origin + interval, prev = line.length ? line[line.length - 1] : null;
-          let pool = k === 0 || length >= 1.5 ? targets : length >= 1 || beat % 1 === 0 ? steady : passing;
+          let pool = k === 0 || length >= 1.5 || (beat % 1 === 0 && this.lrng.random() < way.inside) ? targets : length >= 1 || beat % 1 === 0 ? steady : passing;
           if (line.length > 1 && line[line.length - 2] === prev) pool = pool.filter((n) => n !== prev);
           const note = minBy(pool.length ? pool : passing, (n) => [
             Math.abs(n - target) + (prev === null ? 0 : 0.35 * Math.abs(n - prev) + (Math.abs(n - prev) > 7 ? 4 : 0)), n]);
@@ -1429,6 +1431,18 @@
 
       const tones = QUALITY[quality].map((q) => root + q);
       const voicing = this.voice(tones, root, quality).slice();
+      /* Playing together: the bar's tune (when it plays) is known before the band is, so the band can listen to it. The
+         chords leave out a note a semitone off one the tune holds; the kick (and the bass, which follows it) lands under
+         the tune's pushed notes; the hats lean on the tune's onsets; the chords answer in the tune's rests. How much, a
+         song's own (lock), from lrng. */
+      if (song.lock === undefined) song.lock = this.lrng.uniform(0.5, 1);
+      const L = this.flavour ? 0 : song.lock, tuneOn = s.tune && (e > 0.05 || (e <= 0.05 && song.char && song.char.drift)) && !(s.kind === "breakdown" && last);
+      const cell = tuneOn ? song.phrases[s.tune + (Math.floor(i / 4) % 2 ? "2" : "")][i % 4].map(([b, length, note]) => [b, length, note + (s.shift || 0)]) : [];
+      if (L > 0 && cell.length) {
+        const held = new Set(cell.filter(([, length]) => length >= 1).map(([, , n]) => ((n % 12) + 12) % 12));
+        const rub = (n) => [...held].some((h) => { const d = (((n - h) % 12) + 12) % 12; return d === 1 || d === 11; });
+        for (let k = voicing.length - 1; k >= 0 && voicing.length > 3; k--) if (rub(voicing[k]) && this.lrng.random() < L) voicing.splice(k, 1);
+      }
       let fade = 1.0;
       if (s.kind === "intro") fade = this.songsDone === 1 ? Math.min(1.0, (i + 1) / 4) : Math.min(1.0, 0.7 + 0.15 * i);
       else if (s.kind === "outro") fade = 1.0 - 0.1 * i;
@@ -1438,7 +1452,11 @@
       } else {
         const rhythm = full ? song.rhythm : "whole";
         const hits = M.n === 3 ? (full && e > 0.35 ? [0, u, 2 * u] : [0]) : M.n === 5 ? (full ? [0, 3 * u] : [0]) : M.n === 3.5 ? (full ? [0, 2 * u] : [0]) : { whole: [0.0], and3: [0.0, 2.5], and2: [0.0, 1.5], 332: [0.0, 1.5, 3.0], push: this.pushed ? [2.0] : [0.0],
-          off: [0.5, 1.5, 2.5, 3.5], stab: [0.0, 0.75, 1.5, 2.5, 3.0] }[rhythm];
+          off: [0.5, 1.5, 2.5, 3.5], stab: [0.0, 0.75, 1.5, 2.5, 3.0] }[rhythm].slice();
+        if (M.n === 4 && full && cell.length && L > 0) {      // the tune rests for the bar's last beat and a half or more: the chords answer there
+          const end = Math.max(...cell.map(([b, length]) => b + length)), at2 = Math.ceil((end + 0.25) * 2) / 2;
+          if (at2 <= 3 && !hits.some((h) => h >= end - 1e-9) && this.lrng.random() < L) hits.push(at2);
+        }
         const plays = hits.map((hb, k) => [hb, (k + 1 < hits.length ? hits[k + 1] : 4.0) - hb, voicing, k === 0 ? 1.0 : 0.85]);
         this.pushed = false;
         if (M.n === 4 && rhythm === "push" && i % 2 === 0 && !last && nxt) {
@@ -1467,10 +1485,14 @@
           evs.push(ev(0.0, "pad", note, 4 * beat, 0.42 * fade * (0.5 + st * 0.7), (n - 1.5) * 0.4));
         });
       }
-      const kicks = song.kit.kick[i % 2];
+      let kicks = song.kit.kick[i % 2];
+      if (M.n === 4 && !M.shuffle && cell.length && L > 0) {   // the kick under the tune's pushed note (one a bar): the bass comes with it
+        const push = cell.find(([b, length]) => b % 1 !== 0 && length >= 0.5 && b < 3.5 && !kicks.some((k) => Math.abs(k - b) < 0.5));
+        if (push && this.lrng.random() < 0.8 * L) kicks = [...kicks, push[0]].sort((a, b) => a - b);
+      }
       if (e > 0.08 && !(s.kind === "intro" && i < 2)) evs = evs.concat(this.bassline(at, beat, s, kicks, root, nxt, tonic, full));
       if (e > 0.12 && (s.drums || s.hats)) {
-        let kit = this.drums(at, i, s, kicks, !s.drums);
+        let kit = this.drums(at, i, s, kicks, !s.drums, L > 0 ? { on: new Set(cell.map(([b]) => b)), L } : null);
         if (s.drums && p !== null && !p.drums && i === 0) kit = kit.map((d) => ev(d.t, d.inst, d.note, d.dur, d.vel * 0.8, d.pan));
         evs = evs.concat(kit);
       }
@@ -1908,7 +1930,7 @@
       return this.voicing;
     }
 
-    drums(at, i, s, kicks, onlyHats = false) {
+    drums(at, i, s, kicks, onlyHats = false, lean = null) {
       const r = this.r, e = this.energy, kit = this.song.kit, out = [];
       const last = i === s.bars - 1;
       const flow = this.flowness, wild = this.wildness;
@@ -1934,7 +1956,8 @@
       }
       for (const [b, v] of hats) {
         const t = at(b, 0.0, 0.004);
-        out.push(ev(t, kit.hat_inst, 60, 0.25, v * kit.soft * (0.95 + r.random() * 0.1)));
+        const with_ = lean ? (lean.on.has(b) ? 1 + 0.3 * lean.L : 1 - 0.1 * lean.L) : 1;   // leaning on the tune's notes
+        out.push(ev(t, kit.hat_inst, 60, 0.25, v * kit.soft * with_ * (0.95 + r.random() * 0.1)));
       }
       return out;
     }
