@@ -315,8 +315,94 @@
   const FULL = 0.2;                                  // the owner's number, by ear (0 the plain buzz .. 1 too far)
   const hum = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, opt.full ?? FULL);
 
-  const MOUTHS = { hum, vowels: choir, whistle, whispers: whisper };
-  const KINDS = ["hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
+
+  /* ---- the whistle, three ways (lab: whistleA..C) ----
+     All whistled the way the hum sings: each note its own way in, a swell, a vibrato (the jaw's, a little quicker)
+     that blooms on long notes, a breath as it ends; between close notes a quick slide (whistlers slur). */
+  function moves(r, note, hold, opt) {
+    const legato = opt.from != null && (opt.gap ?? 0) < 0.25;
+    let way;
+    if (legato) { const d = 100 * (opt.from - note), tg = r.uniform(0.05, 0.1); way = (t) => (t < tg ? d * (1 - (3 * (t / tg) ** 2 - 2 * (t / tg) ** 3)) : 0); }
+    else {
+      const k = r.choices(["slide", "straight", "above"], [0.45, 0.4, 0.15]);
+      const d = k === "slide" ? -r.uniform(60, 120) : k === "straight" ? -r.uniform(5, 15) : r.uniform(30, 60), tg = k === "straight" ? 0.03 : r.uniform(0.06, 0.14);
+      way = (t) => (t < tg ? d * (1 - Math.sin((Math.PI / 2) * (t / tg))) : 0);
+    }
+    const n = Math.trunc((hold + 0.4) * SR), wan = wander(r, n, 0.2), jit = wander(r, n, 0.002), vr = wander(r, n, 0.4);
+    const longish = Math.min(1, Math.max(0, (hold - 0.4) / 0.7)), vDepth = r.uniform(12, 22) * longish, vRate = r.uniform(5.5, 6.8);
+    const peakAt = Math.min(0.5, 0.2 + 0.3 * hold) * hold, swellBy = r.uniform(0.25, 0.45) * (0.4 + 0.6 * longish);
+    let vp = r.uniform(0, TAU), last = 0;
+    return {
+      cents(t) {                                     // call in order, every 16 samples
+        const j = Math.min(wan.length - 1, Math.trunc((t * SR) / 64)), bloom = Math.max(0, Math.min(1, (t - 0.2) / Math.max(0.3, hold * 0.7)));
+        vp += TAU * vRate * (1 + 0.1 * vr[j]) * (t - last); last = t;
+        return way(t) + 4 * wan[j] + 2.5 * jit[j] + vDepth * bloom * Math.sin(vp);
+      },
+      swell: (t) => (t < peakAt ? 1 - swellBy + swellBy * Math.sin((Math.PI / 2) * (t / peakAt)) : 1 - 0.5 * swellBy * ((t - peakAt) / Math.max(0.05, hold - peakAt))),
+    };
+  }
+  const whistleNote = (note) => { while (note < 79) note += 12; while (note > 98) note -= 12; return note; };   // G5 up: where whistled tunes sit
+  const whistleFrom = (opt, note) => {             // the note before, folded the same way, kept within an octave of this one
+    if (opt.from == null) return opt;
+    let fm = whistleNote(opt.from); while (fm - note > 12) fm -= 12; while (note - fm > 12) fm += 12;
+    return Object.assign({}, opt, { from: fm });
+  };
+  // A: the air ringing: noise through a very narrow resonance that follows the pitch (a whistle's tone is air), a
+  // steadier sine inside it, the onset's breathy "chiff" before the tone locks
+  function whistleA(note, dur, vel, opt = {}) {
+    note = whistleNote(note); opt = whistleFrom(opt, note);
+    const r = humSeed(opt, note), hold = Math.max(0.08, dur), n = Math.trunc((hold + 0.15) * SR), f0 = D.midiHz(note), mv = moves(r, note, hold, opt);
+    const x = new Float64Array(n), c = bp(f0, f0 / 120), wide = bp(f0, f0 / 6), fl = wander(r, n, 0.03);
+    let p = 0, f = f0, sw = 1;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      if ((i & 15) === 0) { f = f0 * Math.pow(2, mv.cents(t) / 1200); sw = mv.swell(t); const a = bp(f, f / 120), b = bp(f, f / 6); c.b0 = a.b0; c.a1 = a.a1; c.a2 = a.a2; wide.b0 = b.b0; wide.a1 = b.a1; wide.a2 = b.a2; }
+      p += f / SR; p -= Math.floor(p);
+      const lock = Math.min(1, t / 0.05), z = r.normal();
+      const tone = 0.55 * Math.sin(TAU * p) * lock + 9 * bpStep(c, z) * (0.5 + 0.5 * lock) + 0.6 * bpStep(wide, z) * (1.4 - lock);
+      const a = Math.min(1, t / 0.025) * (t > hold ? Math.exp(-(t - hold) / 0.035) : 1);
+      x[i] = tone * sw * a * (1 + 0.08 * fl[i >> 6]);
+    }
+    addAir(x, n, hold, r, opt, -34, 1.5);
+    return toLevel(x, vel, -24);
+  }
+  // B: a clean tone (and a trace of its octave) that moves like a person: jitter, a flutter in its loudness, a breath
+  // in front of it and a breath after
+  function whistleB(note, dur, vel, opt = {}) {
+    note = whistleNote(note); opt = whistleFrom(opt, note);
+    const r = humSeed(opt, note), hold = Math.max(0.08, dur), n = Math.trunc((hold + 0.15) * SR), f0 = D.midiHz(note), mv = moves(r, note, hold, opt);
+    const x = new Float64Array(n), fl = wander(r, n, 0.02);
+    let p = 0, f = f0, sw = 1;
+    for (let i = 0; i < n; i++) {
+      const t = i / SR;
+      if ((i & 15) === 0) { f = f0 * Math.pow(2, mv.cents(t) / 1200); sw = mv.swell(t); }
+      p += f / SR; p -= Math.floor(p);
+      const a = Math.min(1, t / 0.02) * (t > hold ? Math.exp(-(t - hold) / 0.035) : 1);
+      x[i] = (Math.sin(TAU * p) + 0.04 * Math.sin(2 * TAU * p)) * sw * a * (1 + 0.12 * fl[i >> 6]);
+    }
+    addAir(x, n, hold, r, opt, -30, 2.4);
+    return toLevel(x, vel, -24);
+  }
+  // C: the measured breath itself, rung at the pitch: the breath bed through the narrow resonance, mixed with a
+  // little sine (the whistle as a shaped breath)
+  function whistleC(note, dur, vel, opt = {}) {
+    note = whistleNote(note); opt = whistleFrom(opt, note);
+    const r = humSeed(opt, note), hold = Math.max(0.08, dur), n = Math.trunc((hold + 0.15) * SR), f0 = D.midiHz(note), mv = moves(r, note, hold, opt);
+    const bed = airBed(opt.seed ?? 1), x = new Float64Array(n), c = bp(f0, f0 / 60);
+    let p = 0, f = f0, sw = 1, b = r.randint(0, bed.n - 1);
+    for (let i = 0; i < n; i++, b = b + 1 < bed.n ? b + 1 : 0) {
+      const t = i / SR;
+      if ((i & 15) === 0) { f = f0 * Math.pow(2, mv.cents(t) / 1200); sw = mv.swell(t); const q = bp(f, f / 60); c.b0 = q.b0; c.a1 = q.a1; c.a2 = q.a2; }
+      p += f / SR; p -= Math.floor(p);
+      const a = Math.min(1, t / 0.03) * (t > hold ? Math.exp(-(t - hold) / 0.04) : 1);
+      x[i] = (30 * bpStep(c, bed.x[b] / bed.rms) + 0.35 * Math.sin(TAU * p)) * sw * a;
+    }
+    addAir(x, n, hold, r, opt, -30, 1.8);
+    return toLevel(x, vel, -24);
+  }
+
+  const MOUTHS = { whistleA, whistleB, whistleC, hum, vowels: choir, whistle, whispers: whisper };
+  const KINDS = ["whistleA", "whistleB", "whistleC", "hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
   const render = (kind, note, dur, vel, opt) => (MOUTHS[kind] ? MOUTHS[kind](note, dur, vel, opt) : mouth(kind, vel, opt));
   D.vocal = { KINDS, VOWELS, LEVEL, render, hum, choir, whistle, whisper };
 })(globalThis.DUSK = globalThis.DUSK || {});

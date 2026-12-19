@@ -7,7 +7,7 @@
   const F = (n) => new Float64Array(n);
   const int = Math.trunc;
 
-  const BUS_OF = { breath: "melo", gasp: "melo", moan: "melo", voice: "melo", hum: "melo", vowels: "pad", whistle: "melo", whispers: "pad", mkick: "drums", msnare: "drums", mhat: "drums", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", jazzsax: "melo", orch: "melo", arp: "melo", pad: "pad", bass: "bass",
+  const BUS_OF = { breath: "melo", gasp: "melo", moan: "melo", voice: "melo", hum: "melo", whistleA: "melo", whistleB: "melo", whistleC: "melo", vowels: "pad", whistle: "melo", whispers: "pad", mkick: "drums", msnare: "drums", mhat: "drums", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", jazzsax: "melo", orch: "melo", arp: "melo", pad: "pad", bass: "bass",
     guitar: "keys", eguitar: "melo", ooh: "pad",
     breathorgan: "pad", mandelbrot: "pad", rule110: "pad", sierpinski: "pad", life: "pad", collatz: "pad", farey: "pad", bifurcation: "pad", whisper: "pad",
     harp: "melo", bell: "melo", reed: "melo", glass: "melo", doppler: "melo", bubble: "drums", crumple: "drums", bounce: "drums", heart: "drums", clockwork: "drums", breathseq: "drums",
