@@ -760,7 +760,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
 }
 {
-  // the person in the room (vocal.js): the hum clean and quick and a hum (its body near 270 Hz, the closed lips' notch near
+  // the person in the room (vocal.js): its voices (the hum, the whistle) clean and quick, the hum a hum (its body near 270 Hz, the closed lips' notch near
   // 1 kHz); songs have it now and then, and it doesn't always carry the tune
   const V = D.vocal;
   for (const k of V.KINDS) for (const note of [48, 60, 72]) synth.render(k, note, 0.2, 0.6, 0.3, 0.5, 0, { seed: 4 });   // (each note's held moan is made once: as a song goes)
@@ -785,7 +785,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     if (c.song.vox) { withVox++; kinds[c.song.vox.kind] = 1; if (c.song.vox.kind === "hum") roles.add(c.song.vox.role); }
   }
   check(`the person in the room: ${V.KINDS.length} voices clean (${Object.entries(levels).map(([k, v]) => k + " " + v.toFixed(0)).join(", ")} dB), ${speed.toFixed(0)} times real time; the hum ${notch.toFixed(0)} dB lower at 1 kHz than at its 270 Hz body; ${withVox} of ${songs} songs have one (${Object.keys(kinds).join(", ")}), the hum ${[...roles].join(", ")}`,
-    clean && speed > 20 && Object.values(levels).every((v) => v > -40 && v < -12) && notch > 15 && withVox > 4 && withVox < songs && Object.keys(kinds).join() === "hum" && roles.size >= 2,
+    clean && speed > 20 && Object.values(levels).every((v) => v > -40 && v < -12) && notch > 15 && withVox > 4 && withVox < songs && Object.keys(kinds).every((k) => V.KINDS.includes(k)) && kinds.hum && roles.size >= 2,
     [clean, speed, levels, notch, withVox, kinds, [...roles]]);
 }
 {

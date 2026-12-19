@@ -127,8 +127,10 @@ the tune: in some songs it carries it, in some it harmonizes a third or a sixth 
 phrases in their gaps. It's a voice's buzz through a nose (the murmur near 260 Hz, the closed lips' notch at 1 kHz),
 and it expresses each note rather than hitting it: its own way in (a slow slide, nearly straight, from just above, or
 a swing over), a swell that brightens as it grows, a vibrato that blooms only on long notes, an exhale as it lets go.
-Under it, a little of the measured moan's air. Tuned by ear, over three rounds. (A whistle, a vowel choir, whispers and
-mouth percussion are being drafted, not yet in the package.)
+Under it, a little of the measured moan's air. Tuned by ear, over three rounds. Or they whistle, carrying the tune or answering it:
+the air ringing in a narrow resonance with a breathy chiff, an imperfect octave and twelfth over it, and pitch habits
+measured from the owner's own whistling (in from below, landing a little off, wandering, no vibrato), aimed a little
+better. (A vowel choir, whispers and mouth percussion are being drafted, not yet in the package.)
 
 ## The orchestra
 

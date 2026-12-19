@@ -9,6 +9,7 @@ import array
 import json
 import math
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -42,10 +43,28 @@ def level(pcm: bytes) -> float:
 html = page()
 check(f"the player page is one self-contained file ({len(html) // 1024} KB): the engine and the page inside, nothing "
       "fetched from anywhere", '<script id="dusk-engine"' in html and "class Composer" in html and "<!--" not in html.split("<body>")[1]
-      and "src=" not in html and "http://" not in html.replace("http://www.w3.org", "") and len(html) < 500_000)   # (the hum; the orchestra's recipes: ~25 KB of measured numbers; the tune's generator)
+      and "src=" not in html and "http://" not in html.replace("http://www.w3.org", "") and len(html) < 480_000)   # (its code without the comments; the orchestra's recipes: ~25 KB of measured numbers)
 presets, moods = info()["presets"], info()["moods"]
 check("the presets and seasons come from the engine's own dials.js", presets["nightdrive"][:2] == [1.0, 0.85] and len(presets["nightdrive"]) == 4 and moods == ["spring", "summer", "fall", "winter"])
 check("lengths: 90m, 2h, 1h30m, 45s, 30", [duration(x) for x in ("90m", "2h", "1h30m", "45s", "30")] == [5400, 7200, 5400, 45, 1800])
+
+if find_node():
+    # the page carries the engine without its whole-line comments (_lean): it must play exactly what the files play
+    import tempfile
+    from duskfm.host import ENGINE, _lean, _read
+    lean = tempfile.mkdtemp()
+    for n in ENGINE:
+        open(os.path.join(lean, n), "w").write(_lean(_read(n)))
+    probe = ("const path = require('path'), dir = process.argv[1];"
+             "for (const f of " + json.dumps(ENGINE) + ") require(path.join(dir, f));"
+             "const st = new DUSK.Station({ seed: 28, style: 0.12, energy: 0.65 }); let h = 0;"
+             "for (let b = 0; b < 4; b++) { const [l] = st.bar(); for (let i = 0; i < l.length; i += 53) h = (h * 31 + Math.round(l[i] * 1e6)) % 1e9; }"
+             "console.log(h);")
+    web = os.path.join(ROOT, "duskfm", "web")
+    hashes = [subprocess.run([find_node(), "-e", probe, d], capture_output=True, text=True).stdout.strip() for d in (web, lean)]
+    check(f"the page's engine, without its comments, plays exactly what the source plays ({sum(len(_read(n)) for n in ENGINE) // 1024} KB of source, "
+          f"{sum(len(_lean(_read(n))) for n in ENGINE) // 1024} KB in the page)", hashes[0] != "" and hashes[0] == hashes[1], hashes)
+    shutil.rmtree(lean)
 
 if not find_node():
     check("Node.js is here (the rest of the checks need it)", False, "install node")

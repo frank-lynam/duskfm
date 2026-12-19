@@ -26,6 +26,27 @@ def _read(name: str) -> str:
     return (WEB / name).read_text(encoding="utf-8")
 
 
+def _lean(src: str) -> str:
+    """The engine's source without its whole-line comments (the page carries the code, not the notes: they were a
+    third of it). Only lines that are nothing but a comment go: a // line, or a /* ... */ block that starts a line
+    and ends one. No string in the engine spans lines, so none can be cut (a test checks the page plays the same)."""
+    out, block = [], False
+    for line in src.split("\n"):
+        s = line.strip()
+        if block:
+            block = not s.endswith("*/") or s.endswith("/*")
+            continue
+        if s.startswith("//"):
+            continue
+        if s.startswith("/*") and "*/" not in s[2:]:
+            block = True
+            continue
+        if s.startswith("/*") and s.endswith("*/") and s.find("*/") == len(s) - 2:
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
 def page(installable: bool = False) -> str:
     """The player: one HTML file with the whole engine inside it. Open it in any browser, from a server or straight
     from the disk (file://), online or not. `installable`: it links the manifest and service worker that
@@ -34,8 +55,8 @@ def page(installable: bool = False) -> str:
     manifest = ('<link rel="manifest" href="manifest.webmanifest">\n<link rel="icon" href="icon-192.png">\n'
                 '<link rel="apple-touch-icon" href="icon-192.png">\n<meta name="duskfm-offline" content="sw.js">'
                 if installable else "")
-    engine = "\n".join(_read(n) for n in ENGINE + ["worker.js"])
-    app = _read("dials.js") + "\n" + _read("codes.js") + "\n" + _read("app.js").replace("__VERSION__", __version__)
+    engine = "\n".join(_lean(_read(n)) for n in ENGINE + ["worker.js"])
+    app = _lean(_read("dials.js") + "\n" + _read("codes.js") + "\n" + _read("app.js").replace("__VERSION__", __version__))
     for name, src in (("engine", engine), ("app", app)):
         if "</script" in src.lower():
             raise ValueError(f"the {name} source can't be inlined: it contains '</script'")

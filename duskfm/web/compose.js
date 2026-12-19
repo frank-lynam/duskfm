@@ -295,7 +295,7 @@
   const midiHz = (m) => 440.0 * Math.pow(2, (m - 69) / 12);
 
   const VOX_CHANCE = 0.4;                 // how many songs have a person in the room (vocal.js)
-  const VOX_READY = ["hum"];              // the voices the owner has heard as good (the others are drafts in vocal.js)
+  const VOX_READY = ["hum", "whistle"];   // the voices the owner has heard as good (the others are drafts, outside the package)
   const VOX_NAMES = { hum: "humming", whistle: "whistling", vowels: "vowel choir", whispers: "whispers", mouth: "beatbox" };
   const meterName = (M) => (M.shuffle ? "12/8" : M.n === 3.5 ? "7/8" : M.n + "/4");
   function ev(t, inst, note = 60, dur = 0.25, vel = 0.8, pan = 0.0) { return { t, inst, note, dur, vel, pan }; }

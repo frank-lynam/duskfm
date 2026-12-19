@@ -12,14 +12,14 @@
   four-bar tune; no sound), `synth.js` makes each note (modelled on the real instrument: `waveguide` strings tuned
   to real recordings' ring times for the piano and guitars, partials and bodies for the rest), `orchestra.js` the orchestra (twelve measured instruments as
   vectors of numbers, so any blend plays), `vocal.js` the
-  person in the room (the hum, tuned by the owner's ear over three rounds; more voices join `D.vocal.MOUTHS` and
+  person in the room (the hum and the whistle, each tuned by the owner's ear; more voices join `D.vocal.MOUTHS` and
   `VOX_READY` once the owner hears them as good; the composer's `voices()`, its own `vrng`), `fx.js` holds the
   streaming effects (each keeps its state between blocks: nothing may click at a block's edge), `engine.js` mixes a
   bar (the drums and bass in front, the band ducking under the kick), `station.js` is the dials as live settings.
   `worker.js` runs a station in the page's Web Worker; `node.js` runs one for Python (JSON commands in, PCM out);
   `index.html` + `app.js` are the page.
 - **The Python package is the host, standard library only, no dependencies** (the owner's rule: a dependency needs a
-  strong, specific argument). `host.py`: `page()` inlines the engine into one self-contained HTML file (it must
+  strong, specific argument). `host.py`: `page()` inlines the engine (without its whole-line comments: `_lean`, checked to play the same) into one self-contained HTML file (it must
   work from file://: the worker is made from a Blob; a host's Content-Security-Policy needs `worker-src blob:`);
   `app_files()` adds a service worker, manifest and icons (drawn as PNG by code: no image files) for an installable,
   offline web app; `Station` runs `node.js`. `cli.py` the command line and live
