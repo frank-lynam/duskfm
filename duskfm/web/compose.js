@@ -1724,7 +1724,7 @@
         return last.map(([t, d, n]) => [start + (t - t0) * k, d * k, n]);
       };
       const bar = at(4);
-      if (V.kind === "vowels" && V.role === "chords") {
+      if (V.kind === "vowels" && (V.role === "chords" || !tuneNotes.length)) {   // (a choir with no tune to carry holds the chords)
         const ns = voicing.filter((n) => n >= 50 && n <= 76).slice(-3);
         for (const [k, n] of ns.entries()) out.push(Object.assign(ev(0, "vowels", n, bar * 0.98, 0.42, [-0.35, 0.35, 0][k % 3]), { opt: opt({}) }));
       } else if (V.kind === "mouth") {

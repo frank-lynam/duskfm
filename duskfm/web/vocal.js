@@ -238,7 +238,7 @@
   }
 
 
-  /* ---- the vowel choir: a few people singing "oo", "oh" or "ah" (tuned by the owner's ear, and his wife's: "not an
+  /* ---- the vowel choir: a few people singing "oo", "oh" or "ah" (tuned by the owner's ear, and their wife's: "not an
      organ"). Each singer is their own person: their own throat (the vowel's formants 0.9-1.1x), up to 12 cents off,
      a singer's vibrato (wider and slower than the hum's, at their own rate), breath in the voice, a loose hold on the
      pitch; they ease into each note (soft, near 2: a slow swell, scooping up from below), up to 20 ms apart a singer.
