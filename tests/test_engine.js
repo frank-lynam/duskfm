@@ -1110,7 +1110,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   // the band plays together (the owner's rule: every part emphasises the music): on the beat the tune sings the chord
   // it's over, the kick lands under its pushed notes, its held notes don't rub a semitone against the chords; every
   // song locks at least half way
-  let onb = 0, onbIn = 0, push = 0, pushK = 0, held = 0, rub = 0, locks = [];
+  let onb = 0, onbIn = 0, push = 0, pushK = 0, held = 0, rub = 0, locks = [], orders = [];
   for (let seed = 1; seed <= 16; seed++) {
     const c = new Composer({ seed, style: 0.5, energy: 0.5, sheen: 0.2 });
     for (let n = 0; n < 40; n++) {
@@ -1127,8 +1127,12 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     }
   }
   const a = onbIn / onb, k = pushK / Math.max(1, push), q = rub / held;
-  check(`playing together: ${(100 * a).toFixed(0)}% of the tune's on-beat notes in the chord, ${(100 * k).toFixed(0)}% of its pushed notes with a kick, ${(100 * q).toFixed(1)}% of its held notes rubbing; every song locked ${Math.min(...locks).toFixed(2)} or more`,
-    a > 0.85 && k > 0.15 && q < 0.05 && locks.length >= 4 && Math.min(...locks) >= 0.5, { a, k, q, locks });
+  // and the ensemble builds on purpose: the ground, then what plays with the drums, then what answers the tune, the sparkle last
+  const STAGE = { bed: 0, cheb: 0, keys: 1, kit: 1, driver: 1, euclid: 1, folder: 1, toms: 1, harp: 2, counter: 2, rings: 2, fireflies: 2, titan: 2, glass: 3, candy: 3, riser: 3 };
+  for (let seed = 1; seed <= 12; seed++) { const c = new Composer({ seed, style: seed / 12, energy: 0.6, band: 1 }); for (let n = 0; n < 60; n++) { c.nextBar(); if (c.lineup && !orders.includes(c.lineup.order)) orders.push(c.lineup.order); } }
+  const built = orders.length >= 8 && orders.every((o) => o.every((r, j) => j === 0 || STAGE[o[j - 1]] <= STAGE[r]));
+  check(`playing together: ${(100 * a).toFixed(0)}% of the tune's on-beat notes in the chord, ${(100 * k).toFixed(0)}% of its pushed notes with a kick, ${(100 * q).toFixed(1)}% of its held notes rubbing; every song locked ${Math.min(...locks).toFixed(2)} or more; ${orders.length} ensembles built ground first, sparkle last`,
+    a > 0.85 && k > 0.15 && q < 0.05 && locks.length >= 4 && Math.min(...locks) >= 0.5 && built, { a, k, q, locks, orders });
 }
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);

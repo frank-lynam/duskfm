@@ -1618,7 +1618,10 @@
         // the order the parts join in, as a section's layer rises (a slow burn adds them one by one); the song's density
         // says how many it keeps at all (a sparse song is a few parts, a dense one many). Drawn from brng, the line-up's own
         if (this.flowness > 0.5) { delete L.roles.candy; delete L.roles.riser; delete L.roles.toms; }   // flow: nothing that jumps out
-        L.order = Object.keys(L.roles).map((k) => [k, g.random()]).sort((a, b) => a[1] - b[1]).map(([k]) => k);
+        // built on purpose: the ground first (a bed under the chords), then what plays with the drums, then what answers the
+        // tune, the sparkle last (and a sparse song keeps the ground and drops the sparkle); the order within each, the song's own
+        const BUILD = { bed: 0, cheb: 0, keys: 1, kit: 1, driver: 1, euclid: 1, folder: 1, toms: 1, harp: 2, counter: 2, rings: 2, fireflies: 2, titan: 2, glass: 3, candy: 3, riser: 3 };
+        L.order = Object.keys(L.roles).map((k) => [k, (BUILD[k] ?? 2) + g.random()]).sort((a, b) => a[1] - b[1]).map(([k]) => k);
         for (const k of L.order.splice(Math.max(1, Math.round(L.order.length * ((song.char && song.char.density) || 1))))) delete L.roles[k];
         L.most = L.order.length;
         const NICE = { breathorgan: "breath organ", mandelbrot: "Mandelbrot shimmer", whisper: "Mandelbrot whisper", rule110: "Rule 110 organ", sierpinski: "Sierpinski organ",

@@ -111,7 +111,9 @@ The band listens to each other. On the beat, the tune mostly sings a note of the
 off the beat, the kick lands with it (and the bass with the kick); the hats lean on its notes; the chords leave out a
 note that would rub a semitone against one it holds, and answer when it rests at a bar's end. The odd ensemble has jobs
 too: the harp steps back under the tune and speaks in its rests, the counter-line answers its last notes, the Euclid
-arp turns to land with the kick and the tune, the bleeps and bubbles follow its rhythm. Each song locks together its
+arp turns to land with the kick and the tune, the bleeps and bubbles follow its rhythm. And it builds on purpose: as a section grows, the ground comes in first (a bed
+under the chords), then what plays with the drums, then what answers the tune, the sparkle last (a sparse song keeps
+the ground and drops the sparkle). Each song locks together its
 own amount, from half way to all the way: never not at all.
 
 ## Meters
