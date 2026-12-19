@@ -128,7 +128,7 @@ phrases in their gaps. It's a voice's buzz through a nose (the murmur near 260 H
 and it expresses each note rather than hitting it: its own way in (a slow slide, nearly straight, from just above, or
 a swing over), a swell that brightens as it grows, a vibrato that blooms only on long notes, an exhale as it lets go.
 Under it, a little of the measured moan's air. Tuned by ear, over three rounds. (A whistle, a vowel choir, whispers and
-mouth percussion are drafted in `vocal.js`, not yet in songs.)
+mouth percussion are being drafted, not yet in the package.)
 
 ## The orchestra
 

@@ -760,14 +760,14 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
 }
 {
-  // the person in the room (vocal.js): every voice clean and quick; the hum is a hum (its body near 270 Hz, the closed
-  // lips' notch near 1 kHz); songs have them now and then, and a hum doesn't always carry the tune
+  // the person in the room (vocal.js): the hum clean and quick and a hum (its body near 270 Hz, the closed lips' notch near
+  // 1 kHz); songs have it now and then, and it doesn't always carry the tune
   const V = D.vocal;
   for (const k of V.KINDS) for (const note of [48, 60, 72]) synth.render(k, note, 0.2, 0.6, 0.3, 0.5, 0, { seed: 4 });   // (each note's held moan is made once: as a song goes)
   const t0 = Date.now();
   let clean = true, secs = 0; const levels = {};
   for (const k of V.KINDS) for (const note of [48, 60, 72]) {
-    const x = synth.render(k, note, 1, 0.6, 0.3, 0.5, 0, { seed: 4, vowel: "oh", hit: note });
+    const x = synth.render(k, note, 1, 0.6, 0.3, 0.5, 0, { seed: 4 });
     secs += x.length / SR; clean = clean && x.every(Number.isFinite) && maxAbs(x) <= 0.97;
     levels[k] = Math.max(levels[k] ?? -99, rmsDb(x));
   }
