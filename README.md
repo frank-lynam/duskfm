@@ -105,6 +105,15 @@ blooming on held notes. At 0 it
 is the dusty, worn-record sound. It starts halfway (`--sheen 0` for all dust). Move it a long way and the song wraps up for one
 that fits.
 
+## Playing together
+
+The band listens to each other. On the beat, the tune mostly sings a note of the chord it's over; when it pushes a note
+off the beat, the kick lands with it (and the bass with the kick); the hats lean on its notes; the chords leave out a
+note that would rub a semitone against one it holds, and answer when it rests at a bar's end. The odd ensemble has jobs
+too: the harp steps back under the tune and speaks in its rests, the counter-line answers its last notes, the Euclid
+arp turns to land with the kick and the tune, the bleeps and bubbles follow its rhythm. Each song locks together its
+own amount, from half way to all the way: never not at all.
+
 ## Meters
 
 Most songs are in four. About a third at the gentle end (no flavour, with a beat) leave it: mostly a 12/8 shuffle

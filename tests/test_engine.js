@@ -1106,5 +1106,29 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   }
   check("generated harmony sometimes builds a dominant-to-opening cadence", cadences >= 6 && valid, { cadences, valid });
 }
+{
+  // the band plays together (the owner's rule: every part emphasises the music): on the beat the tune sings the chord
+  // it's over, the kick lands under its pushed notes, its held notes don't rub a semitone against the chords; every
+  // song locks at least half way
+  let onb = 0, onbIn = 0, push = 0, pushK = 0, held = 0, rub = 0, locks = [];
+  for (let seed = 1; seed <= 16; seed++) {
+    const c = new Composer({ seed, style: 0.5, energy: 0.5, sheen: 0.2 });
+    for (let n = 0; n < 40; n++) {
+      const b = c.nextBar(), s = c.section, beat = b.seconds / 4;
+      if (c.song.lock !== undefined && !locks.includes(c.song.lock)) locks.push(c.song.lock);
+      if (!s.melody) continue;
+      const tune = b.events.filter((x) => x.inst === s.leadInst && x.pan === 0.12), kicks = b.events.filter((x) => x.inst === "kick").map((x) => x.t), comp = b.events.filter((x) => x.inst === s.comp);
+      for (const x of tune) {
+        const pcs = new Set(comp.filter((y) => y.t <= x.t + 0.02 && y.t + y.dur > x.t).map((y) => D.mod(y.note, 12))), f = x.t / beat - Math.round(x.t / beat);
+        if (Math.abs(f) < 0.08 && pcs.size) { onb++; if (pcs.has(D.mod(x.note, 12))) onbIn++; }
+        if (Math.abs(f) > 0.2 && x.dur >= 0.45 * beat) { push++; if (kicks.some((k) => Math.abs(k - x.t) < 0.08)) pushK++; }
+        if (x.dur >= 0.95 * beat) { held++; if ([...pcs].some((p) => [1, 11].includes(D.mod(x.note - p, 12)))) rub++; }
+      }
+    }
+  }
+  const a = onbIn / onb, k = pushK / Math.max(1, push), q = rub / held;
+  check(`playing together: ${(100 * a).toFixed(0)}% of the tune's on-beat notes in the chord, ${(100 * k).toFixed(0)}% of its pushed notes with a kick, ${(100 * q).toFixed(1)}% of its held notes rubbing; every song locked ${Math.min(...locks).toFixed(2)} or more`,
+    a > 0.85 && k > 0.15 && q < 0.05 && locks.length >= 4 && Math.min(...locks) >= 0.5, { a, k, q, locks });
+}
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);
