@@ -27,11 +27,11 @@
 - **A seed replays a session exactly, within one version.** Across versions it needn't: change the composer freely
   (the owner's call: anyone wanting an old seed's music installs that version). Don't add code or fixtures to keep old
   seeds or old output identical.
-- **Sheen** scales everything it adds (the air shelf, widener, sub, density, the sway, the singer); the engine skips
+- **Sheen** scales everything it adds (the air shelf, widener, sub, density, the sway); the engine skips
   that work at 0. The breath dial (`gestures.js`: breaths, gasps, moans before the tune's phrases) has its own
   randomness (`grng`) so moving it mid-song doesn't reshuffle the song; so does the ensemble, always on (`weird.js`, the ensemble from fractals, automata, chaos and sound objects; `Composer.ensemble`,
-  its own `brng`; those sounds return [left, right] and the engine adds them with `Bus.add2`). The singer (`sing` in synth.js)
-  has her own seeded `Noise`, and needs each note's start time (the engine passes it) to know legato from a fresh phrase.
+  its own `brng`; those sounds return [left, right] and the engine adds them with `Bus.add2`). (The old singer, `sing`, was retired in 1.33 by the owner: the hum, whistle and
+  choir in `vocal.js` are the voices now.)
 - **Every part has a job** (the owner's rule): effects and parts emphasise the music, never float apart from it. The
   band listens to the bar's tune before it plays (`song.lock`, 0.5-1, from `lrng`; the ensemble's listening from `erng`, so
   the band plays the same with or without it). A new part says what it follows: the tune, the chords, the kick or the song's shape.

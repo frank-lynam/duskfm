@@ -215,13 +215,13 @@
   const WEIGHT = { felt: 1.6, organ: 0.4, jazzsax: 0.35, orch: 1.6 };   // the organ and the sax: now and then, not every other song
   const NAMES = {
     felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", orch: "orchestra",
-    pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio", voice: "singer",
+    pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio",
   };
   // a flavour's own voices, for the now-playing line (it names what actually plays, not the band it re-voiced)
   const VOICES = { besselkeys: "Bessel keys", choir: "machine choir", strings: "string machine", panflute: "pan flute", reed: "Lorenz reed",
     fretless: "fretless bass", pickbass: "pick bass", folder: "wavefolder bass", chiplead: "pulse lead", chiparp: "chip arpeggio",
     chitri: "triangle bass", chipwave: "wave channel", chiwbass: "wave bass", chipbell: "pulse plucks", chipsweep: "sweeps", chiptom: "triangle toms", wobble: "wobble", growl: "growl", reese: "reese", slapbass: "slap bass", brass: "brass section", dubsub: "sub bass", strings: "strings", choir: "choir", talker: "talker", screech: "screech", laser: "lasers",
-    felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", voice: "singer", pad: "pads",
+    felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", pad: "pads",
     throat: "overtone throat bass", xeno: "xeno percussion", theremin: "theremin", lissajous: "Lissajous lead", phaselead: "phase-distortion lead", chebyshev: "Chebyshev chords", bell: "golden bell", harp: "Julia harp",
     seq: "Berlin sequencer", seqhi: "high sequence", dubchord: "dub chords", marimba: "marimbas", conga: "congas" };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
@@ -431,8 +431,7 @@
       const pick = (d) => { const ks = sortedKeys(d); return r.choices(ks, ks.map((k) => d[k])); };
       const nonEmpty = (o, alt) => (Object.keys(o).length ? o : alt);
       const sh = this.sheen;
-      let leads = fits({ ...LEADS, voice: [0.15, 0.85] });     // the singer comes with sheen
-      if (leads.voice !== undefined) { if (sh > 0) leads.voice *= 2.5 * sh; else delete leads.voice; }
+      let leads = fits(LEADS);
       if (!Object.keys(leads).length) leads = { lead: 1.0 };
       const without = (o, x) => { const c = {}; for (const k in o) if (k !== x) c[k] = o[k]; return c; };
       const leadA = pick(nonEmpty(without(leads, this.lastLead), leads));
@@ -490,8 +489,7 @@
       const bass = { alt: [0, 1, 2].map(() => r.choice([0, 0, 0, 12, 7])), walk: r.random() < 0.6, from: r.choice(["below", "below", "above"]),
         // the synth end's bass: it used to pump 8ths (16ths when driving) in every song
         style: r.choice(["pump", "pump", "octave", "sync", "long", "gallop"]) };
-      const low = leadA === "voice" || leadB === "voice" ? 2 : 0;   // her songs' tunes sit a little lower (she sings them an octave up)
-      const phrases = this.makePhrases(tonic, mode, vamp ? [prog[0], prog[0], prog[1], prog[1]] : prog, low);
+      const phrases = this.makePhrases(tonic, mode, vamp ? [prog[0], prog[0], prog[1], prog[1]] : prog);
       const song = { family, mode, prog, vamp, sheen: sh, style: st, energy: e, mood: this.mood, twist: this.twist, comp, rhythm, kit, bass,
         leads: [leadA, leadB], orch, phrases, plan: [], pick: r.choice(PICKS) };
 
@@ -512,7 +510,7 @@
       // the bridge: another progression of the family (its own tune, C), for contrast in the forms that have one
       const others = FAMILIES[family].filter((p) => p[1] !== sourceProg && p[0] === mode);
       song.bridge = others.length ? r.choice(others)[1] : prog.slice(2).concat(prog.slice(0, 2));
-      const cph = this.makePhrases(tonic, mode, song.bridge, low, phrases);
+      const cph = this.makePhrases(tonic, mode, song.bridge, phrases);
       Object.assign(phrases, { C: cph.A, C2: cph.A2 });
       const mixed = e >= 0.45 - 0.25 * flow;          // a set, not separate songs: the beat carries through the handover (in flow, sooner)
       const into = mixed && this.songsDone > 0;
@@ -597,7 +595,7 @@
     flavoured(evs, stutter, s, i, full, beat) {
       const f = this.flavour, CHORDS = new Set(["felt", "poly", "organ", "guitar", "besselkeys", "chebyshev"]);
       if (f === "chip") {
-        const LEAD = new Set(["lead", "eguitar", "voice", "reed", "phaselead", "lissajous", "theremin", "arp", "bell"]);
+        const LEAD = new Set(["lead", "eguitar", "reed", "phaselead", "lissajous", "theremin", "arp", "bell"]);
         const DRUM = { kick: "chikick", snare: "chinoise", rim: "chinoise", hat: "chihat", shaker: "chihat", heart: "chikick", crumple: "chinoise", bubble: "chihat", chirptom: "chinoise" };
         // the console's other channels, so a chip song has more than a lead, an arpeggio and a triangle: the ensemble's
         // counter-lines on the wave channel (each song its own wave shape), its plucks and bleeps as pulse plucks, its
@@ -762,7 +760,7 @@
     /* City pop: the band's chords on the DX7 (Bessel keys), the bass slapped (thumb on the root, the octave popped,
        ghost notes between: a riff the song keeps), disco-funk drums (four on the floor, or the backbeat's funk
        kick; 16th hats, an open one on the offbeat; the snare doubled with a crack), brass stabs answering the chords
-       on the offbeats, and the song's own tune on a synth lead, the electric guitar, the singer or (some songs) a tenor sax. */
+       on the offbeats, and the song's own tune on a synth lead, the electric guitar or (some songs) a tenor sax. */
     citypop(evs, s, i, beat) {
       const song = this.song;
       if (!song.city) {
@@ -784,7 +782,7 @@
       const root = bassNotes.length ? Math.min(...bassNotes) : 40, low = root >= 46 ? root - 12 : root;
       const chordNotes = evs.filter((e) => CH.has(e.inst) || e.inst === "besselkeys").map((e) => e.note);
       const out = [];
-      const isTune = (e) => e.inst === s.leadInst && e.inst !== "voice" && Math.abs(e.pan - 0.12) < 1e-9;   // (the composer puts the tune at 0.12)
+      const isTune = (e) => e.inst === s.leadInst && Math.abs(e.pan - 0.12) < 1e-9;   // (the composer puts the tune at 0.12)
       for (const e of evs) {
         if (e.inst === "bass" || e.inst === "folder") continue;
         if (groove && DRUMS.has(e.inst)) continue;
@@ -840,6 +838,18 @@
           lead: pick(["theremin", "theremin", "lissajous", "phaselead", "bell"]), keys: pick(["chebyshev", "besselkeys", "besselkeys"]) };
       }
       const P = song.otherwavep, full = s.kind === "groove" || s.kind === "lift", build = s.kind === "build";
+      /* All of it grows from the tune (the owner: "turn the integration up to a million"). The plate figure is the tune's
+         opening bar (its rhythm in the 12 steps, its notes up high), so the phasing is the tune against itself; the throat
+         harmonises the tune in its own harmonics, moving against it; the low drum plays the tune's rhythm, accented in the
+         Fibonacci word's order (its own when the tune rests); the Euclid cycles keep their polymeter but sing the tune's
+         last note's chord tone; the keys answer in the tune's rests, the choir swells under its long notes, the gong
+         marks its phrases. */
+      if (!P.seeded && song.phrases && song.phrases.A && song.phrases.A[0].length) {
+        const first = song.phrases.A[0], plate = Array(12).fill(false);
+        for (const [b] of first) plate[Math.round(b * 4) % 12] = true;
+        if (plate.filter(Boolean).length >= 2) { P.plate = plate; P.plateNotes = first.map(([, , n]) => n); }
+        P.seeded = true;
+      }
       const GONE = new Set(["kick", "snare", "rim", "hat", "shaker", "bass", "folder", "heart", "crumple", "dubkick", "dubsnare"]);
       const CH = new Set(["felt", "poly", "organ", "guitar"]), TUNE = new Set(["lead", "eguitar", "felt", "guitar", "organ"]);
       if (!this.slideFrom) this.slideFrom = {};
@@ -848,17 +858,21 @@
       const root = bassNotes.length ? Math.min(...bassNotes) : chordNotes.length ? chordNotes[0] - 12 : 40;
       const drone = 31 + mod(root - 31, 12);                 // 49-93 Hz: low, but its harmonics are what you hear
       const isTune = (e) => e.inst === s.leadInst && Math.abs(e.pan - 0.12) < 1e-9;   // (the composer puts the tune at 0.12)
-      const tune = evs.some(isTune);
+      const tune = evs.some(isTune), tuneEvs = evs.filter(isTune).sort((a, b) => a.t - b.t);
+      const tq = tuneEvs.map((e) => ({ q: Math.round((e.t / beat) * 4), n: e.note, d: e.dur / beat }));
+      const onAt = new Set(tq.map((x) => x.q)), sounding = (q) => tq.some((x) => q >= x.q && q < x.q + x.d * 4);
+      if (tq.length) P.lastTune = tq[tq.length - 1].n;
+      const longNote = tq.some((x) => x.d >= 1.5);
       const out = [];
       for (const e of evs) {
         if (GONE.has(e.inst)) { if (build && e.inst === "snare") out.push({ ...e, inst: "xeno", note: 84, vel: e.vel * 0.9, opt: { kind: "tick", mat: P.mat, pan: 0, seed: Math.trunc(P.g.random() * 1e6) } }); continue; }
-        if (isTune(e) && TUNE.has(e.inst)) {                   // (the singer keeps her own voice)
+        if (isTune(e) && TUNE.has(e.inst)) {
           const x = { ...e, inst: P.lead, note: P.lead === "bell" ? e.note + 12 : e.note };
           if (P.lead === "theremin" || P.lead === "lissajous") { x.opt = { ...(e.opt || {}), from: this.slideFrom.tune }; this.slideFrom.tune = e.note; }
           out.push(x); continue;
         }
-        if (CH.has(e.inst)) { out.push({ ...e, inst: P.keys }); continue; }
-        if (e.inst === "pad") { out.push({ ...e, inst: "choir" }); continue; }
+        if (CH.has(e.inst)) { const q = Math.round((e.t / beat) * 4); out.push({ ...e, inst: P.keys, vel: e.vel * (tq.length ? (sounding(q) ? 0.7 : 1.15) : 1) }); continue; }   // the keys answer in the tune's rests
+        if (e.inst === "pad") { out.push({ ...e, inst: "choir", vel: e.vel * (longNote ? 1.2 : 1) }); continue; }                                            // the choir swells under its long notes
         if (e.inst === "arp") { out.push({ ...e, inst: "harp", vel: e.vel * 1.6 }); continue; }   // the arpeggio on the Julia harp
         out.push(e);
       }
@@ -869,7 +883,17 @@
       const minor = chordNotes.some((n) => mod(n - root, 12) === 3);
       const LAD = minor ? [6, 8, 9, 12, 16] : [6, 8, 9, 10, 12], form = i % 4, inv = (x) => 4 - x, m = P.motif;
       let path = [m, m.slice().reverse(), m.map(inv), m.map(inv).reverse()][form].map((x, k) => [P.when[k], LAD[x]]);
-      if (tune) path = path.map(([b, h]) => [b, h >= 9 ? 4 : 3]);                         // under the tune: low and plain, out of its way
+      if (tune && tq.length) {                                 // with the tune: a second voice in its own harmonics, a third or sixth from it, moving against it
+        const pitch = (h) => drone + 12 * Math.log2(h), good = (h, n) => [3, 4, 8, 9].includes(mod(Math.round(n - pitch(h)), 12));
+        let prev = P.throatH || LAD[2], prevN = null;
+        path = tq.slice(0, 8).map(({ q, n }) => {
+          const ok = LAD.filter((h) => good(h, n)), cands = ok.length ? ok : LAD;
+          const want = prevN === null ? 0 : -Math.sign(n - prevN);            // contrary motion
+          const h = cands.reduce((a, c) => { const sc = (x) => Math.abs(LAD.indexOf(x) - LAD.indexOf(prev)) - (want && Math.sign(LAD.indexOf(x) - LAD.indexOf(prev)) === want ? 1.5 : 0); return sc(c) < sc(a) ? c : a; }, cands[0]);
+          prev = h; prevN = n; return [q / 4, h];
+        });
+        P.throatH = prev;
+      }
       if (!full) path = [[0, tune ? 3 : 8], [2, tune ? 4 : form % 2 ? 6 : 12]];          // outside the grooves: it breathes slowly
       if (this.energy > 0.08 && !(s.kind === "intro" && i < 1)) put(0, "throat", drone, at(4) * 0.98, full ? 0.95 : 0.75, { beat, path });
       const steps = 16, base = P.step;
@@ -877,7 +901,10 @@
       if (this.energy <= 0.12) return out;
       const tones = chordNotes.length ? chordNotes : [root + 12, root + 16, root + 19];
       // the low drum on the Fibonacci rhythm
-      if (full || build || s.kind === "breakdown" && i % 2 === 1) {
+      if ((full || build) && tq.length) {                     // the tune's rhythm, accented in the Fibonacci word's order
+        while (P.fi < P.fib.length && P.fib[P.fi][0] < base) P.fi++;
+        tq.forEach(({ q }, j) => { const isA = P.fib[(P.fi + j) % P.fib.length][1]; put(at(q / 4), "xeno", P.drum, 0.5, isA ? 0.9 : 0.6, { kind: "drum", mat: P.mat, pan: isA ? 0 : 0.25 }); });
+      } else if (full || build || s.kind === "breakdown" && i % 2 === 1) {
         while (P.fi < P.fib.length && P.fib[P.fi][0] < base) P.fi++;
         for (let j = P.fi; j < P.fib.length && P.fib[j][0] < base + steps; j++) {
           const [pos, isA] = P.fib[j];
@@ -892,21 +919,25 @@
           for (let q = 0; q < steps; q++) {
             const g2 = base + q;
             if (!pat[g2 % len]) continue;
-            const note = tones[Math.floor(g2 / len) % tones.length] + oct;
-            put(at(q / 4), "xeno", note, 0.4, (g2 % len === 0 ? 0.8 : 0.55) * (s.kind === "lift" ? 1 : 0.85), { kind, mat: P.mat, pan });
+            const near = P.lastTune != null ? tones.reduce((a, c) => (Math.abs(mod(c - P.lastTune + 6, 12) - 6) < Math.abs(mod(a - P.lastTune + 6, 12) - 6) ? c : a), tones[0]) : null;
+            const note = (near != null && (g2 % len) % 2 === 0 ? near : tones[Math.floor(g2 / len) % tones.length]) + oct;   // walking the chord, leaning on the tune's own tone
+            const lean = tq.length ? (onAt.has(q) ? 1.3 : 0.8) : 1;
+            put(at(q / 4), "xeno", note, 0.4, (g2 % len === 0 ? 0.8 : 0.55) * (s.kind === "lift" ? 1 : 0.85) * lean, { kind, mat: P.mat, pan });
           }
         }
         // the plate figure (12 steps: it runs against the bar's 16 too) and its phasing copy, a quarter step further
         // behind each bar; after 48 bars they're back in step
         const lag = (P.bars * 0.25) % 12, whole = Math.floor(lag), frac = lag - whole;
         for (let q = 0; q < steps; q++) {
-          const top = (k) => tones[k % tones.length] + 36 + 12 * (tones[k % tones.length] + 36 < 84);   // chord tones, up high
+          const hi = (n) => { while (n < 84) n += 12; while (n > 96) n -= 12; return n; };
+          const snap = (n) => { const pcs = tones.map((t) => mod(t, 12)); let best = n; for (let d = 0; d <= 6; d++) { if (pcs.includes(mod(n - d, 12))) { best = n - d; break; } if (pcs.includes(mod(n + d, 12))) { best = n + d; break; } } return best; };   // (on this bar's chord: sweet)
+          const top = (k) => P.plateNotes ? hi(snap(P.plateNotes[P.plate.slice(0, k + 1).filter(Boolean).length % P.plateNotes.length])) : tones[k % tones.length] + 36 + 12 * (tones[k % tones.length] + 36 < 84);   // the tune's notes (or the chord's), up high
           if (P.plate[mod(base + q, 12)]) put(at(q / 4), "xeno", top(mod(base + q, 12)), 0.1, 0.42, { kind: "tick", mat: P.mat, pan: -0.25 });
           const k = mod(base + q - whole, 12);
           if (P.plate[k] && q + frac < steps) put(at((q + frac) / 4), "xeno", top(k), 0.1, 0.34, { kind: "tick", mat: P.mat, pan: 0.35 });
         }
       }
-      if ((full && i === 0) || (s.kind === "lift" && i % 8 === 0 && i > 0)) put(0, "xeno", drone + 24, 4, 0.9, { kind: "bowl", mat: P.mat, pan: 0 });   // the gong
+      if ((full && i === 0) || (s.kind === "lift" && i % 4 === 0 && i > 0 && tq.length)) put(0, "xeno", drone + 24, 4, 0.9, { kind: "bowl", mat: P.mat, pan: 0 });   // the gong
       return out;
     }
 
@@ -1060,7 +1091,7 @@
     }
 
     /* Balearic (Ibiza's sunsets, Café del Mar): the nylon guitar plays the chords (the song chooses picked or strummed),
-       a flute or the guitar the tune (or the singer, when it's hers), a fretless bass sliding between the band's notes,
+       a flute or the guitar the tune a fretless bass sliding between the band's notes,
        strings or warm pads; and a soft Latin kit: the kick on one and three, a shaker in 16ths, the son clave (3-2) on
        the rim, congas (ghosted heels, an open tone and a slap). */
     balearic(evs, s, i, beat) {
@@ -1076,7 +1107,7 @@
         if (KIT.has(e.inst)) { if (s.kind === "build" && e.inst === "snare") out.push(e); continue; }
         if (BUSY.has(e.inst)) continue;
         if (e.inst === "bass" || e.inst === "folder") { out.push({ ...e, inst: "fretless", opt: { from: near(this.slideFrom.bale, e.note) } }); this.slideFrom.bale = e.note; continue; }
-        if (isTune(e) && e.inst !== "voice") {
+        if (isTune(e)) {
           const x = { ...e, inst: P.lead };
           if (P.lead === "panflute") { x.opt = { ...(e.opt || {}), from: near(this.slideFrom.flute, e.note) }; this.slideFrom.flute = e.note; }
           out.push(x); continue;
@@ -1100,7 +1131,7 @@
     }
 
     /* Future garage (Burial's rainy London): a shuffled two-step at 132-140 (the band at half of it, as drum & bass
-       does), its 16th hats swung, a big soft snare; chopped vocal stabs, the singer cut to slivers on the chord's notes
+       does), its 16th hats swung, a big soft snare; chopped vocal stabs, a choir cut to slivers on the chord's notes
        off the beat; a sub (or a slow reese) under it; rain always, and crackle (the engine). The chords on the Rhodes
        or the felt piano, the pads a choir or strings, the tune on a bell, the felt piano or the Rhodes. */
     garage(evs, s, i, beat) {
@@ -1118,7 +1149,7 @@
       for (const e of evs) {
         if (KIT.has(e.inst)) { if (s.kind === "build" && e.inst === "snare") out.push(e); continue; }
         if (e.inst === "bass" || e.inst === "folder" || BUSY.has(e.inst)) continue;
-        if (isTune(e)) { out.push(e.inst === "voice" ? e : { ...e, inst: P.lead, vel: e.vel * 0.8 }); continue; }
+        if (isTune(e)) { out.push({ ...e, inst: P.lead, vel: e.vel * 0.8 }); continue; }
         if (CH.has(e.inst)) { out.push({ ...e, inst: P.keys, vel: e.vel * 0.8 }); continue; }
         out.push(e.inst === "pad" ? { ...e, inst: P.wash } : e);
       }
@@ -1140,7 +1171,9 @@
       if (this.energy > 0.08 && s.kind !== "intro" && s.kind !== "outro") {
         P.chops.forEach(([q, k], j) => {
           if (!groove && j % 2) return;
-          out.push(ev(sw(q % 16) + at(q >= 16 ? 4 : 0), "voice", tones[k % tones.length], 0.16 + 0.1 * P.g.random(), 0.5, j % 2 ? 0.3 : -0.3));
+          const x = ev(sw(q % 16) + at(q >= 16 ? 4 : 0), "vowels", tones[k % tones.length], Math.round((0.16 + 0.1 * P.g.random()) * 20) / 20, 0.5, j % 2 ? 0.3 : -0.3);
+          x.opt = { singers: 2, soft: 0, vowel: j % 3 ? "ah" : "oh", seed: 7 + (k % 3) };   // (sliced from a choir: a few lengths, so each slice is sung once)
+          out.push(x);
         });
       }
       return out;
@@ -1229,7 +1262,7 @@
     /* Compose a theme once, then make the other sections say something related.
        The transformations work on interval contour, not absolute MIDI notes: each new bar is
        reharmonised against its own chord, with a continuity cost so the tune still sings. */
-    makePhrases(tonic, mode, prog, low = 0, source = null) {   // source: the song's A, A2, B, B2, for a bridge
+    makePhrases(tonic, mode, prog, source = null) {   // source: the song's A, A2, B, B2, for a bridge
       const r = this.r, st = this.style, e = this.energy;
       /* A song's way with a tune, drawn once (its bridge keeps it): its scale, its register and range, how busy and
          how syncopated it is, how far it leaps, and the form its four bars take. A day of one station used to hear
@@ -1239,8 +1272,8 @@
           ? { pentatonic: [[0, 2, 4, 7, 9], st < 0.7 ? 3 : 0.5], ionian: [MAJOR, st < 0.7 ? 1.5 : 3], mixolydian: [[0, 2, 4, 5, 7, 9, 10], 1], lydian: [[0, 2, 4, 6, 7, 9, 11], 0.4] }
           : { pentatonic: [[0, 3, 5, 7, 10], st < 0.7 ? 3 : 0.5], aeolian: [MINOR, st < 0.7 ? 1.5 : 3], dorian: [[0, 2, 3, 5, 7, 9, 10], 1.5], blues: [[0, 3, 5, 6, 7, 10], st < 0.5 ? 1 : 0.3] };
         const names = Object.keys(SCALES), scaleName = r.choices(names, names.map((k) => SCALES[k][1]));
-        const centre = r.randint(59, 67) - low, below = r.randint(4, 9), above = r.randint(4, 9);
-        this.tuneWay = { scaleName, steps: SCALES[scaleName][0], lo: Math.max(52, centre - below), hi: Math.min(72 - low, centre + above), centre,
+        const centre = r.randint(59, 67), below = r.randint(4, 9), above = r.randint(4, 9);
+        this.tuneWay = { scaleName, steps: SCALES[scaleName][0], lo: Math.max(52, centre - below), hi: Math.min(72, centre + above), centre,
           busy: (e < 0.3 ? r.uniform(1.2, 3) : r.uniform(2.2, 5.5)), sync: r.uniform(0, 0.6), leap: r.uniform(0, 0.5), short: r.uniform(0, 0.5),
           listed: r.random() < 0.3, inside: this.lrng.uniform(0.55, 0.95), onbeat: Array.from({ length: 64 }, () => this.lrng.random()), form: r.choice(["ABAC", "ABAC", "AABC", "ABCD", "AA'A''B", "ABAB'"]), develops: r.random() < 0.65 };
       }
@@ -1441,7 +1474,7 @@
          chords leave out a note a semitone off one the tune holds; the kick (and the bass, which follows it) lands under
          the tune's pushed notes; the hats lean on the tune's onsets; the chords answer in the tune's rests. How much, a
          song's own (lock), from lrng. */
-      if (song.lock === undefined) song.lock = this.lrng.uniform(0.5, 1);
+      if (song.lock === undefined) { song.lock = this.lrng.uniform(0.5, 1); if (this.flavour === "otherwave") song.lock = 1; }   // (otherwave: all the way, the owner's "like a million")
       const L = song.lock, tuneOn = s.tune && (e > 0.05 || (e <= 0.05 && song.char && song.char.drift)) && !(s.kind === "breakdown" && last);
       const cell = tuneOn ? song.phrases[s.tune + (Math.floor(i / 4) % 2 ? "2" : "")][i % 4].map(([b, length, note]) => [b, length, note + (s.shift || 0)]) : [];
       if (L > 0 && cell.length) {
@@ -1514,8 +1547,7 @@
           const t = at(b, 0.012 * (1 - st), 0.003);
           const nt = note + (s.shift || 0);           // (a key change carries the tune up with it)
           tuneNotes.push([t, length * beat * 0.95, nt]);
-          const up = s.leadInst === "voice" ? 12 : 0;      // she sings an octave up, where a soprano's voice floats
-          const x = ev(t, s.leadInst, nt + up, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1) * (1 - 0.35 * this.flowness), 0.12);
+          const x = ev(t, s.leadInst, nt, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1) * (1 - 0.35 * this.flowness), 0.12);
           if (s.leadInst === "orch" && song.orch) {     // the song's orchestral lead, the tune moved by octaves into its range
             const O = song.orch; while (x.note > O.hi) x.note -= 12; while (x.note < O.lo) x.note += 12;
             x.opt = { timbre: O.blend, play: O.play };
@@ -1755,7 +1787,7 @@
         const ks = Object.keys(W).filter((k) => VOX_READY.includes(k)), kind = g.choices(ks, ks.map((k) => W[k]));
         const role = kind === "hum" ? g.choices(["carry", "harmony", "answer"], [0.3, 0.4, 0.3]) : kind === "whistle" ? g.choice(["carry", "answer"])
           : kind === "whispers" ? "answer" : kind === "vowels" ? g.choices(["chords", "carry"], [0.75, 0.25]) : "beat";
-        const chance = this.flavour || song.leads.includes("voice") ? 0 : VOX_CHANCE * (st < 0.7 ? 1 : 0.4);   // (not with the singer; not in a flavour's own band)
+        const chance = this.flavour ? 0 : VOX_CHANCE * (st < 0.7 ? 1 : 0.4);   // (not in a flavour's own band)
         song.vox = g.random() < chance ? { kind, role, vowel: g.choice(["oo", "oh", "ah"]), seed: g.randint(1, 999999), every: g.uniform(0.45, 0.85),
           swap: kind === "mouth" && g.random() < 0.45, singers: g.randint(3, 6), soft: g.uniform(1.7, 2.3) } : null;
         this.voxPrev = [];
