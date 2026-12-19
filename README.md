@@ -99,9 +99,7 @@ shown when you quit and in the page's footer (tap it to copy a link, `#u=CODE`, 
 `--sheen` (0 to 1; a dial on the page) runs from duskfm's dusty lo-fi (0, the default: a worn record, dark and close)
 to a polished sound measured from a chillwave mix the household loves: air on top (crisp hats and snare), the chords
 and tune spread wide, a deep sub held under the bass, a denser master, songs that sway between two chords for bars at
-a time instead of changing every bar, and a singer: a woman's voice built the way voices are (a vocal-fold pulse, breath, a vocal tract), rated against
-real singers until she sounded like a person, gliding between notes, coming into a phrase on a breath, her vibrato
-blooming on held notes. At 0 it
+a time instead of changing every bar. At 0 it
 is the dusty, worn-record sound. It starts halfway (`--sheen 0` for all dust). Move it a long way and the song wraps up for one
 that fits.
 
@@ -262,6 +260,11 @@ voices, so a flavour isn't one sound:
   phasing). The changes are open and lush (Lydian, Dorian, maj9 and m9 chords, sus drifts, one soft mediant); the
   tune on a theremin, Lissajous, phase-distortion lead or golden bell, the chords on Chebyshev or Bessel keys, the
   machine choir, the Julia harp. A bowl gong opens each full section; the room is bigger and there's no tape.
+  And it's all one piece, every part grown from the tune (the owner asked for the integration "up to a million"): the
+  throat harmonises the tune in its own overtones, a third or a sixth from it and moving against it; the low drum plays
+  the tune's rhythm, accented in the Fibonacci word's order (its own walk only when the tune rests); the plate figure
+  is the tune's opening bar up high, so the phasing is the tune against itself; the Euclid rhythms lean on the tune's
+  notes; the keys answer in its rests, the choir swells under its long notes, the gong marks its phrases.
 
 And five smooth ones, to forget the world by (they leave out the ensemble's busier parts: its objects, drivers and ear
 candy, and stutter only when the twist says wild):
@@ -280,7 +283,7 @@ candy, and stutter only when the twist says wild):
   guitar the tune, a fretless bass sliding, strings; a soft Latin kit: kick on one and three, a shaker in 16ths, the son
   clave on the rim, congas. Sevenths, and now and then the Andalusian cadence.
 - **future garage**: night bus, rain, 132-140 BPM (the band at half, as in drum & bass). A shuffled two-step, swung 16th
-  hats, a big soft snare; the singer chopped into slivers on the chord's notes off the beat; a sub or a slow reese; rain
+  hats, a big soft snare; a choir chopped into slivers on the chord's notes off the beat; a sub or a slow reese; rain
   always, and crackle. Rainy minor ninths.
 
 Any other preset goes back to plain duskfm; the dials still move within a flavour.

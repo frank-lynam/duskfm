@@ -3,7 +3,7 @@
     duskfm                         lo-fi, in the terminal (the engine runs on Node.js)
     duskfm synthwave               a preset (lofi, synthwave, citypop, dnb... `duskfm --help` lists them)
     duskfm --style 0.3 --energy 0.6 --drift
-    duskfm --sheen 1               polished: airy, wide, a held sub, a singer (0 is dusty lo-fi; the default is between)
+    duskfm --sheen 1               polished: airy, wide, a held sub (0 is dusty lo-fi; the default is between)
     duskfm --boost 9 --rain 0.5    louder than the volume alone goes; a rain bed that covers voices
     duskfm --open                  the player in your browser (no Node needed)
     duskfm --page duskfm.html      the player as one file: copy it anywhere (a phone, a PC without Python) and open it
@@ -105,7 +105,7 @@ def parse(argv):
     p.add_argument("--style", type=unit, help="0 lo-fi .. 0.5 chillwave .. 1 synthwave")
     p.add_argument("--energy", type=unit, help="0 ambient (no drums) .. 1 driving")
     p.add_argument("--sheen", type=unit, default=None, help="0 dusty (lo-fi's dark, worn record) .. 1 "
-                   f"polished: airy, wide, a held sub, denser, songs that sway between two chords, and a singer (default {info()['default_sheen']:g})")
+                   f"polished: airy, wide, a held sub, denser, songs that sway between two chords (default {info()['default_sheen']:g})")
     p.add_argument("--breath", type=unit, default=None, help="breaths, gasps and moans around the tune: "
                    f"0 none .. 1 expressive (default {info()['default_breath']:g})")
     p.add_argument("--twist", type=unit, default=None, help="how the songs move: 0 flow (long, steady, nothing to notice: "

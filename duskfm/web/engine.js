@@ -7,7 +7,7 @@
   const F = (n) => new Float64Array(n);
   const int = Math.trunc;
 
-  const BUS_OF = { breath: "melo", gasp: "melo", moan: "melo", voice: "melo", hum: "melo", whistle: "melo", vowels: "pad", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", jazzsax: "melo", orch: "melo", arp: "melo", pad: "pad", bass: "bass",
+  const BUS_OF = { breath: "melo", gasp: "melo", moan: "melo", hum: "melo", whistle: "melo", vowels: "pad", felt: "keys", organ: "keys", poly: "keys", ebass: "bass", lead: "melo", jazzsax: "melo", orch: "melo", arp: "melo", pad: "pad", bass: "bass",
     guitar: "keys", eguitar: "melo", ooh: "pad",
     breathorgan: "pad", mandelbrot: "pad", rule110: "pad", sierpinski: "pad", life: "pad", collatz: "pad", farey: "pad", bifurcation: "pad", whisper: "pad",
     harp: "melo", bell: "melo", reed: "melo", glass: "melo", doppler: "melo", bubble: "drums", crumple: "drums", bounce: "drums", heart: "drums", clockwork: "drums", breathseq: "drums",
@@ -123,13 +123,13 @@
       const n = Math.round(bar.seconds * SR);
       const beat = bar.seconds / (bar.meter === "3/4" ? 3 : bar.meter === "5/4" ? 5 : bar.meter === "7/8" ? 3.5 : 4);   // (12/8 is four beats of three)
       for (const e of bar.events) {
-        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh, this.clock / SR + e.t, e.opt);   // (the singer needs to know when)
+        const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh, this.clock / SR + e.t, e.opt);
         const bus = this.buses[BUS_OF[e.inst]];
         const at = int(e.t * SR);
         if (Array.isArray(mono)) { bus.add2(mono, at); continue; }
         bus.add(mono, at, e.pan);
         if (e.inst === "kick" || e.inst === "dubkick") this.pump(at, e.vel, fl === "dub" ? 0 : sw);
-        if (e.inst === "lead" || e.inst === "arp" || e.inst === "voice") {                     // dotted-8th echoes
+        if (e.inst === "lead" || e.inst === "arp") {                     // dotted-8th echoes
           const dark = synth.lowpass(mono, 2000);
           for (const [k, g] of [[1, 0.32], [2, 0.15]]) bus.add(dark, at + int(k * 0.75 * beat * SR), k === 1 ? -e.pan : e.pan, g);
         }
