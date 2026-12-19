@@ -294,7 +294,8 @@
 
   const midiHz = (m) => 440.0 * Math.pow(2, (m - 69) / 12);
 
-  const VOX_CHANCE = 0.5;                 // how many songs have a person in the room (vocal.js)
+  const VOX_CHANCE = 0.4;                 // how many songs have a person in the room (vocal.js)
+  const VOX_READY = ["hum"];              // the voices the owner has heard as good (the others are drafts in vocal.js)
   const VOX_NAMES = { hum: "humming", whistle: "whistling", vowels: "vowel choir", whispers: "whispers", mouth: "beatbox" };
   const meterName = (M) => (M.shuffle ? "12/8" : M.n === 3.5 ? "7/8" : M.n + "/4");
   function ev(t, inst, note = 60, dur = 0.25, vel = 0.8, pan = 0.0) { return { t, inst, note, dur, vel, pan }; }
@@ -1686,17 +1687,18 @@
       return { events: out, stutter };
     }
 
-    /* A person in the room (vocal.js): in some songs someone hums, whistles, whispers, sings a vowel over the chords or
-       beatboxes, in some of its sections. Never always the tune: a hum may carry it, or harmonise a third or a sixth
+    /* A person in the room (vocal.js): in some songs someone hums (and, once they're good, whistles, whispers, sings
+       a vowel over the chords or beatboxes: VOX_READY), in some of its sections. Never always the tune: a hum may carry it, or harmonise a third or a sixth
        under it, or answer its phrases in their gaps. Their own randomness (vrng), so they don't reshuffle the song. */
     voices(s, i, song, beat, evs, tuneNotes, voicing) {
       const g = this.vrng, st = this.style, e = this.energy;
       if (song.vox === undefined) {
         const W = { hum: 3, whistle: st < 0.7 ? 1.6 : 0.4, vowels: 0.8 + 2 * st, whispers: 0.8, mouth: st < 0.6 && e > 0.2 ? 1.4 : 0.2 };
-        const ks = Object.keys(W), kind = g.choices(ks, ks.map((k) => W[k]));
+        const ks = Object.keys(W).filter((k) => VOX_READY.includes(k)), kind = g.choices(ks, ks.map((k) => W[k]));
         const role = kind === "hum" ? g.choices(["carry", "harmony", "answer"], [0.3, 0.4, 0.3]) : kind === "whistle" ? g.choice(["carry", "answer"])
           : kind === "whispers" ? "answer" : kind === "vowels" ? "chords" : "beat";
-        song.vox = g.random() < VOX_CHANCE ? { kind, role, vowel: g.choice(["oo", "oh", "ah"]), seed: g.randint(1, 999999), every: g.uniform(0.45, 0.85),
+        const chance = this.flavour || song.leads.includes("voice") ? 0 : VOX_CHANCE * (st < 0.7 ? 1 : 0.4);   // (not with the singer; not in a flavour's own band)
+        song.vox = g.random() < chance ? { kind, role, vowel: g.choice(["oo", "oh", "ah"]), seed: g.randint(1, 999999), every: g.uniform(0.45, 0.85),
           swap: kind === "mouth" && g.random() < 0.45 } : null;
         this.voxPrev = [];
       }

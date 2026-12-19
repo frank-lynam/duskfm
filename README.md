@@ -122,13 +122,13 @@ moving the dial never reshuffles the song that's playing.
 
 ## A person in the room
 
-About half the songs have someone in the room with the band, in some of their sections, wordless: humming (a
-closed mouth, the sound through the nose), whistling, singing a vowel over the chords (oo, oh or ah, two voices a
-few cents apart on each note), whispering, or beatboxing (sometimes in the kit's place). A hum doesn't just double
-the tune: some songs it carries it, some it harmonizes a third or a sixth under it, some it answers the tune's
-phrases in their gaps. Every one is built like a voice: harmonics through a mouth's shape (the hum's murmur near 270
-Hz and the closed lips' notch near 1 kHz; the vowels' formants), pitch that scoops into a phrase and glides between
-close notes, a vibrato that comes in late and wanders, and the measured breath under it all.
+Some songs have someone in the room with the band, humming, in some of their sections. The hum doesn't just double
+the tune: in some songs it carries it, in some it harmonizes a third or a sixth under it, in some it answers the tune's
+phrases in their gaps. It's a voice's buzz through a nose (the murmur near 260 Hz, the closed lips' notch at 1 kHz),
+and it expresses each note rather than hitting it: its own way in (a slow slide, nearly straight, from just above, or
+a swing over), a swell that brightens as it grows, a vibrato that blooms only on long notes, an exhale as it lets go.
+Under it, a little of the measured moan's air. Tuned by ear, over three rounds. (A whistle, a vowel choir, whispers and
+mouth percussion are drafted in `vocal.js`, not yet in songs.)
 
 ## The orchestra
 

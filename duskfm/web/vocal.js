@@ -1,10 +1,11 @@
 /* Wordless voices: the sounds a person makes when they're not saying words, built on the breath (gestures.js) so they
    keep its human air. One way of making a voice, several mouths:
 
-   - hum: a closed mouth, the sound out of the nose. The voice's harmonics weighed by a nasal murmur (a resonance near
-     270 Hz, ~100 Hz wide: the warm body), the closed lips' zero (a notch near 1 kHz: what makes it "mm", not "oo"),
-     faint resonances at 2.2 and 2.7 kHz (20-25 dB down) and a gentle low-pass from 1.3 kHz. Textbook /m/ values.
-   (kinds: hum, vowels, whistle, whispers, mkick, msnare, mhat; "choir" and "whisper" were taken by others)
+   - hum (tuned by the owner's ear over three rounds): a buzzing glottal pulse through a nose (resonances at the
+     murmur, ~260 Hz, and 2.25/2.75 kHz; the closed lips' notch at 1 kHz), expressing each note rather than hitting
+     it, with a little "fullness" (a chest, warmer resonances, some of the held moan's air: 0.2 of the way).
+   (kinds: hum, vowels, whistle, whispers, mkick, msnare, mhat; "choir" and "whisper" were taken by others. The
+   others are first drafts, not yet heard as good: the composer only uses the hum.)
    - vowels: an open mouth on a vowel (oo, oh or ah: their first three formants), two singers a few cents apart on each
      note, slow to swell, more air: a chord of them is a vowel pad.
    - whistle: one partial (and a trace of its octave) high up, with a narrow hiss of air around it that follows the
@@ -14,7 +15,7 @@
    - mkick, msnare, mhat: mouth percussion. A lip burst ("b": a low thump and a pop), a "pf"/"k" (a burst of air
      through the mouth's formants) and a "ts" (a hiss through the teeth).
 
-   Every voiced one does pitch as voices do: a phrase's first note scoops up from below; a note that follows another
+   The drafts' voice (voiced()) does pitch as voices do: a phrase's first note scoops up from below; a note that follows another
    closely glides from it (60-120 ms, sometimes a few cents past); a vibrato that waits, its speed and width
    wandering, leaning below the note; a slow wander and a quick jitter under it all; the harmonics' levels fluttering.
    And under every one, the measured breath: louder as the voice is softer, a puff at a phrase's start, more as the
@@ -25,7 +26,7 @@
 (function (D) {
   "use strict";
   const { SR } = D, TAU = 2 * Math.PI;
-  const LEVEL = { humE: 1, humF: 1, humA: 1, humB: 1, humC: 1, humD: 1, hum: 0.3, vowels: 0.16, whistle: 0.17, whispers: 0.5, mkick: 0.75, msnare: 0.5, mhat: 0.3 };
+  const LEVEL = { vowels: 0.16, whistle: 0.17, whispers: 0.5, mkick: 0.75, msnare: 0.5, mhat: 0.3 };
 
   // the weight of a resonance (a two-pole peak) at f: centre fc, bandwidth bw; 1 at its centre
   const peak = (f, fc, bw) => 1 / Math.sqrt(1 + Math.pow((f * f - fc * fc) / (f * bw), 2));
@@ -136,12 +137,6 @@
     return out;
   };
 
-  function hum(note, dur, vel, opt = {}) {
-    const shape = (f) => (0.35 + 0.65 * peak(f, 270, 100) + 0.08 * peak(f, 2200, 200) + 0.06 * peak(f, 2700, 220))
-      * (1 - 0.9 * peak(f, 1000, 150)) / Math.sqrt(1 + Math.pow(f / 1300, 4));
-    return finish(voiced(note, dur, vel, opt, { shape, top: 3500, tilt: 12, att: 0.06, rel: 0.16, vib: 16, vibDelay: 0.25, airDb: -20 }), "hum", vel);
-  }
-
   function choir(note, dur, vel, opt = {}) {
     const fm = VOWELS[opt.vowel] || VOWELS.oo;
     const shape = (f) => (0.04 + fm.reduce((s, [fc, bw, g]) => s + g * peak(f, fc, bw), 0)) / Math.sqrt(1 + Math.pow(f / 3800, 4));
@@ -207,22 +202,7 @@
   }
 
 
-  /* ---- the hum, four ways (lab: humA..humD; "hum" is whichever wins) ----
-     All share how a hummed note's pitch moves: from under the note, up past it and back (a damped swing: about -60
-     cents to +12, settled in a quarter second), or a glide from the note before; then a slow wander, a small late
-     vibrato leaning below, and a jitter. */
-  function humPitch(r, note, opt) {
-    const glideFrom = opt.from != null && (opt.gap ?? 0) < 0.25 ? 100 * (opt.from - note) : null;
-    const d0 = glideFrom ?? -r.uniform(40, 80), w = TAU * r.uniform(3.8, 5.2), z = r.uniform(0.4, 0.55), wd = w * Math.sqrt(1 - z * z);
-    const n = Math.trunc(12 * SR), wan = wander(r, n, 0.25), jit = wander(r, n, 0.004);
-    const vRate = 5 + r.uniform(-0.5, 0.5), vDepth = r.uniform(5, 10), vDelay = 0.45 + r.uniform(0, 0.2), vp = r.uniform(0, TAU);
-    return (t) => {
-      const j = Math.min(wan.length - 1, Math.trunc((t * SR) / 64));
-      const swing = d0 * Math.exp(-z * w * t) * (Math.cos(wd * t) + (z / Math.sqrt(1 - z * z)) * Math.sin(wd * t));
-      const on = Math.min(1, Math.max(0, (t - vDelay) / 0.5)), vs = Math.sin(vp + TAU * vRate * t);
-      return swing + 2.5 * wan[j] + 0.8 * jit[j] + on * vDepth * (vs > 0 ? 0.5 * vs : vs);
-    };
-  }
+  /* ---- the hum ---- */
   // an RBJ biquad, run over x in place: kind "peak" (gain dB), "notch", "low"
   function biquad(x, kind, fc, q, gain = 0) {
     const w = (TAU * fc) / SR, c = Math.cos(w), al = Math.sin(w) / (2 * q), A = Math.pow(10, gain / 40);
@@ -251,44 +231,32 @@
   };
   const humSeed = (opt, note) => new D.Noise(((opt.seed ?? 1) * 2654435761 + Math.round(note * 31)) >>> 0);
 
-  // A: the moan (the measured one, gestures.js), held: on the note, its colour steady, the hum's pitch
-  function humA(note, dur, vel, opt = {}) {
-    const r = humSeed(opt, note), hold = Math.max(0.1, dur);
-    const x = D.gestures.make("moan", (opt.seed ?? 1) * 31 + Math.round(note), { dur: hold + 0.2, f0: D.midiHz(note), contour: humPitch(r, note, opt), steady: true, dark: 6, flicker: 0.5 });
+  // the measured moan (gestures.js) held on the note, its colour steady, through a closed mouth: the nose's murmur up,
+  // the lips' notch at 1 kHz, the top rolled off (the hum's fullness mixes some of it in)
+  // made once per note (a few seconds, looped) and kept for the next 48 notes asked for: making a moan per note cost
+  // more than all the rest of the hum
+  const moans = new Map();
+  function moanBed(note) {
+    if (!moans.has(note)) {
+      const x = D.gestures.make("moan", 7 + note, { dur: 1.6, f0: D.midiHz(note), contour: () => 0, steady: true, dark: 3, flicker: 0.5 });
+      closeMouth(x);
+      const m = Math.trunc(0.08 * SR);
+      for (let i = 0; i < m; i++) { const u = i / m; x[i] = x[i] * u + x[x.length - m + i] * (1 - u); }   // a seamless loop
+      moans.set(note, Float32Array.from(x.subarray(0, x.length - m)));
+      if (moans.size > 48) moans.delete(moans.keys().next().value);
+    }
+    return moans.get(note);
+  }
+  function closedMoan(note, dur, vel, opt = {}) {
+    const r = humSeed(opt, note), hold = Math.max(0.1, dur), bed = moanBed(Math.round(note)), n = Math.trunc((hold + 0.2) * SR), x = new Float64Array(n);
+    for (let i = 0, b = r.randint(0, bed.length - 1); i < n; i++, b = b + 1 < bed.length ? b + 1 : 0) x[i] = bed[b];
     return toLevel(envelope(x, hold), vel);
   }
-  // B: the same moan with the mouth closed: the nose's murmur up, the lips' notch at 1 kHz, the top rolled off
-  function humB(note, dur, vel, opt = {}) {
-    const r = humSeed(opt, note), hold = Math.max(0.1, dur);
-    const x = D.gestures.make("moan", (opt.seed ?? 1) * 31 + Math.round(note), { dur: hold + 0.2, f0: D.midiHz(note), contour: humPitch(r, note, opt), steady: true, dark: 3, flicker: 0.5 });
-    return toLevel(envelope(closeMouth(x), hold), vel);
-  }
-  // C: a buzzing glottal pulse (the choir's) through a nose: formants at the murmur and 2.2/2.7 kHz, the lips' notch,
-  // and air only while the folds are open (a voice's breath, not a hiss beside it)
-  function humC(note, dur, vel, opt = {}) {
-    const r = humSeed(opt, note), S = D.synth, hold = Math.max(0.1, dur), n = Math.trunc((hold + 0.2) * SR), pitch = humPitch(r, note, opt);
-    const f0 = D.midiHz(note), tab = S.glottalTable(Math.max(1, Math.min(60, Math.trunc(6000 / f0)))), T = S.TABLE, sh = wander(r, n, 0.03);
-    let x = new Float64Array(n), acc = 0, f = f0;
-    for (let i = 0; i < n; i++) {
-      if ((i & 15) === 0) f = f0 * Math.pow(2, pitch(i / SR) / 1200);
-      acc += f / SR; acc -= Math.floor(acc);
-      x[i] = tab[Math.floor(acc * T) % T] * (1 + 0.06 * sh[i >> 6]) + (acc < 0.55 ? 0.05 * r.normal() : 0);
-    }
-    for (const [fc, bw] of [[260, 90], [2250, 250], [2750, 300]]) x = S.resonate(x, fc * (1 + 0.04 * r.normal()), bw);
-    return toLevel(envelope(biquad(x, "notch", 1000, 1.4), hold), vel);
-  }
-  // D: B's body under C's buzz: the moan's air and colour, the glottal pulse's edge
-  function humD(note, dur, vel, opt = {}) {
-    const a = humB(note, dur, vel, opt), c = humC(note, dur, vel, opt);
-    for (let i = 0; i < a.length; i++) a[i] = 0.75 * a[i] + 0.55 * (c[i] || 0);
-    return toLevel(a, vel);
-  }
-
-  /* E and F: C, expressing the note rather than hitting it. Each note's way in is its own (a slow slide up, nearly
+  /* The hum: the buzz through a nose, expressing the note rather than hitting it. Each note's way in is its own (a slow slide up, nearly
      straight, from just above, or the swing over), a long note sags a hair flat in its middle; it swells after it
      starts and brightens as it grows (more of the buzz through), easing back nasal and breathy; its vibrato blooms,
-     widening and slowing, on long notes only; it lets go on an exhale. F has more voice: a chest under it, wider
-     warmer resonances, more harmonics, and some of the moan's own air. */
+     widening and slowing, on long notes only; it lets go on an exhale. full (0..1) gives it more voice: a chest
+     under it, wider warmer resonances, more harmonics, and some of the held moan's own air. */
   function humExpressive(note, dur, vel, opt, full) {
     const r = humSeed(opt, note), S = D.synth, hold = Math.max(0.1, dur), rel = 0.18, n = Math.trunc((hold + rel + 0.05) * SR);
     const f0 = D.midiHz(note), tab = S.glottalTable(Math.max(1, Math.min(80, Math.trunc((6000 + 2000 * Math.max(0, Math.min(1, +full || 0))) / f0)))), T = S.TABLE;
@@ -337,18 +305,18 @@
     for (const [fc, bw] of [[mix(2250, 2200), mix(250, 320)], [mix(2750, 2800), mix(300, 380)]]) x = S.resonate(x, fc * (1 + 0.04 * r.normal()), bw);
     biquad(x, "notch", 1000, mix(1.4, 1.2));
     if (w > 0) {
-      const m = humB(note, dur, vel, opt);
+      const m = closedMoan(note, dur, vel, opt);
       toLevel(x, vel);
       for (let i = 0; i < n && i < m.length; i++) x[i] = (1 - 0.15 * w) * x[i] + 0.35 * w * m[i];
     }
     const fade = Math.min(n, Math.trunc(0.006 * SR)); for (let i = 0; i < fade; i++) x[n - 1 - i] *= i / fade;
     return toLevel(x, vel);
   }
-  const humE = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, opt.full ?? 0);
-  const humF = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, 1);
+  const FULL = 0.2;                                  // the owner's number, by ear (0 the plain buzz .. 1 too far)
+  const hum = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, opt.full ?? FULL);
 
-  const MOUTHS = { humE, humF, humA, humB, humC, humD, hum, vowels: choir, whistle, whispers: whisper };
-  const KINDS = ["humE", "humF", "humA", "humB", "humC", "humD", "hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
+  const MOUTHS = { hum, vowels: choir, whistle, whispers: whisper };
+  const KINDS = ["hum", "vowels", "whistle", "whispers", "mkick", "msnare", "mhat"];
   const render = (kind, note, dur, vel, opt) => (MOUTHS[kind] ? MOUTHS[kind](note, dur, vel, opt) : mouth(kind, vel, opt));
   D.vocal = { KINDS, VOWELS, LEVEL, render, hum, choir, whistle, whisper };
 })(globalThis.DUSK = globalThis.DUSK || {});
