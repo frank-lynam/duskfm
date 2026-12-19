@@ -327,9 +327,10 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
       if (s.kind === "groove" || s.kind === "lift") {
         grooves[i] = b;
         if (i >= 2 && i % 4 === 2) {
-          const was = grooves[i - 2].events.filter((e) => e.inst === "kick").map((e) => (e.t * 4) / grooves[i - 2].seconds);
-          const now = b.events.filter((e) => e.inst === "kick").map((e) => e.t / beat);
-          beatOk = beatOk && was.length === now.length && was.every((x, k) => Math.abs(x - now[k]) < 0.04);
+          // the loop comes round, give or take the one kick a bar the band puts under the tune's pushed note (playing together)
+          const kicks = (bar) => bar.events.filter((e) => e.inst === "kick").map((e) => (e.t * 4) / bar.seconds);
+          const was = kicks(grooves[i - 2]), now = kicks(b), extra = (p, q) => p.filter((x) => !q.some((y) => Math.abs(x - y) < 0.04)).length;
+          beatOk = beatOk && was.length >= 1 && extra(was, now) <= 1 && extra(now, was) <= 1;
         }
         if (s.tune && [4, 5, 6].includes(i)) {
           const tune = (bar) => bar.events.slice().sort((x, y) => x.t - y.t).filter((e) => e.pan === 0.12).map((e) => e.note);

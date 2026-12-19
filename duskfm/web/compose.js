@@ -342,7 +342,8 @@
       this.band = band;                       // the whole ensemble (weird.js) always plays along: 1 (0, only for tests: without it)
       this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // theirs, likewise
       this.vrng = new D.Noise((Number(this.seed) ^ 0x3c6ef372) >>> 0);
-      this.lrng = new D.Noise((Number(this.seed) ^ 0x51ed270b) >>> 0);   // how the band plays together (the tune's chord tones, the drums under it): its own, likewise   // the person in the room's (vocal.js), likewise
+      this.lrng = new D.Noise((Number(this.seed) ^ 0x51ed270b) >>> 0);
+      this.erng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // the ensemble's listening (so the band plays the same with it or without)   // how the band plays together (the tune's chord tones, the drums under it): its own, likewise   // the person in the room's (vocal.js), likewise
       this.lineup = null;
       this.gestureSong = null; this.lastTuneEnd = -9; this.clockS = 0; this.gestureNext = false;
       this.sheen = sheen;                     // 0 dusty .. 1 the polished, airy, wide sound
@@ -1236,7 +1237,7 @@
         const centre = r.randint(59, 67) - low, below = r.randint(4, 9), above = r.randint(4, 9);
         this.tuneWay = { scaleName, steps: SCALES[scaleName][0], lo: Math.max(52, centre - below), hi: Math.min(72 - low, centre + above), centre,
           busy: (e < 0.3 ? r.uniform(1.2, 3) : r.uniform(2.2, 5.5)), sync: r.uniform(0, 0.6), leap: r.uniform(0, 0.5), short: r.uniform(0, 0.5),
-          listed: r.random() < 0.3, inside: this.lrng.uniform(0.55, 0.95), form: r.choice(["ABAC", "ABAC", "AABC", "ABCD", "AA'A''B", "ABAB'"]), develops: r.random() < 0.65 };
+          listed: r.random() < 0.3, inside: this.lrng.uniform(0.55, 0.95), onbeat: Array.from({ length: 64 }, () => this.lrng.random()), form: r.choice(["ABAC", "ABAC", "AABC", "ABCD", "AA'A''B", "ABAB'"]), develops: r.random() < 0.65 };
       }
       const way = this.tuneWay;
       const steps = way.steps;
@@ -1264,7 +1265,7 @@
         for (let k = 0; k < len; k++) {
           const [b, length] = cell[k], move = moves[k];
           // on the beat, mostly the chord's own tones (as the song likes): the tune spells the harmony it's over
-          const pool = b % 1 === 0 && b > 0 && this.lrng.random() < way.inside && targets.length ? targets : length >= 1 || b % 1 === 0 ? steady : passing;
+          const pool = b % 1 === 0 && b > 0 && way.onbeat[(Math.round(b) + 4 * k + 16 * (chord[0] % 4)) % 64] < way.inside && targets.length ? targets : length >= 1 || b % 1 === 0 ? steady : passing;
           const idx = minBy(range(pool.length), (j) => [Math.abs(pool[j] - pitch), pool[j]]);
           let note = pool[Math.max(0, Math.min(pool.length - 1, idx + move))];
           if (k === 0 || length >= 1.5) {
@@ -1296,7 +1297,7 @@
           else if (kind === "retrograde") interval = contour[contour.length - 1 - k];
           else if (kind === "sequence") interval += bi % 2 === 0 ? 2 : 4;
           const target = origin + interval, prev = line.length ? line[line.length - 1] : null;
-          let pool = k === 0 || length >= 1.5 || (beat % 1 === 0 && this.lrng.random() < way.inside) ? targets : length >= 1 || beat % 1 === 0 ? steady : passing;
+          let pool = k === 0 || length >= 1.5 || (beat % 1 === 0 && way.onbeat[(Math.round(beat) + 4 * k + 16 * (bi % 4)) % 64] < way.inside) ? targets : length >= 1 || beat % 1 === 0 ? steady : passing;
           if (line.length > 1 && line[line.length - 2] === prev) pool = pool.filter((n) => n !== prev);
           const note = minBy(pool.length ? pool : passing, (n) => [
             Math.abs(n - target) + (prev === null ? 0 : 0.35 * Math.abs(n - prev) + (Math.abs(n - prev) > 7 ? 4 : 0)), n]);
@@ -1436,7 +1437,7 @@
          the tune's pushed notes; the hats lean on the tune's onsets; the chords answer in the tune's rests. How much, a
          song's own (lock), from lrng. */
       if (song.lock === undefined) song.lock = this.lrng.uniform(0.5, 1);
-      const L = this.flavour ? 0 : song.lock, tuneOn = s.tune && (e > 0.05 || (e <= 0.05 && song.char && song.char.drift)) && !(s.kind === "breakdown" && last);
+      const L = song.lock, tuneOn = s.tune && (e > 0.05 || (e <= 0.05 && song.char && song.char.drift)) && !(s.kind === "breakdown" && last);
       const cell = tuneOn ? song.phrases[s.tune + (Math.floor(i / 4) % 2 ? "2" : "")][i % 4].map(([b, length, note]) => [b, length, note + (s.shift || 0)]) : [];
       if (L > 0 && cell.length) {
         const held = new Set(cell.filter(([, length]) => length >= 1).map(([, , n]) => ((n % 12) + 12) % 12));
@@ -1646,6 +1647,14 @@
       const allowed = Math.max(1, Math.round(L.most * (s.layer ?? 1)));
       const on = (role, kinds) => R[role] && L.order.indexOf(role) < allowed && kinds.includes(k) && (k === "lift" || i >= Math.min(L.entry[role], s.bars - 1));
       const chord = voicing.slice();
+      /* Every part here has a job in the song (the owner's rule: effects emphasise the music, never float apart from it),
+         as tightly as the song's lock says (never not at all): the harp steps back under the tune's notes and speaks in
+         its rests, the counter-line answers the tune's phrases in their gaps, the Euclid arp turned to land with the kick
+         and the tune, the computer and the bubbles on the tune's rhythm, the Bessel keys with the kick, ice in the
+         tune's longest rest. */
+      const lock = song.lock ?? 0.75, lr = this.erng, ons = tuneNotes.map(([t]) => Math.round((t / beat) * 4) / 4);
+      const sounding = (b) => tuneNotes.some(([t, d]) => b * beat >= t - 0.02 && b * beat < t + d);
+      const gapAfter = () => { const end = tuneNotes.length ? Math.max(...tuneNotes.map(([t, d]) => (t + d) / beat)) : 0; return [end, 4 - end]; };
       if (on("bed", ["intro", "groove", "breakdown", "lift", "outro"])) put(0, R.bed, chord[0], 4 * beat, 0.9 * fade, 0, { chord });
       if (on("glass", ["breakdown", "lift", "outro"]) && i % 2 === 0) put(T(0.5), "glass", chord[0], 8 * beat, 0.8 * fade, 0, { chord: chord.map((n) => n + 12) });
       else if (on("rings", ["intro", "breakdown", "lift", "outro"]) && i % 2 === 0) put(0, "rings", chord[0], 2 * beat, 0.8 * fade, 0, { chord });
@@ -1657,7 +1666,8 @@
         for (let q = 0; q < 8; q++) {
           const idx = h.pattern === "skip" ? (q * 2) % up.length : h.pattern === "chaos" ? Math.floor(g.random() * up.length) : q % seq.length;
           const note = h.pattern === "skip" ? up[idx] : h.pattern === "chaos" ? up[idx] : seq[idx];
-          put(T(q * 0.5), "harp", note, beat * 0.9, (q % 2 ? 0.6 : 0.85) * (0.9 + 0.2 * g.random()), Math.sin(q * 0.8) * 0.5);
+          const room = tuneNotes.length ? (sounding(q * 0.5) ? 1 - 0.45 * lock : 1 + 0.2 * lock) : 1;   // back under the tune, forward in its rests
+          put(T(q * 0.5), "harp", note, beat * 0.9, (q % 2 ? 0.6 : 0.85) * room * (0.9 + 0.2 * g.random()), Math.sin(q * 0.8) * 0.5);
         }
       }
       if (on("counter", ["groove", "breakdown", "lift"]) && !tuneNotes.length) {    // answers in the tune's gaps
@@ -1665,12 +1675,23 @@
         let w = Math.floor(g.random() * tones.length);
         let from;                                      // (the Lissajous lead and the theremin glide in from the last note)
         for (const [b, len] of steps) { const n = tones[w % tones.length] + (R.counter === "bell" ? 12 : 0); put(T(b), R.counter, n, len * beat * 0.95, 0.8, -0.3 + 0.6 * g.random(), from ? { from } : {}); from = n; w += 1 + Math.floor(g.random() * 2); }
+      } else if (on("counter", ["groove", "breakdown", "lift"]) && tuneNotes.length >= 2 && lr.random() < lock) {
+        // the tune rests at the bar's end: the counter-line answers its last two notes, turned over, on the chord's tones
+        const [end, room] = gapAfter();
+        if (room >= 1.25) {
+          const last2 = tuneNotes.slice(-2).map(([, , n]) => n), tones = chord.slice(1).map((n) => n + (R.counter === "bell" ? 12 : 0)), step = last2[0] - last2[1];
+          const near = (x) => tones.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a), tones[0]);
+          const b0 = Math.ceil((end + 0.25) * 2) / 2, len = Math.min(1, (4 - b0) / 2);
+          let n1 = near(last2[1]), n2 = near(last2[1] + (step || 2)); if (n2 === n1) n2 = tones[(tones.indexOf(n1) + 1) % tones.length];
+          put(T(b0), R.counter, n1, len * beat * 0.95, 0.75, -0.3); put(T(b0 + len), R.counter, n2, len * beat * 0.95, 0.7, -0.25, { from: n1 });
+        }
       }
       if (on("driver", ["groove", "lift"])) {
         if (R.driver === "computer") {                 // bleeps in 16ths, pitched by the logistic map at the edge of chaos
           for (let q = 0; q < 16; q++) {
             L.x = 3.86 * L.x * (1 - L.x);
-            if (L.x > 0.35) put(T(q / 4), "computer", chord[Math.floor(L.x * chord.length) % chord.length] + 24, 0.1, 0.5 + 0.4 * L.x, Math.sin(q * 1.3) * 0.5, { x: L.x });
+            const hit = ons.some((o) => Math.abs(o - q / 4) < 1e-6);            // it speaks up with the tune's notes
+            if (L.x > 0.35 || (hit && lr.random() < lock)) put(T(q / 4), "computer", chord[Math.floor(L.x * chord.length) % chord.length] + 24, 0.1, (0.5 + 0.4 * L.x) * (hit ? 1 + 0.4 * lock : 1 - 0.2 * lock), Math.sin(q * 1.3) * 0.5, { x: L.x });
           }
         } else if (R.driver === "pulsar") {             // it spins down through the song, skipping more pulses as it goes
           const step = Math.min(3, Math.floor(L.pulses++ / 16)), spin = [L.spin, L.spin / 2, L.spin / 2, L.spin / 4][step] || 1;
@@ -1678,7 +1699,11 @@
         } else put(0, R.driver, chord[0], 4 * beat, 0.85, 0, { chord, beat });
       }
       if (on("euclid", ["groove", "lift", "breakdown"])) {   // the Euclid arp: k hits spread evenly over 16 steps, a dotted echo
-        const e = R.euclid, pat = D.weird.euclid(k === "breakdown" ? Math.max(3, e.k - 2) : e.k, 16);
+        const e = R.euclid, raw = D.weird.euclid(k === "breakdown" ? Math.max(3, e.k - 2) : e.k, 16);
+        // turned (its hits kept evenly spread) to land with the kick and the tune as well as it can
+        const want = new Set([...kicks, ...ons].map((b) => Math.round(b * 4)));
+        let best = 0, bestScore = -1; for (let rot = 0; rot < 16; rot++) { let sc = 0; for (let q = 0; q < 16; q++) if (raw[(q + rot) % 16] && want.has(q)) sc++; if (sc > bestScore) { bestScore = sc; best = rot; } }
+        const rot = lr.random() < lock ? best : 0, pat = raw.map((_, q) => raw[(q + rot) % 16]);
         pat.forEach((hit, q) => {
           if (!hit) return;
           const note = chord[(q * 3 + e.seat) % chord.length] + e.oct, v = (q % 4 ? 0.62 : 0.85) * fade, pan = q % 2 ? 0.3 : -0.3;
@@ -1686,7 +1711,7 @@
           put(T(q / 4) + 0.75 * beat, "euclidpluck", note, beat * 0.25, v * 0.35, -pan);
         });
       }
-      if (on("keys", ["groove", "lift"])) for (const hb of [0, 1.5]) chord.forEach((m, j) => put(T(hb) + 0.004 * j, "besselkeys", m, beat, 0.6 * fade, (j - 1.5) * 0.3));
+      if (on("keys", ["groove", "lift"])) for (const hb of (lr.random() < lock ? [...new Set([0, ...kicks.filter((b) => b > 0 && b < 3.5)])].slice(0, 3) : [0, 1.5])) chord.forEach((m, j) => put(T(hb) + 0.004 * j, "besselkeys", m, beat, 0.6 * fade, (j - 1.5) * 0.3));
       if (on("cheb", ["intro", "breakdown", "outro"])) chord.forEach((m, j) => put(0.01 * j, "chebyshev", m, 4 * beat * 0.97, 0.6 * fade, (j - 1.5) * 0.35));
       if (R.riser && i === Math.max(0, s.bars - 2) && song.plan.length && song.plan[0].kind === "lift") {   // up into the lift
         const nx = song.plan[0], root = ((nx.mode === "major" ? this.tonic : this.tonic + 9) + (nx.shift || 0) + nx.prog[0][0]) % 12;
@@ -1697,12 +1722,15 @@
       if (R.kit && full && s.drums) {
         if (R.kit.includes("heart")) for (const kb of kicks) put(T(kb), "heart", 40, 0.4, 0.8, 0);
         if (R.kit.includes("crumple")) for (const b of [1, 3]) put(T(b) + 0.004, "crumple", 60, 0.25, 0.7 + 0.3 * g.random(), 0);
-        if (R.kit.includes("bubble")) for (let q = 0; q < 16; q++) if (g.random() < 0.35) put(T(q / 4), "bubble", chord[Math.floor(g.random() * chord.length)] + 24 + (g.random() < 0.3 ? 12 : 0), 0.12, 0.5 + 0.5 * g.random(), 0);
+        if (R.kit.includes("bubble")) for (let q = 0; q < 16; q++) {   // bubbling up with the tune's notes, and a few between
+          const hit = tuneNotes.length && ons.some((o) => Math.abs(o - q / 4) < 1e-6);
+          if (g.random() < (hit ? 0.35 + 0.6 * lock : 0.35 * (1 - 0.6 * lock))) put(T(q / 4), "bubble", chord[Math.floor(g.random() * chord.length)] + 24 + (g.random() < 0.3 ? 12 : 0), 0.12, 0.5 + 0.5 * g.random(), 0);
+        }
       }
       let stutter = false;
       if (R.candy) {
         if (R.candy.includes("bounce") && last && (k === "groove" || k === "breakdown") && g.random() < 0.7) put(T(2), "bounce", 60, 1.6, 0.8, 0);
-        if (R.candy.includes("ice") && (k === "groove" || k === "breakdown") && g.random() < 0.3) put(T(Math.floor(g.random() * 8) / 2), "ice", 60, 1, 0.8, 0, { h: L.iceH, beat });
+        if (R.candy.includes("ice") && (k === "groove" || k === "breakdown") && g.random() < 0.3) put(T(tuneNotes.length && lr.random() < lock ? Math.min(3.5, Math.ceil(gapAfter()[0] * 2) / 2) : Math.floor(g.random() * 8) / 2), "ice", 60, 1, 0.8, 0, { h: L.iceH, beat });
         if (R.candy.includes("doppler") && i === 0 && (k === "groove" || k === "lift") && g.random() < 0.6) put(0, "doppler", chord[0], 3, 0.8, 0, { chord: chord.map((n) => n + 12) });
         if (R.candy.includes("stutter") && last && full && g.random() < 0.7) stutter = true;
       }
