@@ -76,45 +76,8 @@
      widening and slowing, on long notes only; it lets go on an exhale. full (0..1) gives it more voice: a chest
      under it, wider warmer resonances, more harmonics, and some of the held moan's own air. */
   function humExpressive(note, dur, vel, opt, full) {
-    const r = humSeed(opt, note), S = D.synth, hold = Math.max(0.1, dur), rel = 0.18, n = Math.trunc((hold + rel + 0.05) * SR);
-    const f0 = D.midiHz(note), tab = S.glottalTable(Math.max(1, Math.min(80, Math.trunc((6000 + 2000 * Math.max(0, Math.min(1, +full || 0))) / f0)))), T = S.TABLE;
-    const legato = opt.from != null && (opt.gap ?? 0) < 0.25;
-    // the way in (cents over t)
-    let way;
-    if (legato) { const d = 100 * (opt.from - note), tg = r.uniform(0.09, 0.16); way = (t) => (t < tg ? d * (1 - (3 * (t / tg) ** 2 - 2 * (t / tg) ** 3)) : 0); }
-    else {
-      const k = r.choices(["slide", "straight", "above", "swing"], [0.35, 0.3, 0.1, 0.25]);
-      if (k === "slide") { const d = -r.uniform(50, 90), tg = r.uniform(0.15, 0.28); way = (t) => (t < tg ? d * (1 - Math.sin((Math.PI / 2) * (t / tg))) : 0); }
-      else if (k === "straight") { const d = -r.uniform(5, 15), tg = 0.05; way = (t) => (t < tg ? d * (1 - t / tg) : 0); }
-      else if (k === "above") { const d = r.uniform(25, 45), tg = r.uniform(0.1, 0.18); way = (t) => (t < tg ? d * (1 - (3 * (t / tg) ** 2 - 2 * (t / tg) ** 3)) : 0); }
-      else { const d = -r.uniform(40, 70), w = TAU * r.uniform(3.5, 4.5), z = 0.55, wd = w * Math.sqrt(1 - z * z); way = (t) => d * Math.exp(-z * w * t) * (Math.cos(wd * t) + (z / Math.sqrt(1 - z * z)) * Math.sin(wd * t)); }
-    }
-    const sag = hold > 0.8 ? -r.uniform(3, 8) : 0, longish = Math.min(1, Math.max(0, (hold - 0.45) / 0.8));
-    const wan = wander(r, n, 0.3), jit = wander(r, n, 0.004), sh = wander(r, n, 0.03), vr = wander(r, n, 0.5);
-    const vDepth = r.uniform(9, 16) * longish, vp0 = r.uniform(0, TAU);
-    const peakAt = Math.min(0.5, 0.25 + 0.25 * hold) * hold, swellBy = r.uniform(0.25, 0.45) * (0.4 + 0.6 * longish);
-    let x = new Float64Array(n), lp = 0, acc = 0, f = f0, vp = vp0, bright = 0.5, air = 0.06, swell = 1;
-    const lpA = Math.exp((-TAU * 700) / SR);
-    for (let i = 0; i < n; i++) {
-      const t = i / SR, j = i >> 6;
-      if ((i & 15) === 0) {
-        const u = Math.min(1, t / hold);
-        swell = t < peakAt ? 1 - swellBy + swellBy * Math.sin((Math.PI / 2) * (t / peakAt)) : 1 - 0.5 * swellBy * ((t - peakAt) / Math.max(0.05, hold - peakAt));
-        bright = 0.35 + 0.65 * Math.max(0, Math.min(1, (swell - (1 - swellBy)) / Math.max(1e-3, swellBy)));
-        air = 0.04 + 0.08 * (1 - bright) + (t > hold ? 0.15 : 0);
-        const bloom = Math.max(0, Math.min(1, (t - 0.25) / Math.max(0.3, hold * 0.7)));
-        vp += (TAU * (5.6 - 0.8 * bloom) * (1 + 0.08 * vr[j]) * 16) / SR;
-        const vs = Math.sin(vp);
-        const c = way(t) + sag * Math.sin(Math.PI * u) + 3 * wan[j] + 0.9 * jit[j] + vDepth * bloom * (vs > 0 ? 0.55 * vs : vs);
-        f = f0 * Math.pow(2, c / 1200);
-      }
-      acc += f / SR; acc -= Math.floor(acc);
-      const g = tab[Math.floor(acc * T) % T] * (1 + 0.06 * sh[j]);
-      lp = lpA * lp + (1 - lpA) * g;
-      const src = lp + bright * (g - lp);             // brighter as it swells: more of the buzz's top through
-      const a = Math.min(1, t / 0.04) * (t > hold ? Math.exp(-(t - hold) / (rel / 3)) : 1);
-      x[i] = (src * swell + (acc < 0.55 ? air * r.normal() : 0) * (0.6 + 0.4 * swell)) * a + (t > hold ? 0.03 * r.normal() * Math.exp(-(t - hold) / 0.09) : 0);
-    }
+    let [x, n, r] = buzz(note, dur, opt, full);
+    const S = D.synth;
     // fullness (0 = E .. 1 = F): a chest under the nose, wider warmer resonances, and the moan's own air
     const w = Math.max(0, Math.min(1, +full || 0)), mix = (a, b) => a + (b - a) * w;
     const chest = w > 0 ? S.resonate(Float64Array.from(x), 150, 110) : null;
@@ -129,6 +92,52 @@
     }
     const fade = Math.min(n, Math.trunc(0.006 * SR)); for (let i = 0; i < fade; i++) x[n - 1 - i] *= i / fade;
     return toLevel(x, vel);
+  }
+  /* The voice before its mouth (the hum's, and the choir's): [x, n, r]. A singer (the choir) passes opt.vib (vibrato
+     cents), vrate, wanC (how loosely they hold the pitch), airK (breath), det (cents off) and soft (how gently in: a
+     slower swell, more and deeper scoops from below; the owner's ear put it near 2). */
+  function buzz(note, dur, opt, full) {
+    const r = humSeed(opt, note), S = D.synth, hold = Math.max(0.1, dur), rel = 0.18, n = Math.trunc((hold + rel + 0.05) * SR);
+    const f0 = D.midiHz(note), tab = S.glottalTable(Math.max(1, Math.min(80, Math.trunc((6000 + 2000 * Math.max(0, Math.min(1, +full || 0))) / f0)))), T = S.TABLE;
+    const legato = opt.from != null && (opt.gap ?? 0) < 0.25;
+    // the way in (cents over t)
+    let way;
+    if (legato) { const d = 100 * (opt.from - note), tg = r.uniform(0.09, 0.16); way = (t) => (t < tg ? d * (1 - (3 * (t / tg) ** 2 - 2 * (t / tg) ** 3)) : 0); }
+    else {
+      const sf = opt.soft ?? 0, k = r.choices(["slide", "straight", "above", "swing"], [0.35 + 0.3 * Math.min(1, sf), 0.3 * Math.max(0, 1 - sf), 0.1, 0.25]);
+      if (k === "slide") { const d = -r.uniform(50, 90) * (1 + 0.4 * sf), tg = r.uniform(0.15, 0.28) * (1 + 0.6 * sf); way = (t) => (t < tg ? d * (1 - Math.sin((Math.PI / 2) * (t / tg))) : 0); }
+      else if (k === "straight") { const d = -r.uniform(5, 15), tg = 0.05; way = (t) => (t < tg ? d * (1 - t / tg) : 0); }
+      else if (k === "above") { const d = r.uniform(25, 45), tg = r.uniform(0.1, 0.18); way = (t) => (t < tg ? d * (1 - (3 * (t / tg) ** 2 - 2 * (t / tg) ** 3)) : 0); }
+      else { const d = -r.uniform(40, 70), w = TAU * r.uniform(3.5, 4.5), z = 0.55, wd = w * Math.sqrt(1 - z * z); way = (t) => d * Math.exp(-z * w * t) * (Math.cos(wd * t) + (z / Math.sqrt(1 - z * z)) * Math.sin(wd * t)); }
+    }
+    const sag = hold > 0.8 ? -r.uniform(3, 8) : 0, longish = Math.min(1, Math.max(0, (hold - 0.45) / 0.8));
+    const wan = wander(r, n, 0.3), jit = wander(r, n, 0.004), sh = wander(r, n, 0.03), vr = wander(r, n, 0.5);
+    const vDepth = (opt.vib ? r.uniform(0.75, 1.25) * opt.vib : r.uniform(9, 16)) * longish, vp0 = r.uniform(0, TAU), vRate0 = opt.vrate ?? 5.6, wanC = opt.wanC ?? 3, airK = opt.airK ?? 1, det = opt.det ?? 0;
+    const soft = opt.soft ?? 0, peakAt = Math.min(0.5, 0.25 + 0.25 * hold) * hold, swellBy = Math.min(0.8, r.uniform(0.25, 0.45) * (0.4 + 0.6 * longish) + 0.3 * soft);
+    const att = soft ? Math.min((0.04 + 0.22 * soft) * r.uniform(0.7, 1.3), hold * 0.6) : 0.04, attK = soft ? 1.5 : 1;
+    let x = new Float64Array(n), lp = 0, acc = 0, f = f0, vp = vp0, bright = 0.5, air = 0.06, swell = 1;
+    const lpA = Math.exp((-TAU * 700) / SR);
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, j = i >> 6;
+      if ((i & 15) === 0) {
+        const u = Math.min(1, t / hold);
+        swell = t < peakAt ? 1 - swellBy + swellBy * Math.sin((Math.PI / 2) * (t / peakAt)) : 1 - 0.5 * swellBy * ((t - peakAt) / Math.max(0.05, hold - peakAt));
+        bright = 0.35 + 0.65 * Math.max(0, Math.min(1, (swell - (1 - swellBy)) / Math.max(1e-3, swellBy)));
+        air = airK * (0.04 + 0.08 * (1 - bright)) + (t > hold ? 0.15 : 0);
+        const bloom = Math.max(0, Math.min(1, (t - 0.25) / Math.max(0.3, hold * 0.7)));
+        vp += (TAU * (vRate0 - 0.8 * bloom) * (1 + 0.08 * vr[j]) * 16) / SR;
+        const vs = Math.sin(vp);
+        const c = det + way(t) + sag * Math.sin(Math.PI * u) + wanC * wan[j] + 0.9 * jit[j] + vDepth * bloom * (vs > 0 ? 0.55 * vs : vs);
+        f = f0 * Math.pow(2, c / 1200);
+      }
+      acc += f / SR; acc -= Math.floor(acc);
+      const g = tab[Math.floor(acc * T) % T] * (1 + 0.06 * sh[j]);
+      lp = lpA * lp + (1 - lpA) * g;
+      const src = lp + bright * (g - lp);             // brighter as it swells: more of the buzz's top through
+      const a = Math.min(1, t / att) ** attK * (t > hold ? Math.exp(-(t - hold) / (rel / 3)) : 1);
+      x[i] = (src * swell + (acc < 0.55 ? air * r.normal() : 0) * (0.6 + 0.4 * swell)) * a + (t > hold ? 0.03 * r.normal() * Math.exp(-(t - hold) / 0.09) : 0);
+    }
+    return [x, n, r];
   }
   const FULL = 0.2;                                  // the owner's number, by ear (0 the plain buzz .. 1 too far)
   const hum = (note, dur, vel, opt = {}) => humExpressive(note, dur, vel, opt, opt.full ?? FULL);
@@ -228,7 +237,42 @@
     return toLevel(x, vel, -24);
   }
 
-  const MOUTHS = { hum, whistle }, KINDS = ["hum", "whistle"];
+
+  /* ---- the vowel choir: a few people singing "oo", "oh" or "ah" (tuned by the owner's ear, and his wife's: "not an
+     organ"). Each singer is their own person: their own throat (the vowel's formants 0.9-1.1x), up to 12 cents off,
+     a singer's vibrato (wider and slower than the hum's, at their own rate), breath in the voice, a loose hold on the
+     pitch; they ease into each note (soft, near 2: a slow swell, scooping up from below), up to 20 ms apart a singer.
+     opt.singers (3-6) and opt.soft come from the song. */
+  const OPEN = { oo: [[330, 80], [870, 100], [2250, 140], [3300, 200]], oh: [[460, 80], [820, 90], [2600, 160], [3400, 220]],
+    ah: [[720, 90], [1150, 110], [2500, 150], [3450, 220]] };
+  function singer(note, dur, vel, opt) {
+    const q = new D.Noise(((opt.seed ?? 1) * 7919 + 13) >>> 0), S = D.synth;
+    const o = Object.assign({}, opt, { vib: q.uniform(28, 45), vrate: q.uniform(4.9, 6.1), wanC: 7, airK: q.uniform(2, 3.2), det: q.uniform(-12, 12) });
+    let [x] = buzz(note, dur, o, 0.3);
+    const throat = q.uniform(0.9, 1.1) * (note > 62 ? 1.12 : 1);
+    for (const [fc, bw] of OPEN[opt.vowel] || OPEN.ah) x = S.resonate(x, fc * throat * (1 + 0.04 * q.normal()), bw * q.uniform(1, 1.5));
+    return toLevel(x, vel);
+  }
+  const sung = new Map();                            // a choir holding a chord sings it again as the progression comes round: made once
+  function vowels(note, dur, vel, opt = {}) {
+    const key = [note, dur.toFixed(4), vel.toFixed(3), opt.vowel, opt.seed, opt.singers, opt.soft, opt.from, opt.gap == null ? "" : opt.gap.toFixed(3)].join();
+    let x = sung.get(key);
+    if (x) { sung.delete(key); sung.set(key, x); return Float64Array.from(x); }
+    x = choir(note, dur, vel, opt);
+    sung.set(key, x); if (sung.size > 64) sung.delete(sung.keys().next().value);
+    return Float64Array.from(x);
+  }
+  function choir(note, dur, vel, opt) {
+    const k = opt.singers ?? 4, spread = 0.02 * k, out = new Float64Array(Math.trunc((Math.max(0.1, dur) + 0.3 + spread) * SR));
+    const q = new D.Noise(((opt.seed ?? 1) * 104729 + Math.round(note)) >>> 0), o = Object.assign({ soft: 2 }, opt);
+    for (let s = 0; s < k; s++) {
+      const late = Math.trunc((s ? q.uniform(0.01, spread) : 0) * SR);
+      const y = singer(note, dur, vel * q.uniform(0.8, 1), Object.assign({}, o, { seed: (opt.seed ?? 1) * 7 + s * 101 + 1 }));
+      for (let i = 0; i < y.length && i + late < out.length; i++) out[i + late] += y[i] / Math.sqrt(k);
+    }
+    return toLevel(out, vel, -22);
+  }
+  const MOUTHS = { hum, whistle, vowels }, KINDS = ["hum", "whistle", "vowels"];
   const render = (kind, note, dur, vel, opt) => MOUTHS[kind](note, dur, vel, opt || {});
   D.vocal = { KINDS, MOUTHS, render, hum, kit: { wander, biquad, closeMouth, envelope, toLevel, humSeed, airBed, addAir, bp, bpStep, movesLike } };
 })(globalThis.DUSK = globalThis.DUSK || {});

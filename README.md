@@ -130,7 +130,10 @@ a swing over), a swell that brightens as it grows, a vibrato that blooms only on
 Under it, a little of the measured moan's air. Tuned by ear, over three rounds. Or they whistle, carrying the tune or answering it:
 the air ringing in a narrow resonance with a breathy chiff, an imperfect octave and twelfth over it, and pitch habits
 measured from the owner's own whistling (in from below, landing a little off, wandering, no vibrato), aimed a little
-better. (A vowel choir, whispers and mouth percussion are being drafted, not yet in the package.)
+better. Or a few people sing "oo", "oh" or "ah": mostly holding the chords behind the band, sometimes the tune. Each
+singer is their own person (their own throat, a few cents off, their own vibrato, breath in the voice), three to six of
+them, easing into each note with a slow swell and a scoop from below (tuned by ear, the household's: "not an organ").
+(Whispers and mouth percussion are being drafted, not yet in the package.)
 
 ## The orchestra
 

@@ -12,7 +12,7 @@
   four-bar tune; no sound), `synth.js` makes each note (modelled on the real instrument: `waveguide` strings tuned
   to real recordings' ring times for the piano and guitars, partials and bodies for the rest), `orchestra.js` the orchestra (twelve measured instruments as
   vectors of numbers, so any blend plays), `vocal.js` the
-  person in the room (the hum and the whistle, each tuned by the owner's ear; more voices join `D.vocal.MOUTHS` and
+  person in the room (the hum, the whistle and the vowel choir, each tuned by the owner's ear; one `buzz` source under the hum and the choir; more voices join `D.vocal.MOUTHS` and
   `VOX_READY` once the owner hears them as good; the composer's `voices()`, its own `vrng`), `fx.js` holds the
   streaming effects (each keeps its state between blocks: nothing may click at a block's edge), `engine.js` mixes a
   bar (the drums and bass in front, the band ducking under the kick), `station.js` is the dials as live settings.

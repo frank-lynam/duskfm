@@ -760,7 +760,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     none && same && counts.breath > 10 && counts.gasp > 2 && her - them > 4 && her - them < 13 && Math.min(...fams) >= 10 && y.every(Number.isFinite), [none, same, counts, her - them, fams]);
 }
 {
-  // the person in the room (vocal.js): its voices (the hum, the whistle) clean and quick, the hum a hum (its body near 270 Hz, the closed lips' notch near
+  // the person in the room (vocal.js): its voices (the hum, the whistle, the choir) clean and quick, the hum a hum (its body near 270 Hz, the closed lips' notch near
   // 1 kHz); songs have it now and then, and it doesn't always carry the tune
   const V = D.vocal;
   for (const k of V.KINDS) for (const note of [48, 60, 72]) synth.render(k, note, 0.2, 0.6, 0.3, 0.5, 0, { seed: 4 });   // (each note's held moan is made once: as a song goes)
@@ -784,9 +784,17 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     songs++;
     if (c.song.vox) { withVox++; kinds[c.song.vox.kind] = 1; if (c.song.vox.kind === "hum") roles.add(c.song.vox.role); }
   }
-  check(`the person in the room: ${V.KINDS.length} voices clean (${Object.entries(levels).map(([k, v]) => k + " " + v.toFixed(0)).join(", ")} dB), ${speed.toFixed(0)} times real time; the hum ${notch.toFixed(0)} dB lower at 1 kHz than at its 270 Hz body; ${withVox} of ${songs} songs have one (${Object.keys(kinds).join(", ")}), the hum ${[...roles].join(", ")}`,
-    clean && speed > 20 && Object.values(levels).every((v) => v > -40 && v < -12) && notch > 15 && withVox > 4 && withVox < songs && Object.keys(kinds).every((k) => V.KINDS.includes(k)) && kinds.hum && roles.size >= 2,
-    [clean, speed, levels, notch, withVox, kinds, [...roles]]);
+  // the choir sings its vowel (an "ah" opens up 600-1300 Hz that an "oo" keeps closed), as several people: they come in gently
+  const spec = (v) => { const y = synth.render("vowels", 57, 1.5, 0.6, 0.3, 0.5, 0, { seed: 4, vowel: v, singers: 4 }), M = 16384, re2 = new Float64Array(M), im2 = new Float64Array(M), w2 = hann(M), a2 = Math.trunc(0.6 * SR);
+    for (let i = 0; i < M; i++) re2[i] = (y[a2 + i] || 0) * w2[i];
+    D.fft(re2, im2, false);
+    const b2 = (lo, hi) => { let p = 0; for (let k = Math.round((lo * M) / SR); k <= Math.round((hi * M) / SR); k++) p += re2[k] * re2[k] + im2[k] * im2[k]; return 10 * Math.log10(p + 1e-30); };
+    const ms = (t0, t1) => { let p = 0; for (let i = Math.trunc(t0 * SR); i < Math.trunc(t1 * SR); i++) p += y[i] * y[i]; return 10 * Math.log10(p / ((t1 - t0) * SR) + 1e-30); };
+    return [b2(600, 1300) - b2(180, 420), ms(0.6, 1.0) - ms(0, 0.06)]; };
+  const [ah, ahIn] = spec("ah"), [oo] = spec("oo"), open = ah - oo;
+  check(`the person in the room: ${V.KINDS.length} voices clean (${Object.entries(levels).map(([k, v]) => k + " " + v.toFixed(0)).join(", ")} dB), ${speed.toFixed(0)} times real time; the hum ${notch.toFixed(0)} dB lower at 1 kHz than at its 270 Hz body; ${withVox} of ${songs} songs have one (${Object.keys(kinds).join(", ")}), the hum ${[...roles].join(", ")}; the choir's "ah" ${open.toFixed(0)} dB more open than its "oo", easing in (${ahIn.toFixed(0)} dB in its first 60 ms)`,
+    clean && speed > 20 && Object.values(levels).every((v) => v > -40 && v < -12) && notch > 15 && withVox > 4 && withVox < songs && Object.keys(kinds).every((k) => V.KINDS.includes(k)) && kinds.hum && roles.size >= 2 && open > 6 && ahIn > 6,
+    [clean, speed, levels, notch, open, ahIn, withVox, kinds, [...roles]]);
 }
 {
   // meters: most songs in four, some a 12/8 shuffle (each beat in three), at the gentle end now and then a waltz or five;
