@@ -94,8 +94,11 @@
   class Engine {
     constructor(composer, { rain = 0.0, boost = 0.0, dust = null } = {}) {
       this.c = composer;
-      const rng = new Noise(composer.seed);
-      synth.seedNoise(composer.seed);
+      const rng = new Noise(composer.seed), outside = synth.captureState();
+      try {
+        synth.seedNoise(composer.seed);
+        this.synthState = synth.captureState();
+      } finally { synth.restoreState(outside); }
       this.rain = rain; this.boost = boost; this.dustOverride = dust;
       this.buses = {};
       for (const k of BUSES) this.buses[k] = new Bus();
@@ -117,6 +120,16 @@
     }
 
     renderBar() {
+      const outside = synth.captureState();
+      synth.restoreState(this.synthState);
+      try { return this.renderBarContinuous(); }
+      finally {
+        this.synthState = synth.captureState();
+        synth.restoreState(outside);
+      }
+    }
+
+    renderBarContinuous() {
       const bar = this.c.nextBar();
       this.label = bar.label; this.section = bar.section;
       const st = bar.style, sh = bar.sheen || 0, sw = D.synthness(st), fl = bar.flavour || null;   // fl: chip, vapor, dark   // sw: how far into synthwave (0 until 0.6)

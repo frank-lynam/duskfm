@@ -16,7 +16,7 @@
         self.postMessage({ op: "bar", id: msg.id, L, R, ms, state: station.state() }, [L.buffer, R.buffer]);
       }
     } catch (e) {
-      self.postMessage({ op: "error", message: String(e && e.stack || e) });
+      self.postMessage({ op: "error", id: msg.id, message: String(e && e.stack || e) });
     }
   };
 })(globalThis.DUSK);

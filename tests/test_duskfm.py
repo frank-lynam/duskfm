@@ -21,7 +21,7 @@ import wave
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
 sys.path.insert(0, ROOT)
-from duskfm import Station, info, page, player  # noqa: E402
+from duskfm import Station, info, page, player, __version__  # noqa: E402
 from duskfm.cli import duration, main  # noqa: E402
 from duskfm.host import find_node  # noqa: E402
 
@@ -44,6 +44,8 @@ html = page()
 check(f"the player page is one self-contained file ({len(html) // 1024} KB): the engine and the page inside, nothing "
       "fetched from anywhere", '<script id="dusk-engine"' in html and "class Composer" in html and "<!--" not in html.split("<body>")[1]
       and "src=" not in html and "http://" not in html.replace("http://www.w3.org", "") and len(html) < 480_000)   # (its code without the comments; the orchestra's recipes: ~25 KB of measured numbers)
+check("the Python and browser engine versions agree",
+      f'D.VERSION = "{__version__}";' in open(os.path.join(ROOT, "duskfm", "web", "station.js"), encoding="utf-8").read())
 presets, moods = info()["presets"], info()["moods"]
 check("the presets and seasons come from the engine's own dials.js", presets["nightdrive"][:2] == [1.0, 0.85] and len(presets["nightdrive"]) == 4 and moods == ["spring", "summer", "fall", "winter"])
 check("lengths: 90m, 2h, 1h30m, 45s, 30", [duration(x) for x in ("90m", "2h", "1h30m", "45s", "30")] == [5400, 7200, 5400, 45, 1800])

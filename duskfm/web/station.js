@@ -6,12 +6,17 @@
 
   class Station {
     constructor({ seed = null, flavour = null, style = 0.0, energy = 0.45, drift = false, mood = null, rain = 0.0, boost = 0.0, sheen = D.DIALS.default_sheen, breath = D.DIALS.default_breath, twist = D.DIALS.default_twist } = {}) {
-      this.comp = new D.Composer({ seed, flavour, style: clamp(style, 0, 1), energy: clamp(energy, 0, 1), drift: !!drift,
-        mood: D.MOODS[mood] ? mood : null, sheen: clamp(sheen ?? D.DIALS.default_sheen, 0, 1), breath: clamp(breath ?? D.DIALS.default_breath, 0, 1), twist: clamp(twist ?? D.DIALS.default_twist, 0, 1) });
-      this.eng = new D.Engine(this.comp, { rain: clamp(rain, 0, 1), boost: clamp(boost, 0, 18) });
-      if (D.gestures) D.gestures.warm();          // breaths' air, made before the music starts
-      if (D.weird) D.weird.warm();
-      if (D.synth.warm) D.synth.warm();      // every instrument once, so the first bars play as fast as the rest
+      const outside = D.synth.captureState();
+      try {
+        this.comp = new D.Composer({ seed, flavour, style: clamp(style, 0, 1), energy: clamp(energy, 0, 1), drift: !!drift,
+          mood: D.MOODS[mood] ? mood : null, sheen: clamp(sheen ?? D.DIALS.default_sheen, 0, 1), breath: clamp(breath ?? D.DIALS.default_breath, 0, 1), twist: clamp(twist ?? D.DIALS.default_twist, 0, 1) });
+        this.eng = new D.Engine(this.comp, { rain: clamp(rain, 0, 1), boost: clamp(boost, 0, 18) });
+        D.synth.restoreState(this.eng.synthState);   // warm from this station's seed, never the outside one-off stream
+        if (D.gestures) D.gestures.warm();          // breaths' air, made before the music starts
+        if (D.weird) D.weird.warm();
+        if (D.synth.warm) D.synth.warm();      // every instrument once, so the first bars play as fast as the rest
+        this.eng.synthState = D.synth.captureState();   // warming is part of this station's deterministic start
+      } finally { D.synth.restoreState(outside); }
     }
     /* style, energy, sheen, breath, twist, drift, mood ("" or null for none), rain, boost, preset, next. A new mood or preset starts a new
        song at the next bar. Returns whether what's already rendered ought to be thrown away (a new song). */
@@ -45,5 +50,5 @@
     }
   }
   D.Station = Station;
-  D.VERSION = "1.33.0";
+  D.VERSION = "2026.12.20";
 })(globalThis.DUSK = globalThis.DUSK || {});

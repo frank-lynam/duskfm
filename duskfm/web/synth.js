@@ -341,6 +341,16 @@
   function seedNoise(seed) {
     RNG = new Noise((Number(seed) ^ 0x5bd1e995) >>> 0); WANDER = new Wander();
   }
+  // Engines scope this module-level state to one bar. Capture/restore keeps instruments unchanged while preventing
+  // another station, or a one-off note, from changing the next bar's sound.
+  function captureState() {
+    return { rng: { a: RNG.a, b: RNG.b, c: RNG.c, d: RNG.d, spare: RNG.spare }, wander: { ...WANDER.at } };
+  }
+  function restoreState(state) {
+    if (!state) return;
+    RNG = new Noise(0); Object.assign(RNG, state.rng);
+    WANDER = new Wander(); WANDER.at = { ...state.wander };
+  }
 
   function lead(f, dur, vel, settings) {
     const w = settings || WANDER.step();
@@ -780,6 +790,6 @@
     if (D.vocal) for (const k of D.vocal.KINDS) t(k, 64, { seed: 1 });
   }
 
-  D.synth = { warm, render, seedNoise, lowpass, highpass, bandpass, waveguide, minimumPhase, convolveIR, tAxis, adsr, saw, warmth,
+  D.synth = { warm, render, seedNoise, captureState, restoreState, lowpass, highpass, bandpass, waveguide, minimumPhase, convolveIR, tAxis, adsr, saw, warmth,
     TONAL, DRUMS, lead, noise: (n) => noise(n), glottalTable, resonate, TABLE };
 })(globalThis.DUSK = globalThis.DUSK || {});
