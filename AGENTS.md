@@ -33,8 +33,8 @@
   its own `brng`; those sounds return [left, right] and the engine adds them with `Bus.add2`). (The old singer, `sing`, was retired in 1.33 by the owner: the hum, whistle and
   choir in `vocal.js` are the voices now.)
 - **Every part has a job** (the owner's rule): effects and parts emphasise the music, never float apart from it. The
-  band listens to the bar's tune before it plays (`song.lock`, 0.5-1, from `lrng`; the ensemble's listening from `erng`, so
-  the band plays the same with or without it). A new part says what it follows: the tune, the chords, the kick or the song's shape.
+  band listens to the bar's tune before it plays (`song.lock`, 0.5-1, from `lrng`; the ensemble's listening from `erng` and the countermelody from `crng`, so
+  the band plays the same with or without them). A new part says what it follows: the tune, the chords, the kick or the song's shape.
 - **Station codes** (`codes.js`, loaded by the engine and by the page): the seed and the dials in one string; the
   Python command line reads and writes the same format (`cli.py`: `seed_or_code`, `code_of`). Change one, change both.
 - **Faster than real time, with room to spare** (a phone has to keep up): about 8-10x under Node here. A new sound

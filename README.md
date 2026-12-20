@@ -114,11 +114,17 @@ under the chords), then what plays with the drums, then what answers the tune, t
 the ground and drops the sparkle). Each song locks together its
 own amount, from half way to all the way: never not at all.
 
+Some songs have a **countermelody**: when a tune comes round again (its second time through, and the lift), the song's
+other lead plays a second line with it, slower (a note a half bar), on the chord's tones, a third or sixth under the
+tune where they meet, mostly moving against it (the tune climbs, it falls), and resting where no chord tone sits well
+under the tune. The label names it.
+
 ## Meters
 
 Most songs are in four. About a third at the gentle end (no flavour, with a beat) leave it: mostly a 12/8 shuffle
 (every beat in three, the hats on the triplets), sometimes a 3/4 waltz (the kick on one, the snare on two and three,
-oom-pah-pah chords), now and then 5/4 (three and two) and, rarely, 7/8 (two, two and three). Some stay in four but group its 8ths
+oom-pah-pah chords), now and then 5/4 (three and two) and, rarely, 7/8 (two, two and three), 9/8 (a waltz with every beat in three) or 6/8
+(two beats, each in three). Some stay in four but group its 8ths
 3+3+2 (the kick on the one and the and of two, the snare on four, the chords pushing with them). The label says which.
 
 ## Breath

@@ -297,7 +297,7 @@
   const VOX_CHANCE = 0.4;                 // how many songs have a person in the room (vocal.js)
   const VOX_READY = ["hum", "whistle", "vowels"];   // the voices the owner has heard as good (the others are drafts, outside the package)
   const VOX_NAMES = { hum: "humming", whistle: "whistling", vowels: "vowel choir", whispers: "whispers", mouth: "beatbox" };
-  const meterName = (M) => (M.shuffle ? "12/8" : M.group ? "3+3+2" : M.n === 3.5 ? "7/8" : M.n + "/4");
+  const meterName = (M) => (M.shuffle ? { 2: "6/8", 3: "9/8" }[M.n] || "12/8" : M.group ? "3+3+2" : M.n === 3.5 ? "7/8" : M.n + "/4");
   function ev(t, inst, note = 60, dur = 0.25, vel = 0.8, pan = 0.0) { return { t, inst, note, dur, vel, pan }; }
 
   function familyWeights(style) {
@@ -340,10 +340,11 @@
       this.grng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // their own randomness: moving the dial mid-song doesn't reshuffle the song
       this.flavour = FLAVOURS[flavour] ? flavour : null;   // chip, vapor, dark (or none): see FLAVOURS
       this.band = band;                       // the whole ensemble (weird.js) always plays along: 1 (0, only for tests: without it)
-      this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // theirs, likewise
-      this.vrng = new D.Noise((Number(this.seed) ^ 0x3c6ef372) >>> 0);
-      this.lrng = new D.Noise((Number(this.seed) ^ 0x51ed270b) >>> 0);
-      this.erng = new D.Noise((Number(this.seed) ^ 0x6a09e667) >>> 0);   // the ensemble's listening (so the band plays the same with it or without)   // how the band plays together (the tune's chord tones, the drums under it): its own, likewise   // the person in the room's (vocal.js), likewise
+      this.brng = new D.Noise((Number(this.seed) ^ 0xbb67ae85) >>> 0);   // the ensemble's (weird.js), likewise
+      this.vrng = new D.Noise((Number(this.seed) ^ 0x3c6ef372) >>> 0);   // the person in the room's (vocal.js), likewise
+      this.lrng = new D.Noise((Number(this.seed) ^ 0x51ed270b) >>> 0);   // how the band plays together (the tune's chord tones, the drums under it)
+      this.erng = new D.Noise((Number(this.seed) ^ 0x9b05688c) >>> 0);   // the ensemble's listening (so the band plays the same with it or without)
+      this.crng = new D.Noise((Number(this.seed) ^ 0x1f83d9ab) >>> 0);   // the countermelody's (so the song is the same with it or without)
       this.lineup = null;
       this.gestureSong = null; this.lastTuneEnd = -9; this.clockS = 0; this.gestureNext = false;
       this.sheen = sheen;                     // 0 dusty .. 1 the polished, airy, wide sound
@@ -457,7 +458,8 @@
       const feel = st < 0.35 ? "lofi" : st < 0.7 ? "chill" : "synth";
       const vamp = r.random() < 0.7 * sh;     // with sheen, most songs sway between two chords
       /* the song's meter: most songs in four; some shuffle (12/8: every beat in three); at the gentle end now and then
-         a waltz (3/4) or five (5/4, three and two). Everything is written in a bar of four "beats" (u = 4/n of them a real
+         a waltz (3/4), five (5/4, three and two), seven (7/8), or a compound meter: 9/8 (a waltz, each beat in three)
+         or 6/8 (two beats in three; a shuffle and fewer beats). Everything is written in a bar of four "beats" (u = 4/n of them a real
          beat) and the bar is squeezed to n real beats at the end (nextBar), so only the rhythms need to know. */
       const meter = { n: 4, shuffle: false, group: null }, mr = new D.Noise((Number(this.seed) ^ Math.imul(this.songsDone + 1, 0x2c1b3c6d) ^ 0x3e7e) >>> 0);   // (its own stream: a song in four is as it was)
       if (!this.flavour && e > 0.12) {                 // (a meter needs a beat to show it)
@@ -465,12 +467,20 @@
         if (st < 0.6 && x < 0.13) meter.n = 3;
         else if (st < 0.6 && x < 0.17) meter.n = 5;
         else if (st < 0.6 && x < 0.19) meter.n = 3.5;   // 7/8: seven 8ths, two, two and three
+        else if (st < 0.6 && x < 0.215) { meter.n = 3; meter.shuffle = true; }   // 9/8: a waltz, each beat in three
+        else if (st < 0.6 && x < 0.23) { meter.n = 2; meter.shuffle = true; }    // 6/8: two beats, each in three
         else if (x < (st < 0.75 ? 0.33 : 0.22)) meter.shuffle = true;
         else if (eArr > 0.3 && x < (st < 0.75 ? 0.38 : 0.26)) meter.group = "332";   // four, felt as three, three and two (8ths)
       }
       this.meter = meter;
       const kit = this.makeKit(feel, eArr);
-      if (meter.n !== 4) {                            // the kit in three or five
+      if (meter.n !== 4 && meter.shuffle) {           // 9/8 and 6/8: the kit of a waltz or a march, its hats in triplets
+        const u = 4 / meter.n;                        // (a written beat is u; at() makes its 16th and 8th the 2nd and 3rd triplets)
+        if (meter.n === 3) { kit.kick = mr.choice([[[0], [0]], [[0], [0, 2.5 * u]], [[0, 2 * u], [0]]]); kit.backs = [u, 2 * u]; kit.back_vel *= 0.75; }
+        else { kit.kick = mr.choice([[[0], [0]], [[0], [0, 1.5 * u]], [[0, 0.5 * u], [0]]]); kit.backs = [u]; }
+        kit.hatList = range(meter.n).flatMap((k) => (eArr > 0.4 ? [[k * u, 0.4], [k * u + u / 4, 0.18], [k * u + u / 2, 0.28]] : [[k * u, 0.4], [k * u + u / 2, 0.26]]));
+        kit.ghost = [];
+      } else if (meter.n !== 4) {                     // the kit in three or five
         const u = 4 / meter.n;
         if (meter.n === 3) { kit.kick = mr.choice([[[0], [0]], [[0], [0, 2.5 * u]], [[0, 2 * u], [0]]]); kit.backs = [u, 2 * u]; kit.back_vel *= 0.75; }
         else if (meter.n === 3.5) { kit.kick = mr.choice([[[0, 2 * u], [0, 2 * u]], [[0, 2 * u], [0, 0.5 * u, 2 * u]]]); kit.backs = [u, 3 * u]; }
@@ -1359,7 +1369,7 @@
         for (let k = 0; k * grid < (ending ? 2 : 4) - 1e-9; k++) slots.push(k * grid);
         const want = Math.max(1, Math.min(slots.length, Math.round((ending ? 0.5 : 1) * busy + r.uniform(-1, 1))));
         const near = (x) => Math.abs(x - Math.round(x)) < 1e-6;
-        const weight = (b) => (near(b / u) ? (b === 0 || (M.n === 4 && b === 2) || (M.n === 5 && near(b / u - 3)) || (M.n === 3.5 && near(b / u - 2)) ? 1.6 : 1.2) - way.sync : near(b / (u / 2)) ? 0.6 + way.sync : 0.25 + way.sync * 0.5);
+        const weight = (b) => (near(b / u) ? (b === 0 || (M.n === 4 && b === 2) || (M.n === 5 && near(b / u - 3)) || (M.n === 3.5 && near(b / u - 2)) || (M.n === 2 && near(b / u - 1)) ? 1.6 : 1.2) - way.sync : near(b / (u / 2)) ? 0.6 + way.sync : 0.25 + way.sync * 0.5);
         const on = new Set();
         if (r.random() > way.sync * 0.8) on.add(0);
         while (on.size < want) { const free = slots.filter((b) => !on.has(b)); on.add(r.choices(free, free.map(weight))); }
@@ -1460,12 +1470,16 @@
       const swing = M.shuffle ? 1 / 6 : M.n !== 4 || M.group ? 0 : 0.09 * Math.max(0.0, 1 - st / 0.55);   // a shuffle: the 8ths become triplets
       let evs = [];
 
-      const at = (b, late = 0.0, loose = 0.002) => {
+      const at = (b, late = 0.0, loose = 0.002, g = r) => {   // (g: whose randomness the looseness is)
         const whole = Math.floor(b);
         let frac = b - whole;
+        if (M.shuffle && M.n !== 4) {                  // 9/8, 6/8: the triplets of the meter's own beats (u written beats each)
+          const k = Math.floor(b / u + 1e-9), f = Math.min(2 / 3, Math.round((b / u - k) * 4) / 3);
+          return Math.max(0.0, (k + f) * u * beat + late + g.gauss(0, loose) * (1 - st * 0.7));
+        }
         if (M.shuffle) frac = Math.min(2 / 3, Math.round(frac * 4) / 3);   // 12/8: an 8th falls on the third triplet, a 16th on the second, the last 16th with the 8th
         else frac = frac <= 0.5 ? (frac * (0.5 + swing)) / 0.5 : 0.5 + swing + ((frac - 0.5) * (0.5 - swing)) / 0.5;
-        return Math.max(0.0, (whole + frac) * beat + late + r.gauss(0, loose) * (1 - st * 0.7));
+        return Math.max(0.0, (whole + frac) * beat + late + g.gauss(0, loose) * (1 - st * 0.7));
       };
 
       const tones = QUALITY[quality].map((q) => root + q);
@@ -1490,7 +1504,7 @@
         evs = evs.concat(this.guitarPart(at, beat, voicing, s.comp, full ? e : Math.min(e, 0.3), fade, root, quality));
       } else {
         const rhythm = full ? song.rhythm : "whole";
-        const hits = M.n === 3 ? (full && e > 0.35 ? [0, u, 2 * u] : [0]) : M.n === 5 ? (full ? [0, 3 * u] : [0]) : M.n === 3.5 ? (full ? [0, 2 * u] : [0]) : { whole: [0.0], and3: [0.0, 2.5], and2: [0.0, 1.5], 332: [0.0, 1.5, 3.0], push: this.pushed ? [2.0] : [0.0],
+        const hits = M.n === 2 ? (full && e > 0.35 ? [0, u] : [0]) : M.n === 3 ? (full && e > 0.35 ? [0, u, 2 * u] : [0]) : M.n === 5 ? (full ? [0, 3 * u] : [0]) : M.n === 3.5 ? (full ? [0, 2 * u] : [0]) : { whole: [0.0], and3: [0.0, 2.5], and2: [0.0, 1.5], 332: [0.0, 1.5, 3.0], push: this.pushed ? [2.0] : [0.0],
           off: [0.5, 1.5, 2.5, 3.5], stab: [0.0, 0.75, 1.5, 2.5, 3.0] }[rhythm].slice();
         if (M.n === 4 && full && cell.length && L > 0) {      // the tune rests for the bar's last beat and a half or more: the chords answer there
           const end = Math.max(...cell.map(([b, length]) => b + length)), at2 = Math.ceil((end + 0.25) * 2) / 2;
@@ -1535,7 +1549,7 @@
         if (s.drums && p !== null && !p.drums && i === 0) kit = kit.map((d) => ev(d.t, d.inst, d.note, d.dur, d.vel * 0.8, d.pan));
         evs = evs.concat(kit);
       }
-      const tuneNotes = [];
+      const tuneNotes = [], tuneW = [];                 // (the tune as sounded, and as written: beats in the bar of four)
       // at the bottom of the dial most songs still have a tune, drifting: only its long notes, softly, on the song's own lead
       // (it used to have none, so every ambient song was the felt piano and the pad)
       const drift = e <= 0.05 && song.char && song.char.drift;
@@ -1546,7 +1560,7 @@
           if (drift && length < 1) continue;
           const t = at(b, 0.012 * (1 - st), 0.003);
           const nt = note + (s.shift || 0);           // (a key change carries the tune up with it)
-          tuneNotes.push([t, length * beat * 0.95, nt]);
+          tuneNotes.push([t, length * beat * 0.95, nt]); tuneW.push([b, length, nt]);
           const x = ev(t, s.leadInst, nt, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1) * (1 - 0.35 * this.flowness), 0.12);
           if (s.leadInst === "orch" && song.orch) {     // the song's orchestral lead, the tune moved by octaves into its range
             const O = song.orch; while (x.note > O.hi) x.note -= 12; while (x.note < O.lo) x.note += 12;
@@ -1555,6 +1569,8 @@
           evs.push(x);
         }
       }
+      const cmEvs = tuneNotes.length ? this.countermelody(s, i, song, at, beat, tones, tuneW) : [];
+      evs = evs.concat(cmEvs);
       if (s.arp) {
         const af = p === null || p.arp ? 1.0 : Math.min(1.0, 0.4 + 0.3 * i);
         evs = evs.concat(this.arp(beat, voicing, e).map((a) => ev(a.t, a.inst, a.note, a.dur, a.vel * af * fade, a.pan)));
@@ -1565,6 +1581,7 @@
       if (!band.includes(NAMES[s.comp])) band.push(NAMES[s.comp]);
       if (s.ooh) band.push("voices");
       if (s.arp) band.push("arpeggio");
+      if (cmEvs.length) band.push(`countermelody (${song.cm.inst === "orch" && song.orch ? song.orch.name : NAMES[song.cm.inst]})`);
       if (voxName) band.push(voxName);
       if (this.rain > 0.05) band.push("rain");
       for (const [k, v] of Object.entries(this.air)) if (v > 0.05) band.push(k);
@@ -1590,7 +1607,7 @@
       if (this.flowness > 0.3) stutter = false;
       else if (this.wildness > 0 && last && full && r.random() < 0.5 * this.wildness) stutter = true;   // wild: sections end in a stutter
       if (M.n !== 4) {                                // the bar of four squeezed into n beats; the ensemble's short notes only on the meter's 8ths
-        const k = M.n / 4, grid = beat / 2;
+        const k = M.n / 4, grid = M.shuffle ? beat / 3 : beat / 2;
         evs = evs.filter((x) => !x.ens || x.dur >= beat || Math.abs(x.t * k / grid - Math.round(x.t * k / grid)) < 0.03 / grid)
           .map((x) => { const y = Object.assign({}, x, { t: x.t * k, dur: x.dur * k }); delete y.ens; return y; });
       }
@@ -1777,6 +1794,53 @@
       return { events: out, stutter };
     }
 
+    /* The countermelody: a second line under the tune, playing with it (the ensemble's counter-line answers in its
+       gaps; this one sounds at the same time). Slower than the tune (a note a half bar, or a bar in the odd meters), on
+       the chord's tones, a third, sixth or tenth under the tune's note where they meet, moving against it (the tune
+       climbs, it falls), by step where it can, never a unison, fifth or octave with the tune. It comes in when a tune
+       comes round again (its second time, and the lift), so the song builds, played by the song's other lead.
+       Some songs have it, some don't (its own randomness, crng, so the rest of the song is the same either way). */
+    countermelody(s, i, song, at, beat, tones, tuneW) {
+      const g = this.crng, M = this.meter || { n: 4 };
+      if (song.cm === undefined) {
+        const other = song.leads.find((x) => x !== s.leadInst && x !== "guitar") || null;
+        song.cm = this.energy > 0.08 && !this.flavour && other && g.random() < 0.55 ? { inst: other, last: null } : null;
+      }
+      const C = song.cm;
+      if (!C || !(s.kind === "lift" || (s.kind === "groove" && Math.floor(i / 4) % 2 === 1)) || !tuneW.length) { if (C) C.last = null; return []; }
+      const u = 4 / M.n, anchors = M.n === 4 && !M.group ? [0, 2] : M.group ? [0, 1.5, 3] : [0], out = [];
+      const pcs = tones.map((n) => mod(n, 12));
+      const sounding = (b) => { const on = tuneW.filter(([t, len]) => t <= b + 1e-6 && t + len > b + 1e-6); return on.length ? on[on.length - 1] : tuneW.find(([t]) => t > b && t < b + 1) || null; };
+      let prevT = C.lastTune;
+      anchors.forEach((b, k) => {
+        const end = k + 1 < anchors.length ? anchors[k + 1] : 4, hit = sounding(b);
+        if (!hit) return;
+        const tn = hit[2], up = prevT === undefined || prevT === null ? 0 : Math.sign(tn - prevT);
+        let best = null, bestScore = -1e9;
+        for (let n = tn - 17; n <= tn - 3; n++) {
+          if (!pcs.includes(mod(n, 12))) continue;
+          const iv = mod(tn - n, 12);
+          if (iv === 0 || iv === 7) continue;                       // no unison, octave or fifth with the tune
+          let score = [3, 4, 8, 9].includes(iv) ? 2.5 : iv === 5 ? 0 : -2;   // thirds and sixths (and tenths); a fourth will do; never a second's rub
+          if (C.last !== null) {
+            const step = n - C.last;
+            score -= Math.abs(step) * 0.25;                         // by step where it can
+            if (up && Math.sign(step) === -up) score += 1.2;        // against the tune
+            if (up && Math.sign(step) === up) score -= 0.6;
+          } else score -= Math.abs(tn - 9 - n) * 0.1;                // it starts about a sixth under
+          score += g.uniform(0, 0.3);
+          if (score > bestScore) { bestScore = score; best = n; }
+        }
+        if (best === null || [1, 2, 10, 11].includes(mod(tn - best, 12))) { C.last = null; return; }   // (no chord tone sits well under it: it rests)
+        const t = at(b, 0, 0.002, g), dur = (end - b) * beat * 0.92;
+        const x = ev(t, C.inst, best, dur, 0.5 * (s.kind === "lift" ? 1 : 0.85), -0.25);
+        if (C.inst === "orch" && song.orch) { const O = song.orch; while (x.note < O.lo) x.note += 12; x.opt = { timbre: O.blend, play: O.play }; }
+        out.push(x); C.last = best; prevT = tn;
+      });
+      C.lastTune = prevT;
+      return out;
+    }
+
     /* A person in the room (vocal.js): in some songs someone hums (and, once they're good, whistles, whispers, sings
        a vowel over the chords or beatboxes: VOX_READY), in some of its sections. Never always the tune: a hum may carry it, or harmonise a third or a sixth
        under it, or answer its phrases in their gaps. Their own randomness (vrng), so they don't reshuffle the song. */
@@ -1953,7 +2017,7 @@
         });
       } else {
         const n = (this.meter || { n: 4 }).n, u = 4 / n;
-        const hits = n === 3.5 ? (e > 0.45 ? [[0, 1], [u, -1], [2 * u, 1], [3 * u, -1]] : [[0, 1], [2 * u, 1]]) : n === 3 ? (e > 0.45 ? [[0, 1], [u, -1], [2 * u, -1]] : [[0, 1]]) : n === 5 ? (e > 0.45 ? [[0, 1], [1.5 * u, -1], [3 * u, 1], [4 * u, -1]] : [[0, 1], [3 * u, 1]])
+        const hits = n === 2 ? (e > 0.45 ? [[0, 1], [u, -1]] : [[0, 1]]) : n === 3.5 ? (e > 0.45 ? [[0, 1], [u, -1], [2 * u, 1], [3 * u, -1]] : [[0, 1], [2 * u, 1]]) : n === 3 ? (e > 0.45 ? [[0, 1], [u, -1], [2 * u, -1]] : [[0, 1]]) : n === 5 ? (e > 0.45 ? [[0, 1], [1.5 * u, -1], [3 * u, 1], [4 * u, -1]] : [[0, 1], [3 * u, 1]])
           : e > 0.45 ? [[0, 1], [1.5, -1], [2.5, 1], [3, -1]] : [[0, 1], [2, 1]];
         for (const [b, way] of hits) {
           const notes = way > 0 ? [low].concat(strings) : strings.slice().reverse().slice(0, 3);

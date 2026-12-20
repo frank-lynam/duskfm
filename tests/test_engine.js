@@ -762,36 +762,81 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     [clean, speed, levels, notch, open, ahIn, withVox, kinds, [...roles]]);
 }
 {
-  // meters: most songs in four, some a 12/8 shuffle (each beat in three), at the gentle end now and then a waltz or five; some a 3+3+2 groove;
+  // the countermelody: in some songs, when a tune comes round again, a second line plays with it: on the chord's
+  // tones, a third or sixth under the tune where they meet (never a unison, fifth or second's rub), mostly moving
+  // against it; named on the label; and the rest of the song plays the same with it or without (its own randomness)
+  const mod12 = (a) => ((a % 12) + 12) % 12, LEADS = ["felt", "guitar", "organ", "eguitar", "lead", "jazzsax", "orch"];
+  let songs = 0, withCm = 0, notes = 0, good = 0, bad = 0, moves = 0, against = 0, named = false;
+  const play = (off) => {
+    const orig = D.Composer.prototype.countermelody, bars = [];
+    if (off) D.Composer.prototype.countermelody = () => [];
+    for (let seed = 1; seed <= 16; seed++) {
+      const c = new D.Composer({ seed, style: 0.45, energy: 0.5 }), seen = new Set();
+      for (let b = 0; b < 120; b++) {
+        const bar = c.nextBar(), song = c.song, beat = 60 / c.tempo, C = song.cm, mine = (e) => C && e.inst === C.inst && e.pan === -0.25;
+        bars.push(bar.events.filter((e) => !mine(e)).map((e) => `${e.inst}${e.note}@${e.t.toFixed(4)}`).join(","));
+        if (off) continue;
+        seen.add(song);   // (a song decides on its countermelody at its first tune)
+        const cm = bar.events.filter(mine), tune = bar.events.filter((e) => LEADS.includes(e.inst) && e.pan === 0.12);
+        if (cm.length && bar.label.includes("countermelody")) named = true;
+        let prev = null, prevT = null;
+        for (const x of cm) {
+          const on = tune.filter((t) => t.t <= x.t + 0.03 && t.t + t.dur > x.t + 0.03).pop() || tune.find((t) => t.t > x.t && t.t < x.t + beat);
+          if (!on) { prev = x.note; continue; }
+          notes++;
+          const iv = mod12(on.note - x.note);
+          if ([3, 4, 8, 9].includes(iv)) good++;
+          if ([0, 7, 1, 2, 10, 11].includes(iv)) bad++;
+          if (prev !== null && prevT !== null && on.note !== prevT && x.note !== prev) { moves++; if (Math.sign(x.note - prev) !== Math.sign(on.note - prevT)) against++; }
+          prev = x.note; prevT = on.note;
+        }
+      }
+      if (!off) for (const song of seen) { songs++; if (song.cm) withCm++; }
+    }
+    D.Composer.prototype.countermelody = orig;
+    return bars;
+  };
+  const a = play(false), b = play(true), same = a.every((x, k) => x === b[k]);
+  check(`countermelody: in ${withCm} of ${songs} songs; ${(100 * good / notes).toFixed(0)}% of ${notes} notes a third or sixth under the tune, ${bad} a unison, fifth or rub; ${(100 * against / moves).toFixed(0)}% of its moves against the tune; named; the song the same without it`,
+    withCm >= songs * 0.25 && withCm <= songs * 0.7 && notes > 200 && good / notes > 0.9 && bad === 0 && against / moves > 0.55 && named && same, { withCm, songs, good, notes, bad, against, moves, named, same });
+}
+{
+  // meters: most songs in four, some a 12/8 shuffle (each beat in three), at the gentle end now and then a waltz or five, rarely 7/8,
+  // 9/8 or 6/8; some a 3+3+2 groove;
   // a bar is that many beats long, the kick starts it, the hats sit on the meter's grid, and it all plays clean
   const P = D.PRESETS.chillhop, seen = {}; let fits = true, grid = true;
   for (let seed = 1; seed <= 40; seed++) {
     const c = new D.Composer({ seed, style: P[0], energy: P[1], sheen: P[2], twist: P[3] });
     for (let b = 0; b < 12; b++) {
-      const bar = c.nextBar(), beat = 60 / c.tempo, n = { "3/4": 3, "5/4": 5, "7/8": 3.5 }[bar.meter] || 4;
+      const bar = c.nextBar(), beat = 60 / c.tempo, n = { "3/4": 3, "5/4": 5, "7/8": 3.5, "9/8": 3, "6/8": 2 }[bar.meter] || 4;
       if (b === 0) (seen[bar.meter] = seen[bar.meter] || []).push(seed);
       if (bar.meter === "3+3+2") { const kk = bar.events.filter((e) => e.inst === "kick").map((e) => e.t / beat); grid = grid && (!kk.length || kk.some((t) => Math.abs(t - 1.5) < 0.05)); }
       fits = fits && Math.abs(bar.seconds - n * beat) < 1e-6 && bar.events.every((e) => e.t >= 0 && e.t < bar.seconds);
-      const unit = bar.meter === "12/8" ? beat / 3 : beat / 2;
+      const unit = ["12/8", "9/8", "6/8"].includes(bar.meter) ? beat / 3 : beat / 2;
       if (bar.meter !== "4/4") for (const e of bar.events) if (e.inst === "hat" || e.inst === "kick") grid = grid && Math.abs(e.t / unit - Math.round(e.t / unit)) < 0.02 / unit + 0.01;
     }
   }
-  for (let seed = 41; !seen["7/8"] && seed < 600; seed++) {     // (7/8 is rare)
-    const c = new D.Composer({ seed, style: P[0], energy: P[1], sheen: P[2], twist: P[3] }), bar = c.nextBar();
-    if (bar.meter === "7/8") { seen["7/8"] = [seed]; fits = fits && Math.abs(bar.seconds - 3.5 * 60 / c.tempo) < 1e-6; }
-  }
-  for (let seed = 41; !seen["3+3+2"] && seed < 600; seed++) {   // (and the 3+3+2 groove: four beats, its kick on the one and the and of two, its snare on four)
-    const c = new D.Composer({ seed, style: P[0], energy: P[1], sheen: P[2], twist: P[3] }), bar = c.nextBar();
-    if (bar.meter === "3+3+2") seen["3+3+2"] = [seed];
+  const N = { "3/4": 3, "5/4": 5, "7/8": 3.5, "9/8": 3, "6/8": 2 }, U = { "12/8": 3, "9/8": 3, "6/8": 3 };
+  for (const m of ["7/8", "3+3+2", "9/8", "6/8"]) {                // (the rare ones: the first found; 9/8 and 6/8 each beat in three)
+    for (let seed = 41; !seen[m] && seed < 900; seed++) {
+      const c = new D.Composer({ seed, style: P[0], energy: P[1], sheen: P[2], twist: P[3] });
+      if (c.nextBar().meter !== m) continue;
+      seen[m] = [seed];
+      for (let b = 0; b < 8; b++) {
+        const bar = c.nextBar(), beat = 60 / c.tempo, unit = beat / (U[m] || 2);
+        fits = fits && Math.abs(bar.seconds - (N[m] || 4) * beat) < 1e-6 && bar.events.every((e) => e.t >= 0 && e.t < bar.seconds);
+        for (const e of bar.events) if (e.inst === "hat" || e.inst === "kick") grid = grid && Math.abs(e.t / unit - Math.round(e.t / unit)) < 0.02 / unit + 0.01;
+      }
+    }
   }
   let clean = true;
-  for (const m of ["3/4", "5/4", "12/8", "7/8", "3+3+2"]) {
+  for (const m of ["3/4", "5/4", "12/8", "7/8", "3+3+2", "9/8", "6/8"]) {
     const st = new D.Station({ seed: seen[m][0], style: P[0], energy: P[1], sheen: P[2], twist: P[3] });
     for (let b = 0; b < 10; b++) { const [l] = st.bar(); clean = clean && l.every(Number.isFinite) && maxAbs(l) <= 0.97; }
     clean = clean && st.state().label.includes(`(${m})`);
   }
   check(`meters: ${Object.entries(seen).map(([m, v]) => `${m} ${v.length}`).join(", ")} of 40 chillhop songs (7/8 the first of the rare ones found); bars the meter's length, kicks and hats on its grid, clean, named`,
-    ["4/4", "3/4", "12/8", "5/4", "7/8", "3+3+2"].every((m) => seen[m]) && seen["4/4"].length > 20 && fits && grid && clean, [seen, fits, grid, clean]);
+    ["4/4", "3/4", "12/8", "5/4", "7/8", "3+3+2", "9/8", "6/8"].every((m) => seen[m]) && seen["4/4"].length > 20 && fits && grid && clean, [seen, fits, grid, clean]);
 }
 {
   // the orchestra: twelve instruments as points in one space of numbers (orchestra.js), measured from many recordings;
