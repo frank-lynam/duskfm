@@ -155,6 +155,39 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check("a seed replays exactly; another seed doesn't", same && differ);
 }
 {
+  const same = (a, b) => a[0].length === b[0].length && a.every((ch, c) => ch.every((v, i) => v === b[c][i]));
+  const make = (seed) => new Engine(new Composer({ seed }), {});
+  const a = make(42), b = make(43);
+  const a1 = a.renderBar(), b1 = b.renderBar(), a2 = a.renderBar(), b2 = b.renderBar();
+  const controlA = make(42), expectedA1 = controlA.renderBar(), expectedA2 = controlA.renderBar();
+  const controlB = make(43), expectedB1 = controlB.renderBar(), expectedB2 = controlB.renderBar();
+  check("interleaved engines keep their own seeded synth state",
+    same(a1, expectedA1) && same(a2, expectedA2) && same(b1, expectedB1) && same(b2, expectedB2));
+}
+{
+  const same = (a, b) => a[0].length === b[0].length && a.every((ch, c) => ch.every((v, i) => v === b[c][i]));
+  const st = new D.Station({ seed: 42 });
+  st.bar();
+  D.synth.render("felt", 60, 0.2, 0.6, 0.3);   // a one-off note must not consume the station's next-bar state
+  const actual = st.bar();
+  const control = new D.Station({ seed: 42 });
+  control.bar();
+  const expected = control.bar();
+  check("a one-off note doesn't change the station's next bar", same(actual, expected));
+}
+{
+  const same = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+  const note = () => D.synth.render("felt", 60, 0.2, 0.6, 0.3);
+  synth.seedNoise(123);
+  const expected1 = note(), expected2 = note();
+  synth.seedNoise(123);
+  const actual1 = note(), st = new D.Station({ seed: 42 });
+  st.bar();
+  const actual2 = note();
+  check("engine construction and bars don't consume the varying one-off render stream",
+    same(actual1, expected1) && same(actual2, expected2) && !same(actual1, actual2));
+}
+{
   const tp = new fx.Tape(new Noise(1));
   const n = SR * 4, ys = [];
   for (let i = 0; i < n; i += 4096) {
@@ -172,6 +205,42 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   for (let i = 0; i + 441 <= fr.length; i += 441) sm.push(1200 * Math.log2(mean(fr.subarray(i, i + 441)) / 440));
   const cents = Math.max(...sm.map(Math.abs));
   check(`tape wobble like worn tape, not seasick (lo-fi end: +-${cents.toFixed(0)} cents)`, cents < 10, cents);
+}
+{
+  const n = 256, x = [Float64Array.from({ length: n }, (_, i) => i + 1), Float64Array.from({ length: n }, (_, i) => -(i + 1))];
+  const results = {};
+  for (const [name, effect] of [["tape", new fx.Tape(new Noise(1))], ["chorus", new fx.Chorus()]]) {
+    const before = effect.phase, y = effect.run(x, 0), h = effect.line.h, take = Math.min(h, n);
+    let history = true;
+    for (let c = 0; c < 2; c++) {
+      const expected = new Float64Array(h);   // zero-padded history followed by the newest dry samples
+      expected.set(x[c].slice(n - take), h - take);
+      history = history && effect.line.hist[c].every((v, i) => v === expected[i]);
+    }
+    results[name] = y === x && Math.abs(effect.phase - before - n / SR) < 1e-12 && history;
+  }
+  check("tape and chorus bypass stays dry but advances phase/history",
+    results.tape && results.chorus, results);
+}
+{
+  const n = 256, blocks = Array.from({ length: 6 }, (_, b) => [0, 1].map((c) =>
+    Float64Array.from({ length: n }, (_, i) => Math.sin(2 * Math.PI * 440 * (b * n + i) / SR + c * 0.2))));
+  const results = {};
+  for (const [name, effect, active] of [["tape", new fx.Tape(new Noise(1)), 1], ["chorus", new fx.Chorus(), 0.8]]) {
+    effect.run(blocks[0], active);
+    let previous = effect.run(blocks[1], active);
+    const jumps = [], depths = [], expectedDepths = [1 - n / (SR * 0.01), 0, n / (SR * 0.01), 1];
+    for (const [b, depth] of [[2, 0], [3, 0], [4, active], [5, active]]) {   // short blocks: both ramps span calls
+      const y = effect.run(blocks[b], depth);
+      jumps.push(Math.abs(y[0][0] - previous[0][n - 1]));
+      if (name === "tape") depths.push(effect.depth);
+      previous = y;
+    }
+    const depthOK = name !== "tape" || depths.every((value, i) => Math.abs(value - expectedDepths[i]) < 1e-9);
+    results[name] = { jumps, depths, pass: jumps.every((jump) => jump < 0.08) && depthOK };
+  }
+  check("tape and chorus crossfade both bypass edges across short blocks without a click",
+    results.tape.pass && results.chorus.pass, results);
 }
 {
   const cv = new Composer({ seed: 3, style: 0.3 });

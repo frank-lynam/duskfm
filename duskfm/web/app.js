@@ -30,13 +30,14 @@
   const keep = () => { try { localStorage.setItem("duskfm", JSON.stringify({ style: S.style, energy: S.energy, sheen: S.sheen, sheenSet: S.sheenSet, breath: S.breath, twist: S.twist, flavour: S.flavour, mood: S.mood, drift: S.drift, rain: S.rain, boost: S.boost, volume: S.volume })); } catch (e) { /* private mode: fine */ } };
 
   let ctx = null, gain = null, analyser = null, scope = null, worker = null, started = false, playing = false;
-  let nextTime = 0, pending = false, gen = 0, ready = [], holding = false, restUntil = 0, tuneMsg = 0, dropouts = 0;
-  const queued = [];                                 // {src, start, end}
+  let nextTime = 0, pending = false, pendingGen = -1, gen = 0, ready = [], holding = false, restUntil = 0, tuneMsg = 0, dropouts = 0;
+  const queued = [];                                 // {src, start, end, gen}
   let lastState = null, rate = 0;                   // how many times real time the engine renders here (smoothed)
+  let workerUrl = null, restartTimer = null, restartFailures = 0, lastRestartAt = 0, failedWorker = null;
 
   /* Diagnostics: what happened, kept on the device (the last 200 lines, in localStorage), so a stop on a phone can be
      told afterwards: the footer's "copy diagnostics" puts it on the clipboard. And a watchdog: an engine that hasn't
-     answered for 10 s while the music runs dry is restarted where it was. */
+     answered for 10 s while the music runs dry is restarted from its seed; already-scheduled audio keeps playing. */
   const LOGKEY = "duskfm-log";
   const diag = (() => { try { return JSON.parse(localStorage.getItem(LOGKEY) || "[]"); } catch (e) { return []; } })();
   function note(text) {
@@ -47,17 +48,37 @@
     try { localStorage.setItem(LOGKEY, JSON.stringify(diag)); } catch (e) { /* full or private: the copy in memory still works */ }
   }
   let pendingSince = 0;
+  function scheduleEngineRestart(why) {
+    if (restartTimer) return;
+    if (performance.now() - lastRestartAt > 30000) restartFailures = 0;   // only sustained health resets the backoff
+    const delay = Math.min(10000, 500 * (2 ** restartFailures));
+    restartFailures += 1;
+    pending = true; pendingSince = performance.now();   // hold the pump while the old worker is quiescent
+    note(`${why}; restarting in ${delay} ms`);
+    showError("The engine hiccuped; restarting it while the scheduled music plays…");
+    restartTimer = setTimeout(() => { restartTimer = null; restartEngine(why); }, delay);
+  }
   function restartEngine(why) {
-    note("restarting the engine: " + why);
+    if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }
+    lastRestartAt = performance.now();
+    note("restarting the engine from the station seed: " + why + "; scheduled audio continues");
     try { worker.terminate(); } catch (e) { /* gone already */ }
-    worker = makeWorker();
-    worker.postMessage({ op: "start", settings: { ...settings(), seed: lastState ? lastState.seed : S.seed } });
-    gen++; pending = false; pump();
+    if (workerUrl) { URL.revokeObjectURL(workerUrl); workerUrl = null; }
+    gen++; pending = false; pendingGen = -1; pendingSince = 0; ready = []; restUntil = 0; failedWorker = null;
+    try {
+      worker = makeWorker();
+      worker.postMessage({ op: "start", id: gen, settings: { ...settings(), seed: lastState ? lastState.seed : S.seed } });
+      pump();
+    } catch (e) {
+      worker = null;
+      note("engine restart failed: " + e);
+      scheduleEngineRestart("it could not restart");
+    }
   }
   setInterval(() => {
     if (!worker || !playing) return;
     if (pending && performance.now() - pendingSince > 10000 && (!ctx || holding || nextTime - ctx.currentTime < 3))
-      restartEngine(`no bar for ${((performance.now() - pendingSince) / 1000).toFixed(0)} s`);
+      scheduleEngineRestart(`no bar for ${((performance.now() - pendingSince) / 1000).toFixed(0)} s`);
     if (ctx && ctx.state !== "running" && !document.hidden) { note("audio was " + ctx.state + ": resuming"); ctx.resume(); }
   }, 2000);
   document.addEventListener("visibilitychange", () => note(document.hidden ? "page hidden" : "page shown"));
@@ -74,10 +95,15 @@
   function makeWorker() {
     const src = $("dusk-engine").textContent;
     const url = URL.createObjectURL(new Blob([src], { type: "text/javascript" }));
+    workerUrl = url;
     const w = new Worker(url);
-    w.onmessage = onWorker;
-    w.onerror = (e) => { note("engine crashed: " + (e.message || e)); showError("The engine stopped: " + (e.message || e) + " (restarting it)");
-                         setTimeout(() => restartEngine("it crashed"), 500); };
+    w.onmessage = (m) => { if (worker === w) onWorker(m); };   // a terminated worker cannot touch its replacement
+    w.onerror = (e) => {
+      if (worker !== w) return;
+      failedWorker = w;
+      note("engine crashed: " + (e.message || e)); showError("The engine stopped: " + (e.message || e) + " (restarting it)");
+      scheduleEngineRestart("it crashed");
+    };
     return w;
   }
 
@@ -125,7 +151,7 @@
   function boot() {
     note(`page opened: duskfm ${VERSION}, ${navigator.userAgent.slice(0, 80)}`);
     worker = makeWorker();
-    worker.postMessage({ op: "start", settings: { ...settings(), seed: S.seed, slow: num(hash.get("slow"), 1) } });
+    worker.postMessage({ op: "start", id: gen, settings: { ...settings(), seed: S.seed, slow: num(hash.get("slow"), 1) } });
     setInterval(pump, 250);
     setInterval(() => { if (rate) perf(); }, 1000);
     pump();
@@ -175,10 +201,14 @@
     ui();
   }
 
-  function request() { pending = true; pendingSince = performance.now(); worker.postMessage({ op: "bar", id: gen }); }
+  function request() {
+    if (pending || !worker || restartTimer) return;
+    pending = true; pendingGen = gen; pendingSince = performance.now();
+    worker.postMessage({ op: "bar", id: gen });
+  }
 
   function pump() {
-    if (pending || !worker) return;
+    if (pending || !worker || restartTimer) return;
     if (!ctx) { if (readySecs() < PREBUFFER) request(); return; }       // not playing yet: getting ready
     if (holding) { request(); return; }                                 // tapped: filling up before it sounds
     const have = nextTime - ctx.currentTime;
@@ -188,15 +218,23 @@
 
   function onWorker(m) {
     const msg = m.data;
-    if (msg.op === "error") { pending = false; note("engine error: " + msg.message); showError("The engine hit a problem: " + msg.message); return; }
-    if (msg.op !== "bar") return;
-    pending = false;
+    if (msg.op === "error") {
+      failedWorker = worker;               // any error can leave partial state; only a replacement worker clears it
+      note("engine error: " + msg.message);
+      showError("The engine hit a problem: " + msg.message);
+      scheduleEngineRestart("it hit an error");
+      return;
+    }
+    if (msg.op !== "bar" || failedWorker === worker) return;
+    if (!pending || msg.id !== pendingGen) return;                       // duplicate or unrelated: leave the request alone
+    if (restartTimer) { clearTimeout(restartTimer); restartTimer = null; }   // a healthy answer cancels a watchdog restart
+    pending = false; pendingGen = -1; showError("");
+    if (msg.id !== gen) { pump(); return; }      // obsolete render finished: now request only the latest generation
     if (msg.ms > 0) {
       const now = msg.L.length / SR / (msg.ms / 1000);
       rate = rate ? rate * 0.7 + now * 0.3 : now;
       perf();
     }
-    if (msg.id !== gen) { pump(); return; }         // rendered before a skip: not wanted
     if (!ctx || holding) ready.push(msg); else schedule(msg);
     if (holding && playing) release();
     // comfortably ahead, the engine rests between bars (half as long as a bar took), so the device isn't flat out
@@ -217,20 +255,26 @@
     }
     const at = Math.max(nextTime, ctx.currentTime + 0.05);
     src.start(at);
-    const item = { src, start: at, end: at + n / SR };
+    const item = { src, start: at, end: at + n / SR, gen };
     queued.push(item);
     src.onended = () => { const i = queued.indexOf(item); if (i >= 0) queued.splice(i, 1); pump(); };
     nextTime = item.end;
     const state = msg.state;
-    setTimeout(() => { if (queued.includes(item) || ctx.currentTime >= item.start) showState(state); }, Math.max(0, (at - ctx.currentTime) * 1000));
+    const showWhenPlaying = () => {
+      if (item.gen !== gen || !queued.includes(item)) return;
+      if (!playing || !ctx || ctx.state !== "running") { setTimeout(showWhenPlaying, 250); return; }
+      const remaining = item.start - ctx.currentTime;
+      if (remaining > 0.05) { setTimeout(showWhenPlaying, Math.max(30, remaining * 1000)); return; }
+      showState(state);
+    };
+    setTimeout(showWhenPlaying, Math.max(0, (at - ctx.currentTime) * 1000 + 30));
   }
 
   /* a new song: what's queued is dropped, except the bar that's sounding and the one after it (so there's music to
      play while the new song is made: the change lands a bar later, without a gap) */
   function flush() {
     note("new song (flush)");
-    gen++;
-    pending = false;
+    gen++;                                       // an in-flight old bar finishes before the latest generation is requested
     if (!ctx || holding) { ready = []; pump(); return; }
     $("band").textContent = "retuning…";
     const now = ctx.currentTime;
@@ -246,7 +290,7 @@
 
   function send(change) {
     note("set " + JSON.stringify(change));
-    if (worker) worker.postMessage({ op: "set", settings: change });
+    if (worker) worker.postMessage({ op: "set", id: gen, settings: change });
     keep();
   }
 
@@ -771,5 +815,5 @@
   boot();
   // what's going on, for tests and the curious (read-only)
   window.duskfm = { diagnostics: () => diag.slice(), status: () => ({ playing, started, queued: queued.length, ready: readySecs(), ahead: ctx && !holding ? nextTime - ctx.currentTime : 0, holding, dropouts, rate,
-    state: lastState, settings: { ...S }, rate, time: ctx ? ctx.currentTime : 0 }) };
+    pending, generation: gen, restarting: Boolean(restartTimer), failed: Boolean(failedWorker), state: lastState, settings: { ...S }, time: ctx ? ctx.currentTime : 0 }) };
 })();

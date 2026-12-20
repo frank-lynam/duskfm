@@ -26,7 +26,13 @@
   keys, `player.py` pipes to paplay / pw-cat / aplay. housefm uses `Station(format="f32")`.
 - **A seed replays a session exactly, within one version.** Across versions it needn't: change the composer freely
   (the owner's call: anyone wanting an old seed's music installs that version). Don't add code or fixtures to keep old
-  seeds or old output identical.
+  seeds or old output identical. Synth noise/wander state is captured and restored around engine construction and each
+  `Engine.renderBar()`; `Station` restores its seed before warm-up, captures the warmed state, then restores the outside
+  one-off stream. Keep interleaved engines and one-off notes independent in both directions without making one-offs identical.
+- **Page worker messages carry generation ids.** A stale reply or error must not clear a newer request's `pending` state.
+  Flush leaves an old render in flight and requests only the latest generation after its reply; any error quarantines
+  that worker until replacement. Restarts drop unplayed bars from the old engine but leave already-scheduled Web Audio
+  playing; metadata timers wait through pause/resume and cancel on generation or queue removal.
 - **Sheen** scales everything it adds (the air shelf, widener, sub, density, the sway); the engine skips
   that work at 0. The breath dial (`gestures.js`: breaths, gasps, moans before the tune's phrases) has its own
   randomness (`grng`) so moving it mid-song doesn't reshuffle the song; so does the ensemble, always on (`weird.js`, the ensemble from fractals, automata, chaos and sound objects; `Composer.ensemble`,

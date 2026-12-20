@@ -1,5 +1,5 @@
 # Tests on every push; publishing uses PyPI Trusted Publishing (no tokens stored):
-#   - publishing a GitHub release (tag vX.Y.Z, matching __version__) uploads to PyPI
+#   - publishing a GitHub release (tag vVERSION, matching Python and JS) uploads to PyPI
 #   - running this workflow by hand (Actions -> Publish -> Run workflow) uploads to TestPyPI
 name: Publish
 
@@ -51,10 +51,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Check the release tag matches __version__
+      - name: Check the release tag and engine versions match
         if: github.event_name == 'release'
         run: |
           version=$(python -c "import re; print(re.search(r'__version__ = \"(.+?)\"', open('duskfm/__init__.py').read()).group(1))")
+          js_version=$(python -c "import re; print(re.search(r'D.VERSION = \"(.+?)\"', open('duskfm/web/station.js').read()).group(1))")
+          if [ "$version" != "$js_version" ]; then
+            echo "duskfm.__version__ $version doesn't match D.VERSION $js_version"; exit 1
+          fi
           if [ "v$version" != "${GITHUB_REF_NAME}" ]; then
             echo "Tag ${GITHUB_REF_NAME} doesn't match duskfm.__version__ $version"; exit 1
           fi

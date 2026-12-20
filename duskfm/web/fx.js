@@ -30,6 +30,14 @@
   /* A delay line read at a moving (fractional) position: chorus, and tape's wow and flutter. delay(i, c) in samples. */
   class ModDelay {
     constructor(maxDelayS) { this.h = int(maxDelayS * SR) + 4; this.hist = stereo(this.h); }
+    skip(x) {                                 // bypassed audio still feeds the delay line: no stale burst on return
+      const h = this.h, n = x[0].length;
+      for (let c = 0; c < 2; c++) {
+        const buf = F(h + n);
+        buf.set(this.hist[c]); buf.set(x[c], h);
+        this.hist[c] = buf.slice(buf.length - h);
+      }
+    }
     run(x, delay) {
       const h = this.h, n = x[0].length, out = stereo(n);
       for (let c = 0; c < 2; c++) {
@@ -48,28 +56,90 @@
   }
 
   class Tape {
-    constructor(rng) { this.line = new ModDelay(0.03); this.phase = 0.0; this.wowRate = 0.35 + rng.random() * 0.3; }
+    constructor(rng) {
+      this.line = new ModDelay(0.03); this.phase = 0.0; this.wowRate = 0.35 + rng.random() * 0.3;
+      this.level = null; this.depth = null; this.targetDepth = null; this.depthRate = 0; this.ramping = false;
+    }
     run(x, depth) {
-      if (depth <= 0.001) return x;
-      const n = x[0].length, p0 = this.phase, d = F(n);
+      const target = depth > 0.001 ? 1 : 0, targetDepth = target ? depth : 0, n = x[0].length;
+      if (this.level === null) {
+        this.level = target; this.depth = targetDepth; this.targetDepth = targetDepth;
+      }
+      if (this.targetDepth !== targetDepth) {               // a dial move during a ramp starts a fresh, smooth rate
+        this.targetDepth = targetDepth;
+        if (this.ramping) this.depthRate = (targetDepth - this.depth) / (SR * 0.01);
+      }
+      if (this.level !== target && !this.ramping) {
+        this.ramping = true;
+        this.depthRate = (targetDepth - this.depth) / (SR * 0.01);
+      }
+      if (!this.ramping) { this.level = target; this.depth = targetDepth; }
+      if (!this.ramping && this.level === 0 && target === 0) {   // steady bypass: dry, but keep time/history moving
+        this.phase += n / SR;
+        this.line.skip(x);
+        return x;
+      }
+      let levels = null, depths = null;
+      if (this.ramping) {
+        levels = F(n); depths = F(n);
+        let level = this.level, amount = this.depth;
+        const levelStep = 1 / (SR * 0.01), depthStep = Math.abs(this.depthRate);
+        for (let i = 0; i < n; i++) {
+          level += Math.max(-levelStep, Math.min(levelStep, target - level));
+          amount += Math.max(-depthStep, Math.min(depthStep, targetDepth - amount));
+          levels[i] = level; depths[i] = amount;
+        }
+        this.level = level; this.depth = amount;
+        if (level === target && amount === targetDepth) { this.ramping = false; this.depthRate = 0; }
+      }
+      const p0 = this.phase, d = F(n);
       for (let i = 0; i < n; i++) {
-        const t = p0 + i / SR;
-        d[i] = ((6 + depth * 1.0 * Math.sin(TAU * this.wowRate * t) + depth * 0.015 * Math.sin(TAU * 7.3 * t)) * SR) / 1000;
+        const t = p0 + i / SR, amount = depths ? depths[i] : targetDepth;
+        d[i] = ((6 + amount * Math.sin(TAU * this.wowRate * t) + amount * 0.015 * Math.sin(TAU * 7.3 * t)) * SR) / 1000;
       }
       this.phase = p0 + (n - 1) / SR + 1 / SR;
-      return this.line.run(x, (i) => d[i]);
+      const wet = this.line.run(x, (i) => d[i]);
+      if (!levels) return wet;
+      const out = stereo(n);
+      for (let i = 0; i < n; i++) {
+        const m = levels[i];
+        for (let c = 0; c < 2; c++) out[c][i] = x[c][i] * (1 - m) + wet[c][i] * m;
+      }
+      return out;
     }
   }
 
   class Chorus {
-    constructor() { this.line = new ModDelay(0.04); this.phase = 0.0; }
+    constructor() { this.line = new ModDelay(0.04); this.phase = 0.0; this.level = null; this.ramping = false; }
     run(x, mix) {
-      if (mix <= 0.001) return x;
-      const n = x[0].length, p0 = this.phase;
+      const target = Math.max(0, mix), n = x[0].length;
+      if (this.level === null) { this.level = target; this.ramping = false; }
+      const edge = (this.level <= 0.001) !== (target <= 0.001);
+      if (edge) this.ramping = true;
+      else if (!this.ramping) this.level = target;
+      else if (this.level === target) this.ramping = false;
+      const crossing = this.ramping;
+      if (!crossing) this.level = target;
+      if (!crossing && this.level <= 0.001 && target <= 0.001) {
+        this.phase += n / SR;
+        this.line.skip(x);
+        return x;
+      }
+      const p0 = this.phase;
       this.phase = p0 + (n - 1) / SR + 1 / SR;
       const wet = this.line.run(x, (i, c) => ((12 + 1.5 * Math.sin(TAU * 0.5 * (p0 + i / SR) + (c ? 1.7 : 0))) * SR) / 1000);
       const out = stereo(n);
-      for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = x[c][i] * (1 - mix * 0.5) + wet[c][i] * mix * 0.7;
+      if (!crossing) {
+        for (let c = 0; c < 2; c++) for (let i = 0; i < n; i++) out[c][i] = x[c][i] * (1 - target * 0.5) + wet[c][i] * target * 0.7;
+        return out;
+      }
+      const step = 1 / (SR * 0.01);
+      for (let i = 0; i < n; i++) {
+        this.level += Math.max(-step, Math.min(step, target - this.level));
+        if (this.level === target) this.ramping = false;
+        const m = this.level;
+        for (let c = 0; c < 2; c++) out[c][i] = x[c][i] * (1 - m * 0.5) + wet[c][i] * m * 0.7;
+      }
       return out;
     }
   }
