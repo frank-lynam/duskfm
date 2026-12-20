@@ -50,5 +50,5 @@
     }
   }
   D.Station = Station;
-  D.VERSION = "2026.12.20";
+  D.VERSION = "2026.12.20.1";
 })(globalThis.DUSK = globalThis.DUSK || {});
