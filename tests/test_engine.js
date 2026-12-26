@@ -967,6 +967,21 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const high = synth.render("jazzsax", 88, 0.5, 0.6, 0);
   check("the tenor sax takes the tune in some songs (lo-fi, city pop), kept in its range",
     sax({ style: 0.1 }) && sax({ style: 0.5, flavour: "city" }) && high.every(Number.isFinite) && maxAbs(high) > 0.01);
+  // lo-fi's orchestra sits in the background (soft: warmer and further back, the tune at its own level); the instruments recorded played straight get a
+  // player's vibrato from the composer, the recipes staying as measured
+  const vPlain = O.render(69, 1.5, 0.6, { timbre: "violin", seed: 1 }), vSoft = O.render(69, 1.5, 0.6, { timbre: "violin", seed: 1, soft: true });
+  let orchEvs = 0, nSoft = 0, vib = 0, straight = 0;
+  for (let seed = 1; seed <= 40 && orchEvs < 200; seed++) {
+    const c = new Composer({ seed, style: 0.1, energy: 0.5 });
+    for (let i = 0; i < 12; i++) for (const e of c.nextBar().events) if (e.inst === "orch" && e.opt) {
+      orchEvs++; nSoft += !!e.opt.soft;
+      if (["violin", "cello", "oboe", "clarinet", "horn"].includes(c.song.orch && c.song.orch.main)) { straight++; vib += e.opt.vibrato > 0; }
+    }
+  }
+  check(`orchestra in lo-fi's background: warmer (${Math.round(centroid(vSoft))} vs ${Math.round(centroid(vPlain))} Hz), ${nSoft}/${orchEvs} lo-fi notes soft; a player's vibrato on ${vib}/${straight} notes of the instruments recorded straight, the recipes as measured`,
+    centroid(vSoft) < 0.8 * centroid(vPlain) && orchEvs > 0 && nSoft === orchEvs && straight > 0 && vib === straight
+      && O.RECIPES.violin.vibDepth === 0,
+    [rmsDb(vSoft), rmsDb(vPlain), centroid(vSoft), centroid(vPlain), orchEvs, nSoft, vib, straight]);
 }
 {
   // the ensemble (always on; 0 here, for the test, leaves it out): each song draws a line-up from weird.js, by section, and the music the
@@ -1104,7 +1119,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   let songs = 0, glassy = 0, twice = 0;
   for (let seed = 1; seed <= 12; seed++) { const c = new D.Composer({ seed, style: 0.5, energy: 0.6, band: 1 }); let last = null, prev = false;
     for (let b = 0; b < 400; b++) { c.nextBar(); if (c.lineup && c.lineup !== last) { last = c.lineup; songs++; const g = !!c.lineup.roles.glass; glassy += g; twice += g && prev; prev = g; } } }
-  check(`the chaos glass is rare: ${glassy} of ${songs} songs, never two running`, songs >= 30 && glassy >= 1 && glassy / songs < 0.22 && twice === 0, [glassy, songs, twice]);
+  check(`the chaos glass is rare: ${glassy} of ${songs} songs, never two running`, songs >= 30 && glassy / songs > 0.06 && glassy / songs < 0.22 && twice === 0, [glassy, songs, twice]);
 }
 {
   // a set, not separate songs: the next song in a related key, the beat and a filter sweep through the handover; the
@@ -1211,7 +1226,7 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   }
   const a = onbIn / onb, k = pushK / Math.max(1, push), q = rub / held;
   // and the ensemble builds on purpose: the ground, then what plays with the drums, then what answers the tune, the sparkle last
-  const STAGE = { bed: 0, cheb: 0, keys: 1, kit: 1, driver: 1, euclid: 1, folder: 1, toms: 1, harp: 2, counter: 2, rings: 2, fireflies: 2, titan: 2, glass: 3, candy: 3, riser: 3 };
+  const STAGE = { bed: 0, cheb: 0, keys: 1, kit: 1, driver: 1, euclid: 1, folder: 1, toms: 1, harp: 2, counter: 2, rings: 2, fireflies: 2, titan: 2, glass: 2, candy: 3, riser: 3 };
   for (let seed = 1; seed <= 12; seed++) { const c = new Composer({ seed, style: seed / 12, energy: 0.6, band: 1 }); for (let n = 0; n < 60; n++) { c.nextBar(); if (c.lineup && !orders.includes(c.lineup.order)) orders.push(c.lineup.order); } }
   const built = orders.length >= 8 && orders.every((o) => o.every((r, j) => j === 0 || STAGE[o[j - 1]] <= STAGE[r]));
   check(`playing together: ${(100 * a).toFixed(0)}% of the tune's on-beat notes in the chord, ${(100 * k).toFixed(0)}% of its pushed notes with a kick, ${(100 * q).toFixed(1)}% of its held notes rubbing; every song locked ${Math.min(...locks).toFixed(2)} or more; ${orders.length} ensembles built ground first, sparkle last`,

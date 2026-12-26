@@ -246,13 +246,14 @@
      before the vibrato comes in), vibWide (times the recipe's vibrato), breath (dB more air, at pp, none at ff),
      growl (0..1, at ff: a hum through the horn, rough and brighter), vibDrift and vibUneven (how much a vibrato's speed
      and width wander, slowly: 0.06 and 0.15 if not given; no player's is a perfect sine), vibDip (0..1: how much of its
-     swing above the note it gives up: 0 even, 1 all below), vibColour (times the measured swell and brightening) } */
+     swing above the note it gives up: 0 even, 1 all below), vibColour (times the measured swell and brightening), soft
+     (lo-fi's background: darker, a low-pass at 2.1 kHz) } */
   function render(note, dur, vel, opt = {}) {
     opt = Object.assign({}, PLAYS[opt.play] || {}, opt);
     const r = timbre(opt.timbre || "cello"), rng = new D.Noise(((opt.seed || 1) * 2654435761 + note * 97) >>> 0);
     const f = 440 * Math.pow(2, (note - 69) / 12), env = atVel(r, vel, note);
     const phases = F(TABLE / 2); for (let k = 0; k < phases.length; k++) phases[k] = rng.uniform(0, TAU);
-    const steady = cycles(r, env, f, 0, phases);
+    const steady = cycles(r, env, f, opt.soft ? -3.5 : 0, phases);   // soft (lo-fi's background): darker by 3.5 dB an octave
     const [t0, t1, t2] = steady.tables;
     // softer is darker: as the note swells in and dies away (and between), its colour moves toward a darker one, as
     // much as the recordings' did (tiltA on the way in, tiltR on the way out: how much darker per 10 dB softer; below 0,
@@ -331,8 +332,11 @@
       lp += (1 - 0.97 * d) * (shaped[i] - lp);
       out[i] += lp * amp * Math.exp(lnTen * shim[2] * wv[2][i >> 6]);
     }
-    const k = LEVEL * vel; for (let i = 0; i < n; i++) out[i] *= k;
-    return out;
+    const k = LEVEL * vel;
+    if (!opt.soft) { for (let i = 0; i < n; i++) out[i] *= k; return out; }
+    const back = D.synth.lowpass(out, 2100, 1);           // soft: further off (the recipes stay as measured; the level is the composer's)
+    for (let i = 0; i < n; i++) back[i] *= k;
+    return back;
   }
 
   D.orchestra = { RECIPES, PLAYS, BANDS, SCALARS, ENVS, VECTOR_LENGTH, NAMES: Object.keys(RECIPES), vector, fromVector, timbre, render };

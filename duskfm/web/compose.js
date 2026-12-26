@@ -217,8 +217,12 @@
   const ORCH_NAMES = { flute: "flute", clarinet: "clarinet", sax: "alto sax", tenorsax: "tenor sax", trumpet: "trumpet", violin: "violin",
     oboe: "oboe", cello: "cello", horn: "French horn" };
   const ORCH_JAZZ = { sax: 0.7, tenorsax: 0.9, trumpet: 0.6, clarinet: 0.5, flute: 0.2 };
+  // the strings, the oboe, the clarinet and the horn were recorded played straight (a library's non-vibrato takes: the
+  // recipes measure none), so their song's player adds one: [cents, Hz]
+  const ORCH_VIB = { violin: [11, 5.2], cello: [9.5, 4.8], oboe: [6, 5.1], clarinet: [4.5, 4.9], horn: [3.5, 4.4] };
+  const orchOpt = (O, soft) => Object.assign({ timbre: O.blend, play: O.play, soft }, O.vib ? { vibrato: O.vib[0], rate: O.vib[1] } : {});
   const COMPS = { felt: [0.0, 1.0], rhodes: [0.0, 0.55], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
-  const WEIGHT = { felt: 1.6, rhodes: 0.8, organ: 0.4, jazzsax: 0.35, orch: 1.6 };   // the organ and the sax: now and then, not every other song; the Rhodes a regular, the felt piano still lo-fi's own
+  const WEIGHT = { felt: 1.8, rhodes: 0.8, organ: 0.4, jazzsax: 0.3, orch: 0.55 };   // the organ, sax and orchestra: colour now and then, not every other song; the Rhodes a regular, the felt piano still lo-fi's own
   const NAMES = {
     felt: "felt piano", rhodes: "electric piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", orch: "orchestra",
     pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio",
@@ -449,7 +453,7 @@
         const ks = Object.keys(ORCH_LEADS).filter((k) => k !== this.lastOrch), main = r.choices(ks, ks.map((k) => ORCH_LEADS[k][0]));
         const other = r.choice(Object.keys(ORCH_LEADS).filter((k) => k !== main)), mix = r.uniform(0, 0.3);
         const jazz = r.random() < (ORCH_JAZZ[main] || 0) * (st < 0.5 ? 1 : 0.5);
-        orch = { main, blend: { [main]: 1 - mix, [other]: mix }, play: jazz ? "jazz" : undefined, lo: ORCH_LEADS[main][1], hi: ORCH_LEADS[main][2],
+        orch = { main, blend: { [main]: 1 - mix, [other]: mix }, play: jazz ? "jazz" : undefined, vib: ORCH_VIB[main], lo: ORCH_LEADS[main][1], hi: ORCH_LEADS[main][2],
           name: ORCH_NAMES[main] + (jazz ? " (jazz)" : "") };
         this.lastOrch = main;
       }
@@ -1576,7 +1580,9 @@
           const x = ev(t, s.leadInst, nt, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1) * (1 - 0.35 * this.flowness), 0.12);
           if (s.leadInst === "orch" && song.orch) {     // the song's orchestral lead, the tune moved by octaves into its range
             const O = song.orch; while (x.note > O.hi) x.note -= 12; while (x.note < O.lo) x.note += 12;
-            x.opt = { timbre: O.blend, play: O.play };
+            x.opt = orchOpt(O, this.style < 0.45);       // in lo-fi, warmer and further back (its level stays the tune's)
+          } else if (s.leadInst === "jazzsax" && this.style < 0.45) {
+            x.opt = { soft: true };
           }
           evs.push(x);
         }
@@ -1653,8 +1659,9 @@
         if (want(0.9)) L.roles.bed = one(BEDS);
         if (want(0.7)) L.roles.harp = { pattern: one(["up", "updown", "skip", "chaos"]), oct: one([0, 12, 12]) };
         if (want(0.6)) L.roles.counter = one(["reed", "reed", "bell"]);
-        // chaos glass: a signature, so a rare one (about a song in seven at full band), never two songs running
-        if (!(this.lineup && this.lineup.roles.glass) && want(0.09)) L.roles.glass = true;
+        // chaos glass: a signature, so a rare one (about a song in eight at full band, after the density keeps its share:
+        // it answers the tune, so it's in the middle of the build), never two songs running
+        if (!(this.lineup && this.lineup.roles.glass) && want(0.2)) L.roles.glass = true;
         if (want(0.6)) L.roles.kit = ["heart", "crumple", "bubble"].filter(() => g.random() < 0.65);
         if (want(0.45)) L.roles.driver = one(["clockwork", "breathseq", "atp"]);
         if (want(0.5 * (1 + this.wildness))) L.roles.candy = ["bounce", "doppler", "stutter", "ice"].filter(() => g.random() < 0.6);
@@ -1686,7 +1693,7 @@
         if (this.flowness > 0.5) { delete L.roles.candy; delete L.roles.riser; delete L.roles.toms; }   // flow: nothing that jumps out
         // built on purpose: the ground first (a bed under the chords), then what plays with the drums, then what answers the
         // tune, the sparkle last (and a sparse song keeps the ground and drops the sparkle); the order within each, the song's own
-        const BUILD = { bed: 0, cheb: 0, keys: 1, kit: 1, driver: 1, euclid: 1, folder: 1, toms: 1, harp: 2, counter: 2, rings: 2, fireflies: 2, titan: 2, glass: 3, candy: 3, riser: 3 };
+        const BUILD = { bed: 0, cheb: 0, keys: 1, kit: 1, driver: 1, euclid: 1, folder: 1, toms: 1, harp: 2, counter: 2, rings: 2, fireflies: 2, titan: 2, glass: 2, candy: 3, riser: 3 };
         L.order = Object.keys(L.roles).map((k) => [k, (BUILD[k] ?? 2) + g.random()]).sort((a, b) => a[1] - b[1]).map(([k]) => k);
         for (const k of L.order.splice(Math.max(1, Math.round(L.order.length * ((song.char && song.char.density) || 1))))) delete L.roles[k];
         L.most = L.order.length;
@@ -1846,7 +1853,7 @@
         if (best === null || [1, 2, 10, 11].includes(mod(tn - best, 12))) { C.last = null; return; }   // (no chord tone sits well under it: it rests)
         const t = at(b, 0, 0.002, g), dur = (end - b) * beat * 0.92;
         const x = ev(t, C.inst, best, dur, 0.5 * (s.kind === "lift" ? 1 : 0.85), -0.25);
-        if (C.inst === "orch" && song.orch) { const O = song.orch; while (x.note < O.lo) x.note += 12; x.opt = { timbre: O.blend, play: O.play }; }
+        if (C.inst === "orch" && song.orch) { const O = song.orch; while (x.note < O.lo) x.note += 12; x.opt = orchOpt(O, this.style < 0.45); if (this.style < 0.45) x.vel *= 0.8; }   // the countermelody, behind the tune
         out.push(x); C.last = best; prevT = tn;
       });
       C.lastTune = prevT;
