@@ -1236,5 +1236,34 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   check(`otherwave is all one: its low drum on the tune's notes ${(100 * on / drums).toFixed(0)}% of the time (${tb} bars with a tune), the throat on its chord-true harmonics, every song locked all the way`,
     on / drums > 0.8 && tb > 40 && locked && clean, [on, drums, tb, locked, clean]);
 }
+{
+  // Rhodes electric piano: warm, in-tune, velocity-sensitive tine, clean audio, and shows up in lo-fi/chillhop
+  const soft = render("rhodes", 60, 1.0, 0.35, 0.0), hard = render("rhodes", 60, 1.0, 0.9, 0.0);
+  const f0 = D.midiHz(60), peaks = harmonicPeaks(hard.subarray(Math.trunc(0.05 * SR), Math.trunc(0.8 * SR)), f0, 3);
+  const cSoft = centroid(soft), cHard = centroid(hard);
+  let seen = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const c = new Composer({ seed, style: 0.05, energy: 0.5 });
+    for (let i = 0; i < 8; i++) if (c.nextBar().events.some((e) => e.inst === "rhodes")) { seen++; break; }
+  }
+  check(`rhodes: warm electric piano (centroid ${Math.round(cSoft)}->${Math.round(cHard)} Hz with velocity, fundamental leads), heard in ${seen}/20 lo-fi songs`,
+    soft.every(Number.isFinite) && hard.every(Number.isFinite) && maxAbs(hard) <= 1 && peaks[0] > peaks[1] && cHard > cSoft && cHard < 2000 && seen >= 2,
+    { cSoft, cHard, peaks, seen });
+}
+{
+  // Berlin sequencer (kosmische): stereo detune, accent brightens, and polymetric cycles appear across seeds
+  const plain = synth.render("seq", 48, 0.25, 0.8, 0.8, 0, 0, { cut: 0.4, env: 0.5, pan: 0, accent: 0 });
+  const acc = synth.render("seq", 48, 0.25, 0.8, 0.8, 0, 0, { cut: 0.4, env: 0.5, pan: 0, accent: 1 });
+  const stereoDiff = plain[0].some((v, i) => Math.abs(v - plain[1][i]) > 1e-4);
+  const cPlain = centroid(plain[0]), cAcc = centroid(acc[0]);
+  let poly = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const c = new Composer({ seed, flavour: "kosmo", style: 0.8, energy: 0.55 });
+    c.nextBar();
+    if (c.song.kosmo && c.song.kosmo.pat.length !== 16) poly++;
+  }
+  check(`kosmische seq: stereo width, accent opens filter (${Math.round(cPlain)}->${Math.round(cAcc)} Hz), polymetric cycles in ${poly}/20 songs`,
+    stereoDiff && cAcc > cPlain && poly >= 2, { stereoDiff, cPlain, cAcc, poly });
+}
 console.log(failed ? "FAILED" : "ALL PASSED");
 process.exit(failed ? 1 : 0);

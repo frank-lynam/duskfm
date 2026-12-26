@@ -90,7 +90,7 @@
   }
 
   const PAD = 0.68, POLY = 0.15, ARP = 0.48, LEAD = 0.3, OOH = 0.1, SHAKER = 1.43, ORGAN = 0.2;   // organ, poly, lead: down (they dominated)
-  const FELT_LEVEL = 0.708, GTR_LEVEL = 0.225, EGTR_CLEAN = 0.2, EGTR_CRUNCH = 0.13;
+  const FELT_LEVEL = 0.708, RHODES_LEVEL = 0.24, GTR_LEVEL = 0.225, EGTR_CLEAN = 0.2, EGTR_CRUNCH = 0.13;
   const RING = 4.5;
 
   /* A struck or plucked string, summed from its partials (each a little sharp, on several strings a cent or so
@@ -192,6 +192,29 @@
     return scale(tone, (1 / (absMax(tone, int(0.3 * SR)) + 1e-9)) * vel * FELT_LEVEL);
   }
 
+  /* Fender Rhodes electric piano: struck tuning-fork tine (warm fundamental + fast-fading 2nd/3rd harmonics +
+     soft velocity-sensitive bell tine overtone), gentle suitcase tremolo, and warm asymmetric tube bark. */
+  function rhodes(f, dur, vel) {
+    const t = tAxis(dur + 1.4), n = t.length, hold = Math.min(int(dur * SR), n), tone = F(n);
+    const bellF = Math.min(f * 6.25, 4800), bellA = 0.09 + 0.16 * vel * vel;
+    const tremPh = RNG.random() * TAU;
+    const w1 = TAU * f, w2 = TAU * 2 * f, w3 = TAU * 3 * f, wb = TAU * bellF;
+    const d1 = Math.max(0.45, 0.9 * Math.pow(f / 262, 0.45)), d2 = d1 * 3.2, d3 = d1 * 6.5, db = 18 + 8 * (1 - vel);
+    for (let i = 0; i < n; i++) {
+      const ti = t[i];
+      const body = Math.sin(w1 * ti) * Math.exp(-ti * d1)
+        + (0.28 + 0.18 * vel) * Math.sin(w2 * ti) * Math.exp(-ti * d2)
+        + (0.08 + 0.12 * vel) * Math.sin(w3 * ti) * Math.exp(-ti * d3);
+      const tine = bellA * Math.sin(wb * ti) * Math.exp(-ti * db);
+      const att = Math.min(1, ti / 0.0035);
+      const rel = i >= hold ? Math.exp((-(i - hold) / SR) * 9) : 1;
+      const trem = 0.88 + 0.12 * Math.sin(TAU * 4.1 * ti + tremPh);
+      tone[i] = (body + tine) * att * rel * trem;
+    }
+    const warm = lowpass(warmth(tone, 1.3 + 0.55 * vel, 0.14), 2600 + 1800 * vel, 2);
+    return scale(warm, (1 / (absMax(warm, int(0.25 * SR)) + 1e-9)) * vel * RHODES_LEVEL);
+  }
+
   function smoothNoise(n, rate) {
     const k = Math.max(2, int((n / SR) * rate) + 2), pts = noise(k), out = F(n), stepx = n / (k - 1);
     for (let i = 0; i < n; i++) {
@@ -267,10 +290,15 @@
         + 0.45 * Math.sin(Math.PI * 2 * phase[i] * 0.5) + 0.2 * Math.sin(TAU * phase[i]);
     }
     let tone = warmth(lowpass(raw, 850 + 1.8 * f, 2), 1.2, 0.1);
-    if (sw > 0) {                                    // synthwave's pad: a supersaw, seven saws spread a few cents, bright
+    if (sw > 0) {                                    // synthwave's pad: a supersaw, seven saws spread a few cents, blooming smoothly
       const sup = F(n), det = [-14, -9, -4, 0, 4, 9, 14];
       det.forEach((c, k) => { const s = saw(f * Math.pow(2, c / 1200), t, k * 0.9); for (let i = 0; i < n; i++) sup[i] += s[i] / det.length; });
-      const bright = warmth(lowpass(sup, 2200 + 2 * f, 2), 1.2, 0.1);
+      const lo = lowpass(sup, 1100 + 1.4 * f, 2), hi = lowpass(sup, 2600 + 2.2 * f, 2), bloom = F(n);
+      for (let i = 0; i < n; i++) {
+        const b = Math.min(1, t[i] / 0.7) * (0.45 + 0.55 * Math.exp(-Math.max(0, t[i] - 0.7) * 0.6));
+        bloom[i] = lo[i] * (1 - b) + hi[i] * b;
+      }
+      const bright = warmth(bloom, 1.25, 0.1);
       for (let i = 0; i < n; i++) tone[i] = tone[i] * (1 - sw) + bright[i] * 2.6 * sw;
     }
     const env = adsr(n, 0.9 - 0.6 * sw, 1.0, 0.8, 1.6, int(dur * SR));
@@ -283,20 +311,21 @@
   function poly(f, dur, vel, style = 0) {
     const t = tAxis(dur + 0.9), n = t.length, sw = D.synthness(style);
     const a = saw(f, t), b = saw(f * 1.0015, t, 1.0), c = saw(2 * f, t, 2.3), raw = F(n);
-    for (let i = 0; i < n; i++) raw[i] = (a[i] + b[i]) * 0.45 + c[i] * 0.1 + 0.08 * Math.sin(Math.PI * f * t[i]);
-    const tone = warmth(settle(raw, t, 2400 + 2 * f + 2600 * sw, 1500 + 2 * f + 1600 * sw, 4), 1.3, 0.12);
+    const sub = 0.08 + 0.12 * sw;
+    for (let i = 0; i < n; i++) raw[i] = (a[i] + b[i]) * 0.45 + c[i] * 0.1 + sub * Math.sin(Math.PI * f * t[i]);
+    const tone = warmth(settle(raw, t, 2400 + 2 * f + 3000 * sw, 1500 + 2 * f + 1500 * sw, 4.2), 1.35, 0.12);
     const env = adsr(n, 0.02, 1.2, 0.4, 0.6, int(dur * SR));     // eases down across the bar, not held flat
     for (let i = 0; i < n; i++) tone[i] *= env[i] * vel * POLY;
     return tone;
   }
 
-  function arp(f, dur, vel) {
-    const t = tAxis(dur + 0.3), n = t.length;
-    const s = saw(f, t), s2 = saw(f, t, Math.PI), raw = F(n);
-    for (let i = 0; i < n; i++) raw[i] = s[i] * 0.7 + (s[i] - s2[i]) * 0.45;
-    const st = settle(raw, t, 3000 + f, 1100 + f, 12);
+  function arp(f, dur, vel, style = 0) {
+    const t = tAxis(dur + 0.3), n = t.length, sw = D.synthness(style);
+    const s = saw(f, t), s2 = saw(f, t, Math.PI), oct = sw > 0 ? saw(2 * f, t, 0.7) : null, raw = F(n);
+    for (let i = 0; i < n; i++) raw[i] = s[i] * 0.7 + (s[i] - s2[i]) * 0.45 + (oct ? oct[i] * 0.18 * sw : 0);
+    const st = settle(raw, t, 2800 + 1200 * vel + f, 1050 + f, 11);
     for (let i = 0; i < n; i++) st[i] += 0.2 * Math.sin(TAU * f * t[i]);
-    const tone = warmth(st, 1.3, 0.12), env = adsr(n, 0.02, 0.22, 0.35, 0.25, int(dur * SR));
+    const tone = warmth(st, 1.3, 0.12), env = adsr(n, 0.015, 0.22, 0.35, 0.25, int(dur * SR));
     for (let i = 0; i < n; i++) tone[i] *= env[i] * vel * ARP;
     return tone;
   }
@@ -427,9 +456,10 @@
     }
     if (style > 0.6) {
       const t = tAxis(dur + 0.2).subarray(0, tone.length), n = t.length;
-      const sw = D.synthness(style), st = settle(saw(f, t), t, 1500 + 2200 * sw, 650 + 500 * sw, 7 + 8 * sw);
-      for (let i = 0; i < n; i++) st[i] = st[i] * 1.3 + 0.6 * Math.sin(TAU * f * t[i]);
-      const firm = warmth(st, 1.4, 0.15), env = adsr(n, 0.008, 0.3, 0.85, 0.1, int(dur * SR));
+      const sw = D.synthness(style), st = settle(saw(f, t), t, 1700 + 2400 * sw, 650 + 500 * sw, 7.5 + 8 * sw);
+      const subOct = f > 55 ? 0.32 * sw : 0;
+      for (let i = 0; i < n; i++) st[i] = st[i] * 1.3 + 0.6 * Math.sin(TAU * f * t[i]) + subOct * Math.sin(Math.PI * f * t[i]);
+      const firm = warmth(st, 1.45, 0.15), env = adsr(n, 0.008, 0.3, 0.85, 0.1, int(dur * SR));
       const k = Math.min(1.0, (style - 0.6) * 2.5), out = F(tone.length);
       for (let i = 0; i < n; i++) out[i] = tone[i] * (1 - k) + firm[i] * 1.1 * env[i] * vel * 0.6 * k;
       tone = out;
@@ -759,7 +789,7 @@
     return scale(bandpass(grains, 2500, 6000), vel * SHAKER);
   }
 
-  const TONAL = { felt, organ, ebass, pad, poly, arp, lead, ooh, guitar };
+  const TONAL = { felt, rhodes, organ, ebass, pad, poly, arp, lead, ooh, guitar };
   const DRUMS = { kick, snare, hat, rim, shaker };
 
   function render(inst, note, dur, vel, style, sheen = 0, at = 0, opt = null) {
@@ -776,7 +806,7 @@
       return D.orchestra.render(note, dur, vel, Object.assign({}, opt, { timbre: inst === "orch" ? opt && opt.timbre : inst }));
     if (inst === "bass") return bass(midiHz(note), dur, vel, style, sheen);
     if (inst === "eguitar") return eguitar(midiHz(note), dur, vel, style);
-    if (inst === "pad" || inst === "poly") return TONAL[inst](midiHz(note), dur, vel, style);
+    if (inst === "pad" || inst === "poly" || inst === "arp") return TONAL[inst](midiHz(note), dur, vel, style);
     return TONAL[inst](midiHz(note), dur, vel);
   }
 

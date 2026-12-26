@@ -850,17 +850,21 @@
      The Berlin sequencer: two saws a hair apart and a square an octave down, through a resonant low-pass (two state-
      variable passes: 24 dB) whose cutoff the composer sweeps over minutes (cut 0..1), each note's envelope opening it a
      little more (env). A Moog modular played by a sequencer, the 70s German space music's engine. */
-  function seq(f, dur, cut, env, pan) {
-    const n = Math.trunc((dur + 0.12) * SR), hold = Math.trunc(dur * SR), L = F(n), R = F(n), a = svf(), b = svf();
-    let p1 = 0, p2 = 0, p3 = 0;
-    const base = 140 * Math.pow(2, 6.2 * cut), dts = [f / SR, (f * 1.004) / SR, (f * 0.5) / SR];
+  function seq(f, dur, cut, env, pan, accent = 0) {
+    const n = Math.trunc((dur + 0.12) * SR), hold = Math.trunc(dur * SR), L = F(n), R = F(n);
+    const al = svf(), bl = svf(), ar = svf(), br = svf();
+    let p1 = 0, p2 = 0.27, p3 = 0;
+    const base = 140 * Math.pow(2, 6.2 * cut), dts = [f / SR, (f * 1.0045) / SR, (f * 0.5) / SR];
+    const drive = 1.2 + 0.35 * accent, q1 = 0.54 - 0.12 * accent, q2 = 0.68 - 0.14 * accent;
     for (let i = 0; i < n; i++) {
       p1 += dts[0]; if (p1 >= 1) p1 -= 1; p2 += dts[1]; if (p2 >= 1) p2 -= 1; p3 += dts[2]; if (p3 >= 1) p3 -= 1;
-      const x = (2 * p1 - 1) * 0.45 + (2 * p2 - 1) * 0.45 + (p3 < 0.5 ? 0.3 : -0.3);
-      const fe = Math.exp(-i / (0.09 * SR)), fc = Math.min(9000, base * (1 + env * 5 * fe));
-      const [l1] = a(x, fc, 0.55), [l2] = b(l1, fc, 0.7);
-      const y = l2 * envAR(i, n, hold, 0.003, 0.06);
-      L[i] = y * (1 - 0.6 * pan); R[i] = y * (1 + 0.6 * pan);
+      const s1 = 2 * p1 - 1, s2 = 2 * p2 - 1, sq = p3 < 0.5 ? 0.32 : -0.32;
+      const xl = Math.tanh((s1 * 0.52 + s2 * 0.38 + sq) * drive), xr = Math.tanh((s1 * 0.38 + s2 * 0.52 + sq) * drive);
+      const fe = Math.exp(-i / (0.085 * SR)), fc = Math.min(8500, base * (1 + (env + 0.22 * accent) * 5 * fe));
+      const [l1] = al(xl, fc, q1), [l2] = bl(Math.tanh(l1 * 1.15), fc, q2);
+      const [r1] = ar(xr, fc, q1), [r2] = br(Math.tanh(r1 * 1.15), fc, q2);
+      const e = envAR(i, n, hold, 0.0025, 0.06);
+      L[i] = l2 * e * (1 - 0.55 * pan); R[i] = r2 * e * (1 + 0.55 * pan);
     }
     return [L, R];
   }
@@ -951,7 +955,7 @@
     else if (kind === "ice") out = ice(opt.h || 12, seed, opt.beat || 0.5);
     else if (kind === "fireflies") out = fireflies(chord, opt.beat || 0.5, opt.sync ?? 0.5, seed);
     else if (kind === "titan") out = titan(opt.beat || 0.5, seed, opt.rate || 6);
-    else if (kind === "seq" || kind === "seqhi") out = seq(hz(note), dur, opt.cut ?? 0.5, opt.env ?? 0.5, opt.pan ?? 0);
+    else if (kind === "seq" || kind === "seqhi") out = seq(hz(note), dur, opt.cut ?? 0.5, opt.env ?? 0.5, opt.pan ?? 0, opt.accent ?? 0);
     else if (kind === "dubchord") out = dubChord(chord, dur, opt.cut ?? 1500, opt.pan ?? 0, seed);
     else if (kind === "marimba") out = xeno("bar", hz(note), seed, 1, opt.pan ?? 0);      // the tuned bar: a marimba
     else if (kind === "conga") out = xeno("drum", hz(note), seed, 1, opt.pan ?? 0);       // the membrane, tuned and plain: a conga

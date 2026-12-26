@@ -27,8 +27,10 @@
       ["major", [[5, "maj7"], [4, "m7"], [2, "m9"], [0, "maj7"]]],         // IV iii ii I
       ["major", [[0, "maj7"], [9, "m9"], [2, "m7"], [7, "9"]]],            // I vi ii V
       ["major", [[5, "maj9"], [7, "9"], [4, "m7"], [9, "m9"]]],            // IV V iii vi
+      ["major", [[5, "maj9"], [4, "7"], [9, "m9"], [2, "m9"]]],            // IV III7 vi ii (neo-soul)
       ["minor", [[0, "m9"], [5, "m9"], [10, "9"], [3, "maj7"]]],           // i iv VII III
       ["minor", [[0, "m11"], [8, "maj7"], [5, "m9"], [7, "m7"]]],          // i VI iv v
+      ["minor", [[0, "m9"], [10, "maj7"], [8, "maj7"], [7, "7"]]],         // i bVII bVI V7 (dusty jazz turnaround)
     ],
     chillwave: [
       ["major", [[0, "maj9"], [5, "maj9"], [0, "maj9"], [5, "maj9"]]],     // the drifting I-IV
@@ -42,6 +44,8 @@
       ["minor", [[8, "maj"], [10, "maj"], [0, "min"], [0, "min"]]],        // VI VII i
       ["minor", [[0, "min"], [5, "min"], [8, "maj"], [7, "maj"]]],         // i iv VI V
       ["minor", [[0, "sus2"], [8, "add9"], [3, "add9"], [10, "sus4"]]],
+      ["minor", [[0, "min"], [3, "maj"], [10, "maj"], [5, "min"]]],        // i III VII iv (outrun anthem)
+      ["minor", [[8, "add9"], [3, "maj"], [10, "sus4"], [0, "min"]]],      // VI III VII i (nostalgic)
       ["major", [[0, "maj"], [7, "maj"], [9, "min"], [5, "maj"]], "sunny"],   // I V vi IV: a sunset drive
       ["major", [[5, "add9"], [7, "sus4"], [9, "min"], [0, "add9"]], "sunny"],
     ],
@@ -72,6 +76,8 @@
       ["minor", [[0, "m9"], [8, "maj7"], [0, "m9"], [3, "maj7"]]],
       ["major", [[0, "maj7"], [0, "maj7"], [5, "maj9"], [5, "maj9"]]],
       ["minor", [[0, "min"], [10, "maj"], [8, "maj"], [10, "maj"]]],
+      ["major", [[0, "maj7"], [0, "maj7"], [2, "add9"], [2, "add9"]]],     // Lydian drift (Berlin sky)
+      ["minor", [[0, "m9"], [0, "m9"], [5, "add9"], [5, "add9"]]],         // Dorian vamp (hypnotic two-chord)
     ],
     dubt: [                                                                    // dub techno: one minor chord, or two, for a long time
       ["minor", [[0, "m9"], [0, "m9"], [0, "m9"], [0, "m9"]]],
@@ -202,7 +208,7 @@
   }
 
   // The band: who can play what, by where the style dial is [lo, hi]
-  const LEADS = { felt: [0.0, 0.7], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0], jazzsax: [0.0, 0.5], orch: [0.0, 0.75] };
+  const LEADS = { felt: [0.0, 0.7], rhodes: [0.0, 0.55], guitar: [0.0, 0.6], organ: [0.0, 0.5], eguitar: [0.3, 1.0], lead: [0.55, 1.0], jazzsax: [0.0, 0.5], orch: [0.0, 0.75] };
   // the orchestra as a lead (orchestra.js): a song's own instrument, one of these (weight, the range it plays the tune
   // in, MIDI: a tune folded up into it stays at or under C5), mostly itself and a little of another (so no two songs' flutes are quite the same), played as jazz now
   // and then where that suits it
@@ -211,17 +217,17 @@
   const ORCH_NAMES = { flute: "flute", clarinet: "clarinet", sax: "alto sax", tenorsax: "tenor sax", trumpet: "trumpet", violin: "violin",
     oboe: "oboe", cello: "cello", horn: "French horn" };
   const ORCH_JAZZ = { sax: 0.7, tenorsax: 0.9, trumpet: 0.6, clarinet: 0.5, flute: 0.2 };
-  const COMPS = { felt: [0.0, 1.0], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
-  const WEIGHT = { felt: 1.6, organ: 0.4, jazzsax: 0.35, orch: 1.6 };   // the organ and the sax: now and then, not every other song
+  const COMPS = { felt: [0.0, 1.0], rhodes: [0.0, 0.55], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
+  const WEIGHT = { felt: 1.5, rhodes: 1.4, organ: 0.4, jazzsax: 0.35, orch: 1.6 };   // the organ and the sax: now and then, not every other song
   const NAMES = {
-    felt: "felt piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", orch: "orchestra",
+    felt: "felt piano", rhodes: "electric piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", orch: "orchestra",
     pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio",
   };
   // a flavour's own voices, for the now-playing line (it names what actually plays, not the band it re-voiced)
   const VOICES = { besselkeys: "Bessel keys", choir: "machine choir", strings: "string machine", panflute: "pan flute", reed: "Lorenz reed",
     fretless: "fretless bass", pickbass: "pick bass", folder: "wavefolder bass", chiplead: "pulse lead", chiparp: "chip arpeggio",
     chitri: "triangle bass", chipwave: "wave channel", chiwbass: "wave bass", chipbell: "pulse plucks", chipsweep: "sweeps", chiptom: "triangle toms", wobble: "wobble", growl: "growl", reese: "reese", slapbass: "slap bass", brass: "brass section", dubsub: "sub bass", strings: "strings", choir: "choir", talker: "talker", screech: "screech", laser: "lasers",
-    felt: "felt piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", pad: "pads",
+    felt: "felt piano", rhodes: "electric piano", organ: "organ", poly: "polysynth", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", pad: "pads",
     throat: "overtone throat bass", xeno: "xeno percussion", theremin: "theremin", lissajous: "Lissajous lead", phaselead: "phase-distortion lead", chebyshev: "Chebyshev chords", bell: "golden bell", harp: "Julia harp",
     seq: "Berlin sequencer", seqhi: "high sequence", dubchord: "dub chords", marimba: "marimbas", conga: "congas" };
   const PRESETS = D.DIALS.presets;                 // name: [style, energy] (dials.js)
@@ -603,7 +609,7 @@
        couldn't play; vaporwave pitches it all down, plays the chords on FM keys and the tune on the reed (its
        saxophone), softer drums, and chops a bar now and then; darkwave puts the wavefolder on the bass. */
     flavoured(evs, stutter, s, i, full, beat) {
-      const f = this.flavour, CHORDS = new Set(["felt", "poly", "organ", "guitar", "besselkeys", "chebyshev"]);
+      const f = this.flavour, CHORDS = new Set(["felt", "rhodes", "poly", "organ", "guitar", "besselkeys", "chebyshev"]);
       if (f === "chip") {
         const LEAD = new Set(["lead", "eguitar", "reed", "phaselead", "lissajous", "theremin", "arp", "bell"]);
         const DRUM = { kick: "chikick", snare: "chinoise", rim: "chinoise", hat: "chihat", shaker: "chihat", heart: "chikick", crumple: "chinoise", bubble: "chihat", chirptom: "chinoise" };
@@ -736,7 +742,7 @@
       }
       const P = song.dnbp, groove = s.kind === "groove" || s.kind === "lift", half = beat / 2;   // a drummer's beat
       const DRUMS = new Set(["kick", "snare", "rim", "hat", "shaker", "heart", "crumple", "bubble", "chirptom", "clockwork", "bounce"]);
-      const CH = new Set(["poly", "organ", "guitar", "besselkeys", "felt"]);
+      const CH = new Set(["poly", "organ", "guitar", "besselkeys", "felt", "rhodes"]);
       const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
       const root = bassNotes.length ? Math.min(...bassNotes) : 40, low = root >= 40 ? root - 12 : root;
       const out = [];
@@ -787,7 +793,7 @@
       }
       const C = song.city, groove = s.kind === "groove" || s.kind === "lift", at = (b) => b * beat;
       const DRUMS = new Set(["kick", "snare", "rim", "hat", "shaker", "heart", "crumple", "bubble", "chirptom", "clockwork", "bounce"]);
-      const CH = new Set(["felt", "poly", "organ", "guitar", "chebyshev"]);
+      const CH = new Set(["felt", "rhodes", "poly", "organ", "guitar", "chebyshev"]);
       const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
       const root = bassNotes.length ? Math.min(...bassNotes) : 40, low = root >= 46 ? root - 12 : root;
       const chordNotes = evs.filter((e) => CH.has(e.inst) || e.inst === "besselkeys").map((e) => e.note);
@@ -861,7 +867,7 @@
         P.seeded = true;
       }
       const GONE = new Set(["kick", "snare", "rim", "hat", "shaker", "bass", "folder", "heart", "crumple", "dubkick", "dubsnare"]);
-      const CH = new Set(["felt", "poly", "organ", "guitar"]), TUNE = new Set(["lead", "eguitar", "felt", "guitar", "organ"]);
+      const CH = new Set(["felt", "rhodes", "poly", "organ", "guitar"]), TUNE = new Set(["lead", "eguitar", "felt", "rhodes", "guitar", "organ"]);
       if (!this.slideFrom) this.slideFrom = {};
       const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
       const chordNotes = [...new Set(evs.filter((e) => CH.has(e.inst) || e.inst === "pad").map((e) => e.note))].sort((a, b) => a - b);
@@ -955,7 +961,7 @@
        and the pads' notes), and which events are the tune (the composer puts the tune at pan 0.12). */
     barBits(evs, s) {
       if (!this.slideFrom) this.slideFrom = {};
-      const CH = new Set(["felt", "poly", "organ", "guitar", "besselkeys", "chebyshev"]);
+      const CH = new Set(["felt", "rhodes", "poly", "organ", "guitar", "besselkeys", "chebyshev"]);
       const bassNotes = evs.filter((e) => e.inst === "bass" || e.inst === "folder").map((e) => e.note);
       const isTune = (e) => e.inst === s.leadInst && Math.abs(e.pan - 0.12) < 1e-9;
       const chord = [...new Set(evs.filter((e) => (CH.has(e.inst) || e.inst === "pad") && !isTune(e)).map((e) => e.note))].sort((a, b) => a - b);
@@ -974,11 +980,14 @@
       const song = this.song;
       if (!song.kosmo) {
         const g = new D.Noise((Number(this.seed) ^ (this.songsDone * 2741 + 0xb0b)) >>> 0), pick = (xs) => xs[Math.floor(g.random() * xs.length)];
-        const PATS = [                               // [chord note, octave], 16 steps
-          [[0, 0], [0, 12], [2, 0], [0, 12], [1, 0], [0, 12], [2, 0], [3, 0], [0, 0], [0, 12], [2, 0], [0, 12], [1, 0], [0, 12], [3, 0], [2, 0]],
-          [[0, 0], [1, 0], [2, 0], [1, 0], [0, 12], [1, 0], [2, 0], [3, 0], [0, 0], [1, 0], [2, 0], [1, 0], [0, 12], [2, 0], [3, 0], [2, 12]],
-          [[0, 0], [0, 0], [2, 0], [0, 0], [0, 12], [0, 0], [2, 0], [1, 0], [0, 0], [0, 0], [2, 0], [0, 0], [3, 0], [0, 0], [2, 12], [1, 0]],
-          [[0, 0], [2, 0], [1, 0], [3, 0], [2, 0], [0, 12], [3, 0], [1, 0], [0, 0], [2, 0], [1, 0], [3, 0], [2, 0], [1, 12], [3, 0], [2, 12]],
+        const PATS = [                               // [chord note, octave, accent?]: 16-step and polymetric (10, 12, 14) Berlin cycles
+          [[0, 0, 1], [0, 12], [2, 0], [0, 12], [1, 0, 1], [0, 12], [2, 0], [3, 0], [0, 0, 1], [0, 12], [2, 0], [0, 12], [1, 0], [0, 12, 1], [3, 0], [2, 0]],
+          [[0, 0, 1], [1, 0], [2, 0], [1, 0], [0, 12, 1], [1, 0], [2, 0], [3, 0], [0, 0, 1], [1, 0], [2, 0], [1, 0], [0, 12], [2, 0, 1], [3, 0], [2, 12]],
+          [[0, 0, 1], [0, 0], [2, 0], [0, 0], [0, 12, 1], [0, 0], [2, 0], [1, 0], [0, 0, 1], [0, 0], [2, 0], [0, 0], [3, 0], [0, 0], [2, 12, 1], [1, 0]],
+          [[0, 0, 1], [2, 0], [1, 0], [3, 0], [2, 0, 1], [0, 12], [3, 0], [1, 0], [0, 0, 1], [2, 0], [1, 0], [3, 0], [2, 0], [1, 12, 1], [3, 0], [2, 12]],
+          [[0, 0, 1], [2, 0], [0, 12], [1, 0], [3, 0, 1], [2, 0], [0, 12], [1, 0], [2, 0], [3, 12]],                         // 10-step polymetric cycle
+          [[0, 0, 1], [0, 12], [1, 0], [2, 0, 1], [0, 12], [3, 0], [2, 0], [1, 0, 1], [0, 12], [2, 0], [3, 0], [1, 12]],     // 12-step polymetric cycle
+          [[0, 0, 1], [1, 0], [0, 12], [2, 0], [3, 0, 1], [1, 0], [2, 12], [0, 0], [2, 0, 1], [1, 0], [3, 0], [0, 12], [2, 0], [1, 0]], // 14-step
         ];
         song.kosmo = { g, pat: pick(PATS), echo: pick([0.75, 0.75, 0.5]), kick: g.random() < 0.55, bars: 0, rate: pick([24, 32, 48]),
           lead: pick(["lead", "lead", "panflute", "theremin"]), pads: pick(["strings", "strings", "choir"]) };
@@ -1002,13 +1011,16 @@
       else if (s.kind === "breakdown") c *= 0.65;
       else if (s.kind === "lift") c = Math.min(0.95, c + 0.2);
       else if (s.kind === "build") c = Math.min(0.95, c + 0.35 * (i + 1) / s.bars);
+      const envDepth = 0.42 + 0.22 * (0.5 - 0.5 * Math.cos((2 * Math.PI * P.bars) / (P.rate * 0.65)));
       const base = 36 + mod(root - 36, 12);
       if (this.energy > 0.08 && !(s.kind === "intro" && i < 1)) {
-        P.pat.forEach(([k, oct], q) => {
-          const note = base + pcs[k % pcs.length] + oct, v = q % 4 === 0 ? 0.9 : 0.7;
-          put(at(q / 4), "seq", note, beat * 0.22, v, { cut: c, env: 0.5 });
-          if (full) put(at(q / 4 + P.echo), "seq", note, beat * 0.22, v * 0.3, { cut: c * 0.8, env: 0.3, pan: q % 2 ? 0.6 : -0.6 });
-        });
+        for (let q = 0; q < 16; q++) {
+          const [k, oct, acc] = P.pat[(P.bars * 16 + q) % P.pat.length];
+          const note = base + pcs[k % pcs.length] + oct, accent = acc ? 1 : (q % 4 === 0 ? 0.5 : 0);
+          const v = accent >= 1 ? 0.94 : q % 4 === 0 ? 0.86 : 0.68;
+          put(at(q / 4), "seq", note, beat * 0.22, v, { cut: c, env: envDepth, accent });
+          if (full) put(at(q / 4 + P.echo), "seq", note, beat * 0.22, v * 0.3, { cut: c * 0.8, env: envDepth * 0.65, pan: q % 2 ? 0.6 : -0.6, accent: accent * 0.4 });
+        }
       }
       if (P.kick && full) for (let b = 0; b < 4; b++) out.push(ev(at(b), "kick", 36, 0.25, b ? 0.42 : 0.5, 0));
       P.bars += 1;
@@ -1519,7 +1531,7 @@
           plays.push([3.5, 2.4, ahead, 0.9]);
           this.pushed = true;
         }
-        const roll = s.comp === "felt" ? 0.010 : 0.003;
+        const roll = s.comp === "felt" || s.comp === "rhodes" ? 0.010 : 0.003;
         for (const [hb, length, notes, weight] of plays) {
           const t0 = at(hb, 0.0, 0.002);
           notes.forEach((note, n) => {
