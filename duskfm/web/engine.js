@@ -137,7 +137,7 @@
       const beat = bar.seconds / (bar.meter === "3/4" ? 3 : bar.meter === "5/4" ? 5 : bar.meter === "7/8" ? 3.5 : 4);   // (12/8 is four beats of three)
       for (const e of bar.events) {
         const mono = synth.render(e.inst, e.note, e.dur, e.vel, st, sh, this.clock / SR + e.t, e.opt);
-        const bus = this.buses[BUS_OF[e.inst]];
+        const bus = this.buses[(e.inst === "orch" || e.inst === "jazzsax") && e.opt && e.opt.soft ? "pad" : BUS_OF[e.inst]];
         const at = int(e.t * SR);
         if (Array.isArray(mono)) { bus.add2(mono, at); continue; }
         bus.add(mono, at, e.pan);

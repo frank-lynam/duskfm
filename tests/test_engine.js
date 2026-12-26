@@ -967,6 +967,11 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const high = synth.render("jazzsax", 88, 0.5, 0.6, 0);
   check("the tenor sax takes the tune in some songs (lo-fi, city pop), kept in its range",
     sax({ style: 0.1 }) && sax({ style: 0.5, flavour: "city" }) && high.every(Number.isFinite) && maxAbs(high) > 0.01);
+  // soft/background mode for lo-fi: warmer (lower centroid) and recessed (quieter), and violin/clarinet have natural vibrato
+  const vPlain = O.render(69, 1.5, 0.6, { timbre: "violin", seed: 1 }), vSoft = O.render(69, 1.5, 0.6, { timbre: "violin", seed: 1, soft: true });
+  check(`orchestra background mode: softer (${rmsDb(vSoft).toFixed(1)} vs ${rmsDb(vPlain).toFixed(1)} dB) and warmer (${Math.round(centroid(vSoft))} vs ${Math.round(centroid(vPlain))} Hz); violin/clarinet have natural vibrato`,
+    rmsDb(vSoft) < rmsDb(vPlain) - 1 && centroid(vSoft) < centroid(vPlain) && O.RECIPES.violin.vibDepth > 5 && O.RECIPES.clarinet.vibDepth > 2,
+    [rmsDb(vSoft), rmsDb(vPlain), centroid(vSoft), centroid(vPlain)]);
 }
 {
   // the ensemble (always on; 0 here, for the test, leaves it out): each song draws a line-up from weird.js, by section, and the music the

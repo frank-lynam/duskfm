@@ -218,7 +218,7 @@
     oboe: "oboe", cello: "cello", horn: "French horn" };
   const ORCH_JAZZ = { sax: 0.7, tenorsax: 0.9, trumpet: 0.6, clarinet: 0.5, flute: 0.2 };
   const COMPS = { felt: [0.0, 1.0], rhodes: [0.0, 0.55], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
-  const WEIGHT = { felt: 1.6, rhodes: 0.8, organ: 0.4, jazzsax: 0.35, orch: 1.6 };   // the organ and the sax: now and then, not every other song; the Rhodes a regular, the felt piano still lo-fi's own
+  const WEIGHT = { felt: 1.8, rhodes: 0.8, organ: 0.4, jazzsax: 0.3, orch: 0.55 };   // the organ, sax and orchestra: colour now and then, not every other song; the Rhodes a regular, the felt piano still lo-fi's own
   const NAMES = {
     felt: "felt piano", rhodes: "electric piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", orch: "orchestra",
     pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio",
@@ -1576,7 +1576,11 @@
           const x = ev(t, s.leadInst, nt, length * beat * (drift ? 1.4 : 0.95), (loud + r.uniform(-0.02, 0.02)) * lf * (drift ? 0.7 : 1) * (1 - 0.35 * this.flowness), 0.12);
           if (s.leadInst === "orch" && song.orch) {     // the song's orchestral lead, the tune moved by octaves into its range
             const O = song.orch; while (x.note > O.hi) x.note -= 12; while (x.note < O.lo) x.note += 12;
-            x.opt = { timbre: O.blend, play: O.play };
+            const soft = this.style < 0.45;
+            if (soft) x.vel *= 0.72;                    // in lo-fi, sit warmly in the background rather than front-and-center
+            x.opt = { timbre: O.blend, play: O.play, soft };
+          } else if (s.leadInst === "jazzsax" && this.style < 0.45) {
+            x.vel *= 0.78; x.opt = { soft: true };
           }
           evs.push(x);
         }
@@ -1846,7 +1850,7 @@
         if (best === null || [1, 2, 10, 11].includes(mod(tn - best, 12))) { C.last = null; return; }   // (no chord tone sits well under it: it rests)
         const t = at(b, 0, 0.002, g), dur = (end - b) * beat * 0.92;
         const x = ev(t, C.inst, best, dur, 0.5 * (s.kind === "lift" ? 1 : 0.85), -0.25);
-        if (C.inst === "orch" && song.orch) { const O = song.orch; while (x.note < O.lo) x.note += 12; x.opt = { timbre: O.blend, play: O.play }; }
+        if (C.inst === "orch" && song.orch) { const O = song.orch; while (x.note < O.lo) x.note += 12; x.opt = { timbre: O.blend, play: O.play, soft: this.style < 0.45 }; }
         out.push(x); C.last = best; prevT = tn;
       });
       C.lastTune = prevT;
