@@ -218,7 +218,7 @@
     oboe: "oboe", cello: "cello", horn: "French horn" };
   const ORCH_JAZZ = { sax: 0.7, tenorsax: 0.9, trumpet: 0.6, clarinet: 0.5, flute: 0.2 };
   const COMPS = { felt: [0.0, 1.0], rhodes: [0.0, 0.55], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
-  const WEIGHT = { felt: 1.5, rhodes: 1.4, organ: 0.4, jazzsax: 0.35, orch: 1.6 };   // the organ and the sax: now and then, not every other song
+  const WEIGHT = { felt: 1.6, rhodes: 0.8, organ: 0.4, jazzsax: 0.35, orch: 1.6 };   // the organ and the sax: now and then, not every other song; the Rhodes a regular, the felt piano still lo-fi's own
   const NAMES = {
     felt: "felt piano", rhodes: "electric piano", organ: "organ", guitar: "guitar", eguitar: "electric guitar", lead: "synth lead", jazzsax: "tenor sax", orch: "orchestra",
     pick: "fingerpicked guitar", strum: "strummed guitar", poly: "polysynth", ooh: "voices", arp: "arpeggio",

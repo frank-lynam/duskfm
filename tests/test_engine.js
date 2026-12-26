@@ -1237,18 +1237,34 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
     on / drums > 0.8 && tb > 40 && locked && clean, [on, drums, tb, locked, clean]);
 }
 {
-  // Rhodes electric piano: warm, in-tune, velocity-sensitive tine, clean audio, and shows up in lo-fi/chillhop
+  // The electric piano: round played soft, the pickup's bark played hard (brighter in its first 0.3 s),
+  // the fundamental leading; a regular in lo-fi, the felt piano still its own
+  const head = (x) => x.subarray(0, Math.trunc(0.3 * SR));
   const soft = render("rhodes", 60, 1.0, 0.35, 0.0), hard = render("rhodes", 60, 1.0, 0.9, 0.0);
   const f0 = D.midiHz(60), peaks = harmonicPeaks(hard.subarray(Math.trunc(0.05 * SR), Math.trunc(0.8 * SR)), f0, 3);
-  const cSoft = centroid(soft), cHard = centroid(hard);
-  let seen = 0;
+  const cSoft = centroid(head(soft)), cHard = centroid(head(hard)), cLate = centroid(hard.subarray(Math.trunc(0.8 * SR), Math.trunc(1.1 * SR)));
+  let seen = 0, felt = 0;
   for (let seed = 1; seed <= 20; seed++) {
-    const c = new Composer({ seed, style: 0.05, energy: 0.5 });
-    for (let i = 0; i < 8; i++) if (c.nextBar().events.some((e) => e.inst === "rhodes")) { seen++; break; }
+    const c = new Composer({ seed, style: 0.05, energy: 0.5 }), insts = new Set();
+    for (let i = 0; i < 8; i++) c.nextBar().events.forEach((e) => insts.add(e.inst));
+    seen += insts.has("rhodes"); felt += insts.has("felt");
   }
-  check(`rhodes: warm electric piano (centroid ${Math.round(cSoft)}->${Math.round(cHard)} Hz with velocity, fundamental leads), heard in ${seen}/20 lo-fi songs`,
-    soft.every(Number.isFinite) && hard.every(Number.isFinite) && maxAbs(hard) <= 1 && peaks[0] > peaks[1] && cHard > cSoft && cHard < 2000 && seen >= 2,
-    { cSoft, cHard, peaks, seen });
+  check(`rhodes: the bark played hard (${Math.round(cSoft)} -> ${Math.round(cHard)} Hz in the first 0.3 s, ${Math.round(cLate)} Hz once it settles), the fundamental leading; in ${seen}/20 lo-fi songs, the felt piano in ${felt}`,
+    soft.every(Number.isFinite) && hard.every(Number.isFinite) && maxAbs(hard) <= 1 && peaks[0] > peaks[1]
+      && cHard > 1.2 * cSoft && seen >= 4 && felt > seen,
+    { cSoft, cHard, cLate, peaks, seen, felt });
+}
+{
+  // synthwave's new edges: the supersaw pad blooms (more of it above 1.5 kHz at 0.7 s than at its start), the poly and the bass get an
+  // octave down at the synthwave end (the bass only where it lands above 40 Hz), the arp an octave-up shimmer
+  const at = (x, a, b) => x.subarray(Math.trunc(a * SR), Math.trunc(b * SR));
+  const pad = render("pad", 57, 2.0, 0.7, 1.0), bloom = bandShare(at(pad, 0.6, 0.9), 1500, 8000) / bandShare(at(pad, 0.05, 0.25), 1500, 8000);
+  const sub = (inst, note, style) => { const x = at(render(inst, note, 1.0, 0.8, style), 0.05, 0.6), f = D.midiHz(note);
+    return harmonicPeaks(x, f / 2, 1)[0] / harmonicPeaks(x, f, 1)[0]; };
+  const poly = sub("poly", 48, 1.0) / sub("poly", 48, 0.0), bassHi = sub("bass", 45, 1.0) / sub("bass", 45, 0.7), bassLo = sub("bass", 33, 1.0) / sub("bass", 33, 0.7);
+  const oct = (style) => { const p = harmonicPeaks(render("arp", 64, 0.3, 0.8, style), D.midiHz(64), 2); return p[1] / p[0]; }, arp = oct(1.0) / oct(0.0);
+  check(`synthwave: the pad blooms (x${bloom.toFixed(2)} more above 1.5 kHz at 0.7 s), poly sub x${poly.toFixed(1)}, bass sub x${bassHi.toFixed(1)} at 110 Hz and x${bassLo.toFixed(1)} at 55 Hz, the arp's octave x${arp.toFixed(2)}`,
+    bloom > 1.5 && poly > 1.5 && bassHi > 1.5 && bassLo < 1.2 && arp > 1.3, { bloom, poly, bassHi, bassLo, arp });
 }
 {
   // Berlin sequencer (kosmische): stereo detune, accent brightens, and polymetric cycles appear across seeds

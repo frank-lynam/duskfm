@@ -192,26 +192,36 @@
     return scale(tone, (1 / (absMax(tone, int(0.3 * SR)) + 1e-9)) * vel * FELT_LEVEL);
   }
 
-  /* Fender Rhodes electric piano: struck tuning-fork tine (warm fundamental + fast-fading 2nd/3rd harmonics +
-     soft velocity-sensitive bell tine overtone), gentle suitcase tremolo, and warm asymmetric tube bark. */
+  /* The electric piano (a Rhodes): a struck tine rings nearly pure (its fundamental, a little of the octave, and a
+     bell partial about seven times up that dies in tens of milliseconds), and the pickup beside it makes the sound.
+     The tine sits a little off the pickup's centre, so its field bends the swing asymmetrically: played soft it's
+     round and nearly sine, played hard the swing reaches the bend and the pickup barks (even harmonics), fading back
+     to round as the tine settles. Each partial is a decaying phasor (two multiplies a sample, no sin or exp), the
+     suitcase tremolo a slow one. */
   function rhodes(f, dur, vel) {
-    const t = tAxis(dur + 1.4), n = t.length, hold = Math.min(int(dur * SR), n), tone = F(n);
-    const bellF = Math.min(f * 6.25, 4800), bellA = 0.09 + 0.16 * vel * vel;
-    const tremPh = RNG.random() * TAU;
-    const w1 = TAU * f, w2 = TAU * 2 * f, w3 = TAU * 3 * f, wb = TAU * bellF;
-    const d1 = Math.max(0.45, 0.9 * Math.pow(f / 262, 0.45)), d2 = d1 * 3.2, d3 = d1 * 6.5, db = 18 + 8 * (1 - vel);
-    for (let i = 0; i < n; i++) {
-      const ti = t[i];
-      const body = Math.sin(w1 * ti) * Math.exp(-ti * d1)
-        + (0.28 + 0.18 * vel) * Math.sin(w2 * ti) * Math.exp(-ti * d2)
-        + (0.08 + 0.12 * vel) * Math.sin(w3 * ti) * Math.exp(-ti * d3);
-      const tine = bellA * Math.sin(wb * ti) * Math.exp(-ti * db);
-      const att = Math.min(1, ti / 0.0035);
-      const rel = i >= hold ? Math.exp((-(i - hold) / SR) * 9) : 1;
-      const trem = 0.88 + 0.12 * Math.sin(TAU * 4.1 * ti + tremPh);
-      tone[i] = (body + tine) * att * rel * trem;
+    const n = int((dur + 1.4) * SR), hold = Math.min(int(dur * SR), n), tone = F(n);
+    const d1 = Math.max(0.45, 0.9 * Math.pow(f / 262, 0.45));
+    const parts = [[f, d1, 1.0], [2 * f, d1 * 3.2, 0.12 + 0.1 * vel], [Math.min(7.1 * f, 6500), 30 + 10 * (1 - vel), 0.05 + 0.2 * vel * vel]]
+      .filter(([hz]) => hz < 0.45 * SR)
+      .map(([hz, decay, amp]) => { const w = TAU * hz / SR, r = Math.exp(-decay / SR); return [r * Math.cos(w), r * Math.sin(w), amp]; });
+    const re = parts.map(() => 1), im = parts.map(() => 0);
+    const wt = TAU * 4.1 / SR, tc = Math.cos(wt), ts = Math.sin(wt), ph = RNG.random() * TAU;
+    let tr = Math.cos(ph), ti = Math.sin(ph);
+    const drive = 0.5 + 5 * vel * vel, off = 0.45, zero = Math.tanh(drive * off), norm = 1 / Math.tanh(drive);
+    const attack = int(0.0035 * SR), relK = Math.exp(-9 / SR), dc = Math.exp(-TAU * 20 / SR);
+    for (let i = 0, rel = 1, px = 0, py = 0; i < n; i++) {
+      let x = 0;
+      for (let k = 0; k < parts.length; k++) {
+        const [c, sn, amp] = parts[k], r0 = re[k];
+        re[k] = r0 * c - im[k] * sn; im[k] = r0 * sn + im[k] * c; x += amp * im[k];
+      }
+      const t0 = tr; tr = t0 * tc - ti * ts; ti = t0 * ts + ti * tc;
+      if (i >= hold) rel *= relK;
+      const bent = (Math.tanh(drive * (x + off)) - zero) * norm, y = bent - px + dc * py;   // the pickup passes no DC
+      px = bent; py = y;
+      tone[i] = y * (i < attack ? i / attack : 1) * rel * (0.88 + 0.12 * ti);
     }
-    const warm = lowpass(warmth(tone, 1.3 + 0.55 * vel, 0.14), 2600 + 1800 * vel, 2);
+    const warm = lowpass(tone, 2600 + 2400 * vel, 2);
     return scale(warm, (1 / (absMax(warm, int(0.25 * SR)) + 1e-9)) * vel * RHODES_LEVEL);
   }
 
@@ -293,7 +303,7 @@
     if (sw > 0) {                                    // synthwave's pad: a supersaw, seven saws spread a few cents, blooming smoothly
       const sup = F(n), det = [-14, -9, -4, 0, 4, 9, 14];
       det.forEach((c, k) => { const s = saw(f * Math.pow(2, c / 1200), t, k * 0.9); for (let i = 0; i < n; i++) sup[i] += s[i] / det.length; });
-      const lo = lowpass(sup, 1100 + 1.4 * f, 2), hi = lowpass(sup, 2600 + 2.2 * f, 2), bloom = F(n);
+      const lo = lowpass(sup, 500 + f, 2), hi = lowpass(sup, 2600 + 2.2 * f, 2), bloom = F(n);
       for (let i = 0; i < n; i++) {
         const b = Math.min(1, t[i] / 0.7) * (0.45 + 0.55 * Math.exp(-Math.max(0, t[i] - 0.7) * 0.6));
         bloom[i] = lo[i] * (1 - b) + hi[i] * b;
@@ -322,7 +332,7 @@
   function arp(f, dur, vel, style = 0) {
     const t = tAxis(dur + 0.3), n = t.length, sw = D.synthness(style);
     const s = saw(f, t), s2 = saw(f, t, Math.PI), oct = sw > 0 ? saw(2 * f, t, 0.7) : null, raw = F(n);
-    for (let i = 0; i < n; i++) raw[i] = s[i] * 0.7 + (s[i] - s2[i]) * 0.45 + (oct ? oct[i] * 0.18 * sw : 0);
+    for (let i = 0; i < n; i++) raw[i] = s[i] * 0.7 + (s[i] - s2[i]) * 0.45 + (oct ? oct[i] * 0.32 * sw : 0);
     const st = settle(raw, t, 2800 + 1200 * vel + f, 1050 + f, 11);
     for (let i = 0; i < n; i++) st[i] += 0.2 * Math.sin(TAU * f * t[i]);
     const tone = warmth(st, 1.3, 0.12), env = adsr(n, 0.015, 0.22, 0.35, 0.25, int(dur * SR));
@@ -457,7 +467,7 @@
     if (style > 0.6) {
       const t = tAxis(dur + 0.2).subarray(0, tone.length), n = t.length;
       const sw = D.synthness(style), st = settle(saw(f, t), t, 1700 + 2400 * sw, 650 + 500 * sw, 7.5 + 8 * sw);
-      const subOct = f > 55 ? 0.32 * sw : 0;
+      const subOct = f > 80 ? 0.32 * sw : 0;          // an octave down only where it lands above 40 Hz: lower, small speakers can't play it
       for (let i = 0; i < n; i++) st[i] = st[i] * 1.3 + 0.6 * Math.sin(TAU * f * t[i]) + subOct * Math.sin(Math.PI * f * t[i]);
       const firm = warmth(st, 1.45, 0.15), env = adsr(n, 0.008, 0.3, 0.85, 0.1, int(dur * SR));
       const k = Math.min(1.0, (style - 0.6) * 2.5), out = F(tone.length);
