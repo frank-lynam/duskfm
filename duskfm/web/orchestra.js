@@ -31,7 +31,7 @@
     6300, 8000, 10000, 12500, 16000];
   const LB = BANDS.map(Math.log2);
   const RECIPES = {
-    violin: { n: 288, lo: 56, hi: 102, regLow: 68.9, regHigh: 84.0, even: 1.2, attack: 0.42, release: 0.705, vibRate: 5.2, vibDepth: 11.0, shimLow: 0.29, shimMid: 0.38, shimHigh: 0.71, jitter: 1.8, wander: 1.4, tiltA: -0.003, tiltR: 0.143, vibTrem: 0.35, vibBright: 0.04,
+    violin: { n: 288, lo: 56, hi: 102, regLow: 68.9, regHigh: 84.0, even: 1.2, attack: 0.42, release: 0.705, vibRate: 4.14, vibDepth: 0.0, shimLow: 0.29, shimMid: 0.38, shimHigh: 0.71, jitter: 3.125, wander: 1.721, tiltA: -0.003, tiltR: 0.143, vibTrem: 0.0, vibBright: 0.0,
       pp_low: [-14,-12,-10,-8,-6,-4,-2,0,0,-2,-4,-7,-12,-14,-16,-19,-23,-29,-34,-47,-58,-68,-71,-74,-78],
       mf_low: [-14,-12,-10,-8,-6,-4,-2,0,0,-1,-4,-7,-10,-13,-12,-12,-16,-21,-26,-35,-47,-50,-57,-67,-73],
       ff_low: [-14,-12,-10,-8,-6,-4,-2,0,0,-1,-4,-5,-8,-13,-11,-10,-10,-17,-18,-28,-37,-48,-54,-57,-71],
@@ -41,7 +41,7 @@
       noise_low: [-92,-88,-84,-80,-76,-72,-68,-64,-63,-67,-69,-60,-63,-62,-58,-53,-52,-46,-43,-38,-33,-28,-24,-19,-15],
       noise_high: [-110,-106,-102,-98,-94,-90,-86,-82,-78,-74,-70,-66,-62,-70,-67,-60,-56,-59,-56,-52,-46,-42,-36,-33,-30],
       body: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,3,-2,-8,-4,3,3,-1,0,6,8,8,6,2,0,0,2,4,0,-3,-2,0,1,0,-1,-1,-1,1,3,3,2,1,1,1,0,-1,0,-1,-1,1,0,-2,-1,0,0,0,0,0,0,0,0,-1,-1,-1,0,0,0,0,0,0,0,0,1] },
-    cello: { n: 352, lo: 38, hi: 79, regLow: 50.2, regHigh: 65.5, even: -0.3, attack: 0.435, release: 0.46, vibRate: 4.8, vibDepth: 9.5, shimLow: 0.09, shimMid: 0.24, shimHigh: 0.58, jitter: 1.1, wander: 1.1, tiltA: -0.079, tiltR: 0.518, vibTrem: 0.25, vibBright: 0.03,
+    cello: { n: 352, lo: 38, hi: 79, regLow: 50.2, regHigh: 65.5, even: -0.3, attack: 0.435, release: 0.46, vibRate: 3.17, vibDepth: 0.0, shimLow: 0.09, shimMid: 0.24, shimHigh: 0.58, jitter: 1.347, wander: 1.256, tiltA: -0.079, tiltR: 0.518, vibTrem: 0.0, vibBright: 0.0,
       pp_low: [-10,-8,-4,-1,0,0,-2,-4,-8,-12,-14,-10,-16,-19,-21,-23,-34,-48,-54,-63,-64,-64,-73,-74,-76],
       mf_low: [-8,-6,-4,-2,-1,0,-1,-3,-5,-9,-11,-6,-10,-11,-14,-14,-25,-39,-47,-53,-55,-60,-72,-70,-74],
       ff_low: [-7,-5,-3,-2,-1,0,-2,-3,-4,-8,-9,-6,-8,-9,-10,-11,-21,-33,-40,-48,-50,-53,-67,-65,-68],
@@ -61,7 +61,7 @@
       noise_low: [-113,-109,-105,-101,-97,-93,-89,-85,-81,-77,-73,-69,-60,-58,-51,-46,-37,-31,-25,-20,-16,-14,-13,-11,-10],
       noise_high: [-117,-113,-109,-105,-101,-97,-93,-89,-85,-81,-77,-73,-69,-65,-59,-56,-51,-47,-39,-35,-31,-24,-22,-18,-14],
       body: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,1,0,0,0,0,1,1,2,2,2,1,0,0,0,0,-1,0,1,0,0,0,0,0,0,0,0,0,0,0,-1,-1,-1,-1,-1,-1,-1,-2,-1,0,2,4,2,0,-1,0,0] },
-    oboe: { n: 97, lo: 58, hi: 92, regLow: 68.0, regHigh: 84.1, even: 0.8, attack: 0.06, release: 0.14, vibRate: 5.1, vibDepth: 6.0, shimLow: 0.06, shimMid: 0.07, shimHigh: 0.2, jitter: 0.217, wander: 1.4, tiltA: 0.196, tiltR: 0.312, vibTrem: 0.2, vibBright: 0.02,
+    oboe: { n: 97, lo: 58, hi: 92, regLow: 68.0, regHigh: 84.1, even: 0.8, attack: 0.04, release: 0.12, vibRate: 5.5, vibDepth: 0.0, shimLow: 0.06, shimMid: 0.07, shimHigh: 0.2, jitter: 0.217, wander: 1.684, tiltA: 0.196, tiltR: 0.312, vibTrem: 0.0, vibBright: 0.0,
       pp_low: [-18,-16,-14,-12,-10,-8,-6,-4,-2,-1,-2,-2,-1,0,-11,-23,-30,-36,-41,-49,-59,-62,-66,-64,-66],
       mf_low: [-27,-25,-23,-21,-19,-17,-15,-13,-11,-10,-8,-5,-3,0,-3,-18,-26,-22,-29,-47,-55,-65,-66,-71,-68],
       ff_low: [-28,-26,-24,-22,-20,-18,-16,-14,-12,-10,-9,-8,-4,0,-7,-21,-24,-20,-27,-32,-44,-55,-59,-66,-65],
@@ -71,7 +71,7 @@
       noise_low: [-114,-110,-106,-102,-98,-94,-90,-86,-82,-78,-74,-74,-73,-64,-67,-56,-49,-46,-35,-34,-33,-26,-26,-23,-19],
       noise_high: [-122,-118,-114,-110,-106,-102,-98,-94,-90,-86,-82,-78,-74,-70,-73,-75,-68,-59,-54,-51,-45,-34,-34,-29,-27],
       body: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,-1,0,0,0,2,4,4,4,1,-1,1,2,0,-2,-3,-2,0,0,0,1,2,0,0,0,0,0,0,0,-1,-1,-1,0,0,-1,-2,-2,0,0,0,0,0,-1,-2,-1,-1,0,1,1,0] },
-    clarinet: { n: 139, lo: 51, hi: 95, regLow: 60.9, regHigh: 84.1, even: -20.1, attack: 0.08, release: 0.12, vibRate: 4.9, vibDepth: 4.5, shimLow: 0.05, shimMid: 0.15, shimHigh: 0.33, jitter: 0.206, wander: 0.912, tiltA: 0.181, tiltR: 0.192, vibTrem: 0.15, vibBright: 0.02,
+    clarinet: { n: 139, lo: 51, hi: 95, regLow: 60.9, regHigh: 84.1, even: -20.1, attack: 0.07, release: 0.08, vibRate: 5.5, vibDepth: 0.0, shimLow: 0.05, shimMid: 0.15, shimHigh: 0.33, jitter: 0.206, wander: 0.912, tiltA: 0.181, tiltR: 0.192, vibTrem: 0.0, vibBright: 0.0,
       pp_low: [-12,-10,-8,-6,-4,-2,0,-9,-13,-12,-17,-19,-23,-36,-43,-47,-43,-44,-52,-57,-60,-60,-61,-60,-58],
       mf_low: [-12,-10,-8,-6,-4,-2,0,-6,-4,-2,-5,-1,-2,-7,-11,-19,-21,-26,-36,-46,-57,-58,-61,-61,-61],
       ff_low: [-12,-10,-8,-6,-4,-2,0,-6,-6,-3,-6,0,-1,-4,-6,-15,-17,-22,-28,-39,-49,-52,-55,-52,-55],
@@ -111,7 +111,7 @@
       noise_low: [-106,-102,-98,-94,-90,-86,-82,-82,-76,-76,-70,-60,-56,-57,-53,-52,-46,-42,-42,-45,-36,-31,-30,-27,-23],
       noise_high: [-112,-108,-104,-100,-96,-92,-88,-84,-80,-76,-72,-73,-65,-59,-56,-54,-46,-42,-44,-45,-39,-35,-37,-31,-27],
       body: [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,1,2,2,4,4,1,-2,-3,-3,-2,-2,0,1,1,1,0,-1,-2,-1,0,1,1,0,1,1,0,0,0,1,1,1,0,-1,-3,-3,-1,0,0,0,2,1,0,0,2,4,3,1,0,1,2,2,-1,-3,-2,0,1,0,-1,-3] },
-    horn: { n: 93, lo: 34, hi: 77, regLow: 45.9, regHigh: 70.0, even: 1.0, attack: 0.05, release: 0.12, vibRate: 4.4, vibDepth: 3.5, shimLow: 0.06, shimMid: 0.2, shimHigh: 0.61, jitter: 0.664, wander: 3.0, tiltA: 0.535, tiltR: 0.399, vibTrem: 0.15, vibBright: 0.02,
+    horn: { n: 93, lo: 34, hi: 77, regLow: 45.9, regHigh: 70.0, even: 1.0, attack: 0.02, release: 0.07, vibRate: 4.02, vibDepth: 0.0, shimLow: 0.06, shimMid: 0.2, shimHigh: 0.61, jitter: 0.664, wander: 4.231, tiltA: 0.535, tiltR: 0.399, vibTrem: 0.0, vibBright: 0.0,
       pp_low: [-17,-15,-13,-11,-8,-5,-2,-1,0,-1,-4,-12,-16,-26,-31,-42,-55,-68,-75,-73,-78,-80,-84,-86,-88],
       mf_low: [-17,-15,-13,-11,-8,-5,-2,-1,0,-1,-4,-12,-16,-26,-31,-42,-55,-68,-75,-73,-78,-80,-84,-86,-88],
       ff_low: [-18,-16,-14,-12,-10,-7,-4,-2,0,0,-2,-8,-12,-19,-22,-22,-31,-44,-57,-52,-63,-70,-76,-84,-84],
@@ -156,7 +156,7 @@
     "shimHigh", "jitter", "wander", "tiltA", "tiltR", "vibTrem", "vibBright"];
   const ENVS = ["pp_low", "mf_low", "ff_low", "pp_high", "mf_high", "ff_high", "noise_low", "noise_high"];
   const NBODY = 96, BODY0 = Math.log2(63);          // the body: twelfth-octave steps from 63 Hz
-  const NB = BANDS.length, VECTOR_LENGTH = ENVS.length * NB + NBODY + SCALARS.length, LEVEL = 0.27;   // -19 dB at 0.6, with the band
+  const NB = BANDS.length, VECTOR_LENGTH = ENVS.length * NB + NBODY + SCALARS.length, LEVEL = 0.19;   // -19 dB at 0.6, with the band
   const NOISE_CAL = 20;           // the analysis's between-harmonic reading -> a noise density (set by measuring renders)
   const SHIM_CAL = 1.6, JIT_CAL = 1, WAN_CAL = 1, TILT_CAL = 1, VB_CAL = 1;   // (each set by measuring renders as the recordings were)
   const SHIM_CAL_ = SHIM_CAL;         // the wavering's depth -> as the analysis reads it back (set by measuring renders)
@@ -246,13 +246,14 @@
      before the vibrato comes in), vibWide (times the recipe's vibrato), breath (dB more air, at pp, none at ff),
      growl (0..1, at ff: a hum through the horn, rough and brighter), vibDrift and vibUneven (how much a vibrato's speed
      and width wander, slowly: 0.06 and 0.15 if not given; no player's is a perfect sine), vibDip (0..1: how much of its
-     swing above the note it gives up: 0 even, 1 all below), vibColour (times the measured swell and brightening) } */
+     swing above the note it gives up: 0 even, 1 all below), vibColour (times the measured swell and brightening), soft
+     (lo-fi's background: darker, quieter, a low-pass at 2.1 kHz) } */
   function render(note, dur, vel, opt = {}) {
     opt = Object.assign({}, PLAYS[opt.play] || {}, opt);
     const r = timbre(opt.timbre || "cello"), rng = new D.Noise(((opt.seed || 1) * 2654435761 + note * 97) >>> 0);
     const f = 440 * Math.pow(2, (note - 69) / 12), env = atVel(r, vel, note);
     const phases = F(TABLE / 2); for (let k = 0; k < phases.length; k++) phases[k] = rng.uniform(0, TAU);
-    const steady = cycles(r, env, f, opt.soft ? -3.5 : 0, phases);
+    const steady = cycles(r, env, f, opt.soft ? -3.5 : 0, phases);   // soft (lo-fi's background): darker by 3.5 dB an octave
     const [t0, t1, t2] = steady.tables;
     // softer is darker: as the note swells in and dies away (and between), its colour moves toward a darker one, as
     // much as the recordings' did (tiltA on the way in, tiltR on the way out: how much darker per 10 dB softer; below 0,
@@ -302,7 +303,7 @@
       const j = Math.trunc(ph), fr = ph - j, j2 = (j + 1) & (TABLE - 1);
       let a = g0 * (t0[j] + (t0[j2] - t0[j]) * fr) + g1 * (t1[j] + (t1[j2] - t1[j]) * fr) + g2 * (t2[j] + (t2[j2] - t2[j]) * fr);
       if (up) { const o = sw > 0 ? up : down; a += Math.abs(sw) * (o[j] + (o[j2] - o[j]) * fr); }
-      const a0 = 1 - Math.exp(-t / tauA), amp = a0 * Math.sqrt(a0) * (t > hold ? Math.exp(-(t - hold) / tauR) : 1);
+      const amp = (1 - Math.exp(-t / tauA)) * (t > hold ? Math.exp(-(t - hold) / tauR) : 1);
       // a breath or lip vibrato is also a swell and a colour (vibTrem dB, vibBright octaves, per 10 cents of it)
       const vt = Math.exp(lnTen * colour * (r.vibTrem || 0) * (depth / 10) * sw);
       const d = Math.max(-1, Math.min(1, toward(amp, t) - VB_CAL * colour * (r.vibBright || 0) * (depth / 10) * sw)), o = d >= 0 ? dark : bright, c = o[j] + (o[j2] - o[j]) * fr, e = Math.abs(d);
@@ -326,17 +327,16 @@
     for (let i = 0; i < n; i++) shaped[i] *= ng;
     let lp = 0;
     for (let i = 0; i < n; i++) {
-      const t = i / SR, a0 = 1 - Math.exp(-t / tauA), amp = a0 * Math.sqrt(a0) * (t > hold ? Math.exp(-(t - hold) / tauR) : 1);
+      const t = i / SR, amp = (1 - Math.exp(-t / tauA)) * (t > hold ? Math.exp(-(t - hold) / tauR) : 1);
       const d = Math.max(0, toward(amp, t));                           // (the air darkens with the tone, softer)
       lp += (1 - 0.97 * d) * (shaped[i] - lp);
       out[i] += lp * amp * Math.exp(lnTen * shim[2] * wv[2][i >> 6]);
     }
-    // tame dry close-mic harshness (more so in soft/background mode) with gentle room-distance warmth
-    const cut = opt.soft ? 2100 : 4200;
-    const warm = D.synth.lowpass(out, cut, 1);
     const k = LEVEL * vel * (opt.soft ? 0.78 : 1);
-    for (let i = 0; i < n; i++) warm[i] = Math.tanh(warm[i] * 1.15) * (k / 1.15);
-    return warm;
+    if (!opt.soft) { for (let i = 0; i < n; i++) out[i] *= k; return out; }
+    const back = D.synth.lowpass(out, 2100, 1);           // soft: further off, behind the beat (the recipes stay as measured)
+    for (let i = 0; i < n; i++) back[i] *= k;
+    return back;
   }
 
   D.orchestra = { RECIPES, PLAYS, BANDS, SCALARS, ENVS, VECTOR_LENGTH, NAMES: Object.keys(RECIPES), vector, fromVector, timbre, render };

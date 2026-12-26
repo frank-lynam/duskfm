@@ -217,6 +217,10 @@
   const ORCH_NAMES = { flute: "flute", clarinet: "clarinet", sax: "alto sax", tenorsax: "tenor sax", trumpet: "trumpet", violin: "violin",
     oboe: "oboe", cello: "cello", horn: "French horn" };
   const ORCH_JAZZ = { sax: 0.7, tenorsax: 0.9, trumpet: 0.6, clarinet: 0.5, flute: 0.2 };
+  // the strings, the oboe, the clarinet and the horn were recorded played straight (a library's non-vibrato takes: the
+  // recipes measure none), so their song's player adds one: [cents, Hz]
+  const ORCH_VIB = { violin: [11, 5.2], cello: [9.5, 4.8], oboe: [6, 5.1], clarinet: [4.5, 4.9], horn: [3.5, 4.4] };
+  const orchOpt = (O, soft) => Object.assign({ timbre: O.blend, play: O.play, soft }, O.vib ? { vibrato: O.vib[0], rate: O.vib[1] } : {});
   const COMPS = { felt: [0.0, 1.0], rhodes: [0.0, 0.55], organ: [0.0, 0.5], pick: [0.0, 0.5], strum: [0.05, 0.6], poly: [0.55, 1.0] };
   const WEIGHT = { felt: 1.8, rhodes: 0.8, organ: 0.4, jazzsax: 0.3, orch: 0.55 };   // the organ, sax and orchestra: colour now and then, not every other song; the Rhodes a regular, the felt piano still lo-fi's own
   const NAMES = {
@@ -449,7 +453,7 @@
         const ks = Object.keys(ORCH_LEADS).filter((k) => k !== this.lastOrch), main = r.choices(ks, ks.map((k) => ORCH_LEADS[k][0]));
         const other = r.choice(Object.keys(ORCH_LEADS).filter((k) => k !== main)), mix = r.uniform(0, 0.3);
         const jazz = r.random() < (ORCH_JAZZ[main] || 0) * (st < 0.5 ? 1 : 0.5);
-        orch = { main, blend: { [main]: 1 - mix, [other]: mix }, play: jazz ? "jazz" : undefined, lo: ORCH_LEADS[main][1], hi: ORCH_LEADS[main][2],
+        orch = { main, blend: { [main]: 1 - mix, [other]: mix }, play: jazz ? "jazz" : undefined, vib: ORCH_VIB[main], lo: ORCH_LEADS[main][1], hi: ORCH_LEADS[main][2],
           name: ORCH_NAMES[main] + (jazz ? " (jazz)" : "") };
         this.lastOrch = main;
       }
@@ -1578,7 +1582,7 @@
             const O = song.orch; while (x.note > O.hi) x.note -= 12; while (x.note < O.lo) x.note += 12;
             const soft = this.style < 0.45;
             if (soft) x.vel *= 0.72;                    // in lo-fi, sit warmly in the background rather than front-and-center
-            x.opt = { timbre: O.blend, play: O.play, soft };
+            x.opt = orchOpt(O, soft);
           } else if (s.leadInst === "jazzsax" && this.style < 0.45) {
             x.vel *= 0.78; x.opt = { soft: true };
           }
@@ -1850,7 +1854,7 @@
         if (best === null || [1, 2, 10, 11].includes(mod(tn - best, 12))) { C.last = null; return; }   // (no chord tone sits well under it: it rests)
         const t = at(b, 0, 0.002, g), dur = (end - b) * beat * 0.92;
         const x = ev(t, C.inst, best, dur, 0.5 * (s.kind === "lift" ? 1 : 0.85), -0.25);
-        if (C.inst === "orch" && song.orch) { const O = song.orch; while (x.note < O.lo) x.note += 12; x.opt = { timbre: O.blend, play: O.play, soft: this.style < 0.45 }; }
+        if (C.inst === "orch" && song.orch) { const O = song.orch; while (x.note < O.lo) x.note += 12; x.opt = orchOpt(O, this.style < 0.45); }
         out.push(x); C.last = best; prevT = tn;
       });
       C.lastTune = prevT;

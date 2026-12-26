@@ -967,11 +967,21 @@ check("the dial: lo-fi at one end, chillwave in the middle, synthwave at the oth
   const high = synth.render("jazzsax", 88, 0.5, 0.6, 0);
   check("the tenor sax takes the tune in some songs (lo-fi, city pop), kept in its range",
     sax({ style: 0.1 }) && sax({ style: 0.5, flavour: "city" }) && high.every(Number.isFinite) && maxAbs(high) > 0.01);
-  // soft/background mode for lo-fi: warmer (lower centroid) and recessed (quieter), and violin/clarinet have natural vibrato
+  // lo-fi's orchestra sits in the background (soft: warmer, quieter); the instruments recorded played straight get a
+  // player's vibrato from the composer, the recipes staying as measured
   const vPlain = O.render(69, 1.5, 0.6, { timbre: "violin", seed: 1 }), vSoft = O.render(69, 1.5, 0.6, { timbre: "violin", seed: 1, soft: true });
-  check(`orchestra background mode: softer (${rmsDb(vSoft).toFixed(1)} vs ${rmsDb(vPlain).toFixed(1)} dB) and warmer (${Math.round(centroid(vSoft))} vs ${Math.round(centroid(vPlain))} Hz); violin/clarinet have natural vibrato`,
-    rmsDb(vSoft) < rmsDb(vPlain) - 1 && centroid(vSoft) < centroid(vPlain) && O.RECIPES.violin.vibDepth > 5 && O.RECIPES.clarinet.vibDepth > 2,
-    [rmsDb(vSoft), rmsDb(vPlain), centroid(vSoft), centroid(vPlain)]);
+  let orchEvs = 0, nSoft = 0, vib = 0, straight = 0;
+  for (let seed = 1; seed <= 40 && orchEvs < 200; seed++) {
+    const c = new Composer({ seed, style: 0.1, energy: 0.5 });
+    for (let i = 0; i < 12; i++) for (const e of c.nextBar().events) if (e.inst === "orch" && e.opt) {
+      orchEvs++; nSoft += !!e.opt.soft;
+      if (["violin", "cello", "oboe", "clarinet", "horn"].includes(c.song.orch && c.song.orch.main)) { straight++; vib += e.opt.vibrato > 0; }
+    }
+  }
+  check(`orchestra in lo-fi's background: softer (${rmsDb(vSoft).toFixed(1)} vs ${rmsDb(vPlain).toFixed(1)} dB) and warmer (${Math.round(centroid(vSoft))} vs ${Math.round(centroid(vPlain))} Hz), ${nSoft}/${orchEvs} lo-fi notes soft; a player's vibrato on ${vib}/${straight} notes of the instruments recorded straight, the recipes as measured`,
+    rmsDb(vSoft) < rmsDb(vPlain) - 1 && centroid(vSoft) < centroid(vPlain) && orchEvs > 0 && nSoft === orchEvs && straight > 0 && vib === straight
+      && O.RECIPES.violin.vibDepth === 0,
+    [rmsDb(vSoft), rmsDb(vPlain), centroid(vSoft), centroid(vPlain), orchEvs, nSoft, vib, straight]);
 }
 {
   // the ensemble (always on; 0 here, for the test, leaves it out): each song draws a line-up from weird.js, by section, and the music the
