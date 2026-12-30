@@ -99,6 +99,14 @@ check("the page leads with the stations (tiles that tune and play), the dials fo
       body.index('class="stations"') < body.index('aria-label="Now playing"') < body.index('<details class="card tune"')
       and 'id="tunevals"' in body and "min-width: 0" in html and body.index('<canvas id="viz"') < body.index("<main>")
       and "#viz { position: fixed" in html and 'data-skin="vapor"' in html and "dataset.skin" in html and "-webkit-line-clamp: 2" in html and body.index('<details class="card tune"') < body.index('id="style"') and "preset(k); if (!playing) start();" in html)
+wide = html[html.index("@media (min-width: 900px) and (min-aspect-ratio: 5/4)"):]
+wide = wide[:wide.index("</style>")]
+check("a computer gets its own layout: the stations a sidebar (every one in view, rows shrinking to fit), the scene the stage, "
+      "a transport dock at the bottom, the dials a popover folded until opened, and the keys still listed",
+      "section[aria-label=\"Stations\"]" in wide and "flex: 1 1 0; min-height: 28px" in wide and "section.onair" in wide
+      and "details.tune {" in wide and "position: fixed; top: 18px; right: 18px" in wide and ".keys {" in wide
+      and "display: none" not in wide.split(".keys {")[1].split("}")[0]
+      and 'tune.open = was === "open"' in html)
 check("the breath dial: on the page, and the station starts at its default (none); no band dial (the ensemble always plays)",
       'id="breath"' in html and st.breath == info()["default_breath"] == 0 and 'id="ensemble"' not in html and "default_band" not in info())
 sh.close()

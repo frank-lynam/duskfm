@@ -167,18 +167,111 @@
   html[data-skin="synth"] .stations .station .n, html[data-skin="dub"] .stations .station .n, html[data-skin="dark"] .stations .station .n { font-size: clamp(9.5px, 2.55vw, 11.5px); }
   html[data-skin="chip"] .stations .station .t { font-size: clamp(9px, 2.4vw, 10px); }
   main { gap: 10px; }
-  /* a computer (or a tablet on its side): the controls in a column at the left, the scene taking the rest of the
-     screen (the clear window is the whole right side: every scene centres there) */
+  /* Desktop browser layout: native left channel sidebar, full-screen visual stage in the center,
+     bottom transport dock, and a floating top-right studio tuner popover. Phone layout stays untouched above. */
   @media (min-width: 900px) and (min-aspect-ratio: 5/4) {
-    :root { --side: clamp(360px, 30vw, 430px); }
-    body { padding: 20px 24px; }
-    main { margin: 0; max-width: none; width: var(--side); grid-template-rows: none; align-content: start; gap: 12px;
-      min-height: 0; max-height: calc(100vh - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; scrollbar-width: thin; }
-    .window { position: fixed; top: 0; bottom: 0; right: 0; left: calc(var(--side) + 48px); min-height: 0; }
-    body::before { background: linear-gradient(90deg, color-mix(in srgb, var(--bg) 70%, transparent) 0%,
-      color-mix(in srgb, var(--bg) 35%, transparent) calc(var(--side) + 48px), transparent calc(var(--side) + 140px)); }
-    html .stations .station .n { font-size: 13px; } html .stations .station .t { font-size: 11px; }
-    .station { min-height: 46px; }
+    :root { --side: clamp(256px, 21vw, 304px); --dock: 108px; }
+    body { padding: 0; overflow: hidden; }
+    body::before {
+      background:
+        linear-gradient(90deg, color-mix(in srgb, var(--bg) 78%, transparent) 0%, color-mix(in srgb, var(--bg) 28%, transparent) var(--side), transparent calc(var(--side) + 90px)),
+        linear-gradient(0deg, color-mix(in srgb, var(--bg) 72%, transparent) 0%, transparent 180px);
+    }
+    main {
+      margin: 0; max-width: none; width: 100vw; height: 100vh; height: 100dvh; min-height: 0;
+      display: block; position: relative; pointer-events: none;
+    }
+    main > * { pointer-events: auto; }
+    /* Left sidebar: brand header + native vertical channel list + seasons */
+    header {
+      position: fixed; top: 0; left: 0; width: var(--side); height: 74px;
+      padding: 16px 18px 10px; align-items: center; z-index: 3;
+      background: color-mix(in srgb, var(--bg2) 82%, transparent);
+      border-right: 1px solid var(--line); border-bottom: 1px solid color-mix(in srgb, var(--line) 55%, transparent);
+      -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25);
+    }
+    header h1 { font-size: 23px; }
+    header .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
+    header > div { min-width: 0; }
+    section[aria-label="Stations"] {
+      position: fixed; top: 74px; bottom: 0; left: 0; width: var(--side); z-index: 2;
+      display: flex; flex-direction: column; padding: 12px 12px 14px;
+      background: color-mix(in srgb, var(--bg2) 76%, transparent);
+      border-right: 1px solid var(--line);
+      -webkit-backdrop-filter: blur(18px) saturate(1.25); backdrop-filter: blur(18px) saturate(1.25);
+    }
+    .stations {                                      /* every station in view: rows shrink to fit, scrolling only below 28px */
+      display: flex; flex-direction: column; gap: 3px; flex: 1; min-height: 0;
+      overflow-y: auto; padding-right: 4px; scrollbar-width: thin;
+    }
+    .station {
+      flex-direction: row; align-items: center; justify-content: space-between; gap: 10px;
+      flex: 1 1 0; min-height: 28px; max-height: 42px; padding: 0 12px 0 14px; border-radius: 10px;
+      border: 1px solid transparent;
+      background: color-mix(in srgb, var(--c) 55%, transparent);
+      box-shadow: inset 3px 0 0 color-mix(in srgb, var(--a) 70%, transparent);
+    }
+    .station:hover {
+      background: linear-gradient(90deg, color-mix(in srgb, var(--a) 22%, transparent), color-mix(in srgb, var(--c) 72%, transparent));
+      border-color: color-mix(in srgb, var(--a) 45%, transparent);
+      transform: translateX(2px);
+    }
+    .station[aria-pressed="true"] {
+      background: linear-gradient(90deg, color-mix(in srgb, var(--a) 32%, transparent), color-mix(in srgb, var(--b) 22%, transparent) 65%, color-mix(in srgb, var(--c) 80%, transparent));
+      border-color: var(--a);
+      box-shadow: inset 4px 0 0 var(--a), 0 4px 18px color-mix(in srgb, var(--a) 28%, transparent);
+      padding-right: 26px;
+    }
+    .station[aria-pressed="true"]::after { top: 50%; right: 10px; transform: translateY(-50%); }
+    html .stations .station .n { font-size: 13.5px; flex-shrink: 0; }
+    html .stations .station .t { font-size: 11px; opacity: .72; text-align: right; }
+    .seasons {
+      margin-top: 10px; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+      display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px;
+    }
+    .seasons .chip { padding: 6px 4px; font-size: 12px; text-align: center; }
+    /* Fullscreen visual stage: the entire open area right of the sidebar and above the bottom dock */
+    .window {
+      position: fixed; top: 0; left: var(--side); right: 0; bottom: var(--dock);
+      min-height: 0; pointer-events: none;
+    }
+    /* Bottom desktop transport & now-playing dock */
+    section.onair {
+      position: fixed; left: calc(var(--side) + 18px); right: 18px; bottom: 18px; z-index: 3;
+      display: flex; align-items: center; justify-content: space-between; gap: 18px; flex-wrap: wrap;
+      padding: 12px 18px; border-radius: min(var(--radius), 18px);
+      background: color-mix(in srgb, var(--card) 74%, transparent);
+      box-shadow: 0 12px 36px rgba(0,0,0,.42);
+    }
+    section.onair .now { flex: 1; min-width: 240px; gap: 14px; }
+    section.onair #play { width: 54px; height: 54px; flex-shrink: 0; }
+    section.onair #play svg { width: 24px; height: 24px; }
+    section.onair .band { height: auto; max-height: 2.8em; }
+    section.onair > .row { margin-top: 0 !important; flex-shrink: 0; }
+    /* Floating top-right studio tuner popover */
+    details.tune {
+      position: fixed; top: 18px; right: 18px; z-index: 4;
+      width: auto; max-width: 360px; border-radius: min(var(--radius), 16px);
+      background: color-mix(in srgb, var(--card) 82%, transparent);
+      box-shadow: 0 10px 32px rgba(0,0,0,.38);
+    }
+    details.tune[open] { width: 350px; }
+    details.tune > summary { padding: 10px 14px; gap: 8px; }
+    details.tune .inner { max-height: calc(100dvh - var(--dock) - 96px); overflow-y: auto; scrollbar-width: thin; }
+    /* Subtle footer bar tucked above/beside dock */
+    .foot {
+      position: fixed; top: 20px; left: calc(var(--side) + 18px); z-index: 2;
+      gap: 8px; font-size: 12px; opacity: .82;
+    }
+    .foot button, .foot a {
+      padding: 4px 10px; font-size: 12px;
+      background: color-mix(in srgb, var(--bg2) 65%, transparent);
+      -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    }
+    .keys {                                          /* a computer has the keys: their list stays, small, under the stage's top bar */
+      position: fixed; top: 58px; left: calc(var(--side) + 22px); right: 400px; z-index: 2;
+      font-size: 11px; opacity: .6; pointer-events: none;
+    }
   }
 </style>
 </head>
