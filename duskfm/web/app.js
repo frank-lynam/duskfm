@@ -406,8 +406,7 @@
       $("presets").appendChild(b);
     }
     const tune = $("tune");                          // the dials stay open or folded as you left them
-    const wide = window.matchMedia && window.matchMedia("(min-width: 900px) and (min-aspect-ratio: 5/4)").matches;   // (a computer has room for them: open until folded)
-    try { const was = localStorage.getItem("duskfm-tune"); tune.open = was === null ? wide : was === "open"; } catch (e) { tune.open = wide; }
+    try { const was = localStorage.getItem("duskfm-tune"); tune.open = was === "open"; } catch (e) { tune.open = false; }
     tune.addEventListener("toggle", () => { try { localStorage.setItem("duskfm-tune", tune.open ? "open" : ""); } catch (e) { /* fine */ } });
     for (const m of [null, ...MOODS]) {
       const b = document.createElement("button");
